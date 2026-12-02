@@ -489,7 +489,7 @@ function cleanName(n) { return (n || '').replace(/\s+/g, ' ').trim().slice(0, 14
 function openOnline(code) {
   $('oname').value = savedName();
   $('ocode').value = code || '';
-  ostatus(netAvailable() ? '' : 'El modo online necesita la versión publicada en GitHub Pages (aquí el navegador bloquea las conexiones entre jugadores).', !netAvailable());
+  ostatus(netAvailable() ? '' : 'Este navegador no permite conexiones entre jugadores (WebRTC). Prueba con Chrome, Edge o Firefox actualizados.', !netAvailable());
   show('online');
   if (code) $('oname').focus();
 }
@@ -497,7 +497,7 @@ function ostatus(t, err) { const e = $('ostatus'); e.textContent = t; e.style.co
 
 function inviteLink() {
   const u = new URL(location.href);
-  for (const k of [...u.searchParams.keys()]) if (!k.startsWith('peer')) u.searchParams.delete(k);
+  for (const k of [...u.searchParams.keys()]) if (k !== 'relay') u.searchParams.delete(k);
   u.searchParams.set('sala', S.online.code);
   u.hash = '';
   return u.toString();
@@ -506,7 +506,7 @@ function inviteLink() {
 async function createRoom() {
   if (!netAvailable()) return;
   const name = cleanName($('oname').value); saveName(name);
-  ostatus('Creando sala…');
+  ostatus('Creando sala… (puede tardar unos segundos)');
   const net = new Net();
   try {
     const code = await net.host();
@@ -517,7 +517,7 @@ async function createRoom() {
     net.on('error', (e) => console.warn('red', e));
     showLobby();
   } catch (e) {
-    ostatus('No se pudo crear la sala (' + (e.type || e.message) + '). Comprueba tu conexión; si estás en la versión de Claude, usa la de GitHub Pages.', true);
+    ostatus('No se pudo crear la sala: ' + (e.message || e) + '. Comprueba tu conexión, desactiva el bloqueador de anuncios en esta web o prueba con otra red.', true);
     net.close();
   }
 }
@@ -527,7 +527,7 @@ async function joinRoom() {
   const code = $('ocode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length < 4) { ostatus('Escribe el código de la sala.', true); return; }
   const name = cleanName($('oname').value); saveName(name);
-  ostatus('Conectando con la sala ' + code + '…');
+  ostatus('Buscando la sala ' + code + '… (puede tardar unos segundos)');
   const net = new Net();
   try {
     await net.join(code);
@@ -537,9 +537,9 @@ async function joinRoom() {
     net.toHost({ t: 'hello', name, char: S.chars[0] });
     ostatus('Conectado. Esperando la sala…');
   } catch (e) {
-    const why = e.type === 'peer-unavailable' ? 'No existe ninguna sala con ese código (o el anfitrión la cerró).'
-      : e.message === 'timeout' ? 'No hay respuesta del anfitrión. Puede que vuestras redes no permitan la conexión directa.'
-        : 'Error de conexión: ' + (e.type || e.message);
+    const why = e.message === 'timeout'
+      ? 'No responde ninguna sala con ese código. Comprueba el código y que el anfitrión siga en la sala. Si es correcto, puede que vuestras redes no permitan la conexión directa (prueba con otra red).'
+      : 'Error de conexión: ' + (e.message || e);
     ostatus(why, true);
     net.close();
   }

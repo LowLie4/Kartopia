@@ -1,19 +1,15 @@
-// Transporte P2P con PeerJS (WebRTC). El anfitrión abre una sala con un código; los invitados se conectan a él.
-// En pruebas locales se puede usar un servidor PeerJS propio: ?peerhost=localhost&peerport=9000
+// Transporte P2P con Trystero (WebRTC). Para que los navegadores se encuentren usa varios relés
+// públicos de Nostr a la vez (gratuitos y redundantes): no depende de un único servidor.
+// El anfitrión entra en la sala y se presenta a cada jugador que llega; los invitados solo hablan con él.
+// Pruebas locales con un relé propio: ?relay=ws://127.0.0.1:7777
+import { joinRoom, getRelaySockets } from '../vendor/trystero.mjs';
 
-const PREFIX = 'kartopia-sala-';
+const APP_ID = 'kartopia-karts-3d-v1';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function netAvailable() {
-  if (typeof window.Peer !== 'function' || typeof window.RTCPeerConnection !== 'function') return false;
+  if (typeof window.RTCPeerConnection !== 'function' || typeof window.WebSocket !== 'function') return false;
   try { new window.RTCPeerConnection().close(); return true; } catch { return false; }
-}
-
-function peerOptions() {
-  const q = new URLSearchParams(location.search);
-  const host = q.get('peerhost');
-  if (!host) return { debug: 1 };
-  return { host, port: Number(q.get('peerport') || 9000), path: q.get('peerpath') || '/', secure: q.get('peersecure') === '1', debug: 1 };
 }
 
 export function randomCode(n = 5) {
@@ -22,73 +18,102 @@ export function randomCode(n = 5) {
   return s;
 }
 
+function roomConfig() {
+  const relay = new URLSearchParams(location.search).get('relay');
+  const cfg = { appId: APP_ID };
+  if (relay) cfg.relayConfig = { urls: relay.split(','), redundancy: 1 };
+  return cfg;
+}
+
+/** Espera a que al menos un relé de emparejamiento esté conectado. */
+function waitRelay(ms) {
+  return new Promise((resolve, reject) => {
+    const t0 = performance.now();
+    const tick = () => {
+      const socks = Object.values(getRelaySockets() || {});
+      if (socks.some((w) => w.readyState === 1)) return resolve();
+      if (performance.now() - t0 > ms) return reject(new Error('no se puede conectar con ningún servidor de emparejamiento'));
+      setTimeout(tick, 200);
+    };
+    tick();
+  });
+}
+
 export class Net {
   constructor() {
-    this.peer = null; this.conns = new Map(); this.hostConn = null;
+    this.room = null; this.action = null;
+    this.conns = new Map();   // (anfitrión) invitados conectados
+    this.banned = new Set();
+    this.hostPeer = null;      // (invitado) id del anfitrión
+    this.myPid = null;         // (invitado) mi id tal y como lo ve el anfitrión
     this.role = null; this.code = null; this.listeners = {};
   }
   on(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
   emit(ev, ...a) { (this.listeners[ev] || []).forEach((f) => f(...a)); }
-  get id() { return this.peer?.id; }
+  get id() { return this.myPid; }
+
+  open(code) {
+    this.code = code;
+    this.room = joinRoom(roomConfig(), 'sala-' + code);
+    this.action = this.room.makeAction('m');
+    this.room.onError?.((e) => console.warn('sala', e?.message || e));
+  }
 
   /** Crea una sala. Resuelve con el código. */
-  host() {
+  async host() {
     this.role = 'host';
-    return new Promise((resolve, reject) => {
-      let tries = 0;
-      const attempt = () => {
-        const code = randomCode();
-        const peer = new window.Peer(PREFIX + code, peerOptions());
-        peer.on('open', () => { this.peer = peer; this.code = code; resolve(code); });
-        peer.on('connection', (conn) => this.acceptConn(conn));
-        peer.on('disconnected', () => { try { peer.reconnect(); } catch { /* ignorar */ } });
-        peer.on('error', (e) => {
-          if (e.type === 'unavailable-id' && tries++ < 5) { peer.destroy(); attempt(); return; }
-          if (!this.peer) reject(e); else this.emit('error', e);
-        });
-      };
-      attempt();
+    this.open(randomCode());
+    this.room.onPeerJoin(({ peerId }) => {
+      if (this.banned.has(peerId)) return;
+      this.send(peerId, { t: 'hostHi', you: peerId }, true);
     });
+    this.room.onPeerLeave(({ peerId }) => {
+      if (this.conns.delete(peerId)) this.emit('leave', peerId);
+    });
+    this.action.onMessage((d, ctx) => {
+      const pid = ctx.peerId;
+      if (!d || typeof d !== 'object' || this.banned.has(pid) || d.t === 'hostHi') return;
+      if (d.t === 'hello' && !this.conns.has(pid)) { this.conns.set(pid, true); this.emit('join', pid); }
+      if (!this.conns.has(pid)) return;
+      this.emit('msg', pid, d);
+    });
+    await waitRelay(12000);
+    return this.code;
   }
 
-  acceptConn(conn) {
-    conn.on('open', () => { this.conns.set(conn.peer, conn); this.emit('join', conn.peer); });
-    conn.on('data', (d) => this.emit('msg', conn.peer, d));
-    const gone = () => { if (this.conns.delete(conn.peer)) this.emit('leave', conn.peer); };
-    conn.on('close', gone);
-    conn.on('error', gone);
-  }
-
-  /** Se une a una sala. Resuelve cuando la conexión con el anfitrión está abierta. */
+  /** Se une a una sala. Resuelve cuando el anfitrión responde. */
   join(code) {
     this.role = 'client';
-    this.code = code.toUpperCase().trim();
     return new Promise((resolve, reject) => {
-      const peer = new window.Peer(peerOptions());
-      this.peer = peer;
-      let opened = false;
-      const timer = setTimeout(() => { if (!opened) reject(new Error('timeout')); }, 15000);
-      peer.on('open', () => {
-        const conn = peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' });
-        this.hostConn = conn;
-        conn.on('open', () => { opened = true; clearTimeout(timer); resolve(); });
-        conn.on('data', (d) => this.emit('msg', 'host', d));
-        conn.on('close', () => this.emit('hostLeft'));
-        conn.on('error', () => this.emit('hostLeft'));
+      const timer = setTimeout(() => reject(new Error('timeout')), 20000);
+      this.open(code.toUpperCase().trim());
+      this.action.onMessage((d, ctx) => {
+        if (!d || typeof d !== 'object') return;
+        if (d.t === 'hostHi' && !this.hostPeer) {
+          this.hostPeer = ctx.peerId; this.myPid = d.you;
+          clearTimeout(timer); resolve();
+          return;
+        }
+        if (ctx.peerId === this.hostPeer) this.emit('msg', 'host', d);
       });
-      peer.on('error', (e) => {
-        if (!opened) { clearTimeout(timer); reject(e); } else this.emit('error', e);
-      });
+      this.room.onPeerLeave(({ peerId }) => { if (peerId === this.hostPeer) this.emit('hostLeft'); });
+      waitRelay(12000).catch((e) => { clearTimeout(timer); reject(e); });
     });
   }
 
-  send(peerId, msg) { const c = this.conns.get(peerId); if (c && c.open) c.send(msg); }
-  broadcast(msg) { for (const c of this.conns.values()) if (c.open) c.send(msg); }
-  toHost(msg) { if (this.hostConn && this.hostConn.open) this.hostConn.send(msg); }
-  kick(peerId) { const c = this.conns.get(peerId); if (c) { this.conns.delete(peerId); setTimeout(() => c.close(), 300); } }
+  send(peerId, msg, force) {
+    if (!this.action || (!force && !this.conns.has(peerId))) return;
+    this.action.send(msg, { target: peerId }).catch(() => {});
+  }
+  broadcast(msg) {
+    if (!this.action || this.conns.size === 0) return;
+    this.action.send(msg, { target: [...this.conns.keys()] }).catch(() => {});
+  }
+  toHost(msg) { if (this.action && this.hostPeer) this.action.send(msg, { target: this.hostPeer }).catch(() => {}); }
+  kick(peerId) { this.banned.add(peerId); this.conns.delete(peerId); }
 
   close() {
-    try { this.peer?.destroy(); } catch { /* ignorar */ }
-    this.peer = null; this.conns.clear(); this.hostConn = null;
+    try { this.room?.leave(); } catch { /* ignorar */ }
+    this.room = null; this.action = null; this.conns.clear(); this.hostPeer = null;
   }
 }

@@ -14,7 +14,9 @@ Juego de carreras de karts 3D para navegador. 8 personajes originales, 3 circuit
 
 También se puede entrar escribiendo el código de 5 letras en la pantalla Online.
 
-**Cómo funciona:** el navegador de quien crea la sala hace de anfitrión. Decide objetos, golpes, vueltas y posiciones. Cada jugador conduce su kart en su propio PC, así los controles no tienen retraso. La conexión es directa entre navegadores (WebRTC con [PeerJS](https://peerjs.com)) y no hace falta ningún servidor propio.
+**Cómo funciona:** el navegador de quien crea la sala hace de anfitrión. Decide objetos, golpes, vueltas y posiciones. Cada jugador conduce su kart en su propio PC, así los controles no tienen retraso. La conexión es directa entre navegadores (WebRTC con [Trystero](https://github.com/dmotz/trystero)) y no hace falta ningún servidor propio. Para encontrarse, los navegadores usan a la vez varios relés públicos de Nostr: si alguno cae, se usan los demás.
+
+**Si no se puede crear la sala:** desactiva el bloqueador de anuncios en la web del juego o prueba con otra red, porque algunas redes de empresa o universidad bloquean estas conexiones.
 
 - Si el anfitrión cierra la pestaña, la sala se cierra para todos.
 - Si un invitado se va a mitad de carrera, su kart pasa a la IA.
@@ -77,8 +79,8 @@ js/ai.js          IA de los rivales
 js/render.js      gráficos 3D (Three.js)
 js/audio.js       sonido y música sintetizados
 js/input.js       teclado y mandos
-js/net.js         conexión P2P (PeerJS)
+js/net.js         conexión P2P (Trystero)
 js/online.js      paquetes de red e interpolación
-vendor/           Three.js 0.160 y PeerJS 1.5.4 (incluidos para no depender de CDNs)
+vendor/           Three.js 0.160 y Trystero 0.27 (incluidos para no depender de CDNs)
 tests/            tests de la lógica (node --test)
 ```
