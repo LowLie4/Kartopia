@@ -1,5 +1,5 @@
 // Física arcade de los karts. Lógica pura.
-import { wrapAngle, mod } from './track.js';
+import { wrapAngle, mod, SC_W } from './track.js';
 
 export const MAX_DT = 1 / 30;
 export const GRAVITY = 28;
@@ -19,10 +19,11 @@ export const START_WINDOW = [0.3, 2.0], START_EARLY = 2.6;
 export function startCheck(k, throttle, countdown) {
   if (throttle > 0) { if (k.startPress == null) k.startPress = countdown; }
   else k.startPress = null;
+  k.rev = k.startPress == null ? 0 : k.startPress > START_EARLY ? 2 : 1; // para el humo de la parrilla
 }
 /** Se llama al dar la salida. Devuelve 'startBoost', 'startFail' o null. */
 export function applyStart(k) {
-  const p = k.startPress; k.startPress = null;
+  const p = k.startPress; k.startPress = null; k.rev = 0;
   if (p == null) return null;
   if (p > START_EARLY) { k.spin = 0.8; k.speed = 0; return 'startFail'; }
   if (p >= START_WINDOW[0] && p <= START_WINDOW[1]) { k.boost = Math.max(k.boost, 1.3); k.speed = Math.max(k.speed, 12); return 'startBoost'; }
@@ -67,6 +68,7 @@ export function starControl(kart, track) {
 export function makeKart(id, stats, x, z, heading) {
   return {
     id, stats, x, z, y: 0, vy: 0, heading, speed: 0,
+    scIdx: -1, scStart: 0, scDone: false, dirt: false,
     drift: { dir: 0, charge: 0 }, boost: 0, spin: 0, shrink: 0, shield: 0,
     topMul: 1, hint: -1, s: 0, lateral: 0, onRamp: false, airborne: false,
     offroad: false, wallHit: 0, events: [], coins: 0, star: 0, ink: 0,
@@ -108,6 +110,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   let top = st.top * kart.topMul * (kart.shrink > 0 ? 0.72 : 1) * (1 + COIN_BONUS * Math.min(MAX_COINS, kart.coins || 0));
   if (kart.star > 0) { top *= STAR_SPEED; kart.speed = Math.min(top, kart.speed + 40 * dt); }
   else if (kart.offroad && kart.boost <= 0) top *= st.offroad ?? 0.55;
+  else if (kart.dirt && kart.boost <= 0) top *= 0.8 + 0.15 * Math.max(0, (st.offroad ?? 0.55) - 0.55) / 0.35; // camino de tierra del atajo
   if (kart.boost > 0) {
     top *= 1.32;
     kart.boost -= dt;
@@ -170,7 +173,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   // El volante solo se nota de forma gradual (driftSteer) para que el derrape sea controlable.
   if (d.dir !== 0) {
     kart.driftSteer = (kart.driftSteer || 0) + (ctrl.steer - (kart.driftSteer || 0)) * Math.min(1, 6 * dt);
-    turn = st.handling * (0.47 * d.dir + 0.42 * kart.driftSteer);
+    turn = st.handling * (0.52 * d.dir + 0.36 * kart.driftSteer); // contravolante: sigue girando un poco hacia el derrape
   } else kart.driftSteer = ctrl.steer;
   if (d.dir === 0) turn = st.handling * ctrl.steer * (1 - 0.5 * Math.min(1, Math.abs(kart.speed) / 28));
   if (kart.airborne) turn *= 0.35;
@@ -192,7 +195,26 @@ export function stepKart(kart, ctrl, track, dtIn) {
   const p = n.p;
   const abs = Math.abs(n.lateral);
   kart.offroad = abs > track.half && !kart.airborne;
-  if (abs > track.wall) {
+  // atajos: dentro del camino no hay muro
+  const sc = track.shortcuts?.length ? track.shortcutAt(kart.x, kart.z) : null;
+  const inSc = !!sc && sc.d < SC_W / 2 + 1;
+  kart.dirt = inSc && abs > track.half - 0.5;
+  if (inSc) {
+    kart.offroad = false;
+    if (kart.scIdx !== sc.idx) { kart.scIdx = sc.idx; kart.scStart = sc.t; }
+    if (kart.scStart < 0.25 && sc.t > 0.85 && !kart.scDone) { kart.scDone = true; kart.events.push('shortcut'); }
+  } else if (!sc || sc.d > SC_W / 2 + 4) { kart.scIdx = -1; kart.scDone = false; }
+  if (sc && kart.scIdx === sc.idx && abs > track.half - 0.5) {
+    // fuera de la pista junto al atajo: el avance se mide a lo largo del camino
+    kart.s = mod(sc.s, track.length);
+    kart.hint = Math.floor(kart.s / track.step) % track.N;
+  }
+  if (!inSc && sc && kart.scIdx === sc.idx && abs > track.wall - 0.5 && sc.d < SC_W / 2 + 4) {
+    // te sales por el lado del camino: vuelves a él
+    const k = (sc.d - SC_W / 2 - 1) / sc.d;
+    kart.x -= (kart.x - sc.px) * k; kart.z -= (kart.z - sc.pz) * k;
+    kart.speed *= Math.max(0, 1 - 1.5 * dt);
+  } else if (abs > track.wall && !inSc) {
     const sgn = Math.sign(n.lateral);
     const push = n.lateral - sgn * track.wall;
     kart.x -= p.nx * push; kart.z -= p.nz * push;
@@ -213,8 +235,8 @@ export function stepKart(kart, ctrl, track, dtIn) {
   let inRamp = false;
   if (abs < track.half) {
     for (const r of track.ramps) {
-      const rel = mod(n.s - r, track.length);
-      if (rel < track.rampLen) {
+      const rel = mod(n.s - r.s, track.length);
+      if (rel < track.rampLen && (!r.w || Math.abs(n.lateral - r.lat) < r.w / 2)) {
         const h = track.rampHeight * rel / track.rampLen;
         if (kart.y <= h + 0.3) { inRamp = true; kart.y = h; kart.vy = 0; kart.rampRel = rel / track.rampLen; }
       }

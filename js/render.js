@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { DRIFT_LV1, DRIFT_LV2, TRICK_WINDOW } from './physics.js';
 import { makeKartMesh } from './models.js';
+import { SC_W } from './track.js';
+import { obstacleTime, obstacleState, PISTON_UP, PISTON_HALF } from './obstacles.js';
 
 /** Tamaño de los karts en carrera (la vista previa los muestra a tamaño completo). */
 export const KART_SCALE = 0.85;
@@ -17,6 +19,12 @@ const THEMES = {
     hemi: [0xc890ff, 0x200040, 0.8], sun: [0xff9ef0, 1.1], outer: 0x070012, glowWalls: true, grid: true },
   navidad: { sky: 0xb8d3ec, fog: [0xd6e6f5, 120, 540], ground: 0xf2f6fc, shoulder: 0xdde8f4, wallA: '#ffffff', wallB: '#e63946',
     hemi: [0xffffff, 0xb0c4dc, 1.15], sun: [0xfff1dc, 1.9], outer: 0xe6eef8 },
+  mina: { sky: 0xf4c08a, fog: [0xeab27c, 130, 540], ground: 0xc07a42, shoulder: 0x9a5f33, wallA: '#6b4423', wallB: '#f0c04a',
+    hemi: [0xfff0d8, 0x8a5030, 1.1], sun: [0xffd9a0, 2.3], outer: 0x8a4a22 },
+  castillo: { sky: 0x1c1438, fog: [0x241a48, 110, 470], ground: 0x2a3326, shoulder: 0x4a4a55, wallA: '#8a8494', wallB: '#4b3f6b',
+    hemi: [0xb8a8ff, 0x201830, 1.0], sun: [0xd0c8ff, 1.4], outer: 0x110d24 },
+  espacio: { sky: 0x02030a, fog: [0x060a1c, 220, 760], ground: 0x2a2f3a, shoulder: 0x3a4150, wallA: '#e8eef5', wallB: '#ff9d1c',
+    hemi: [0xcfe0ff, 0x101830, 1.0], sun: [0xffffff, 1.9], outer: 0x03040c, glowWalls: true },
   selva: { sky: 0x9fd9c0, fog: [0x86bfa2, 100, 470], ground: 0x3f7f35, shoulder: 0x6b5634, wallA: '#8a7a58', wallB: '#5e6b3a',
     hemi: [0xeaffda, 0x2a4020, 1.1], sun: [0xfff0c4, 2.1], outer: 0x2a8f86 },
 };
@@ -51,6 +59,14 @@ function textures() {
     g.fillStyle = '#ff3d7f';
     for (const y0 of [0, 64]) { g.beginPath(); g.moveTo(10, y0 + 54); g.lineTo(64, y0 + 10); g.lineTo(118, y0 + 54); g.lineTo(118, y0 + 64); g.lineTo(64, y0 + 24); g.lineTo(10, y0 + 64); g.closePath(); g.fill(); }
   });
+  TEX.hazard = canvasTex(64, 64, (g, w, h) => {
+    g.fillStyle = '#ffcc00'; g.fillRect(0, 0, w, h); g.fillStyle = '#1a1a1a';
+    for (let i = -h; i < w; i += 16) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + 8, h); g.lineTo(i + 8 + h, 0); g.lineTo(i + h, 0); g.fill(); }
+  }, false);
+  TEX.dirt = canvasTex(64, 64, (g, w, h) => {
+    g.fillStyle = '#c9a777'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${90 + Math.random() * 60 | 0},${60 + Math.random() * 40 | 0},30,${0.15 + Math.random() * 0.3})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  }, true);
   TEX.ramp = canvasTex(64, 64, (g, w, h) => {
     g.fillStyle = '#2a64ff'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffffff'; for (let i = 0; i < 4; i++) g.fillRect(0, i * 16, w, 5);
@@ -120,6 +136,26 @@ function strip(track, k0, k1, fn, vScale, mat) {
 }
 const off = (p, d, y) => [p.x + p.nx * d, y, p.z + p.nz * d];
 
+/** Cinta a lo largo de una polilínea [[x,z],...] (camino de los atajos). */
+function ribbon(pts, w, y, mat, vScale = 6) {
+  const pos = [], uv = [], idx = [];
+  let acc = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    const nx = -tz, nz = tx;
+    if (i) acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    pos.push(pts[i][0] + nx * w / 2, y, pts[i][1] + nz * w / 2, pts[i][0] - nx * w / 2, y, pts[i][1] - nz * w / 2);
+    uv.push(0, acc / vScale, 1, acc / vScale);
+    if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return new THREE.Mesh(g, mat);
+}
+
 // ---------- karts ----------
 function std(color, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, ...extra }); }
 
@@ -137,6 +173,44 @@ function makeLabel(text) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, transparent: true, sizeAttenuation: false }));
   sp.scale.set(0.12, 0.03, 1); sp.position.y = 2.6; sp.renderOrder = 10;
   return sp;
+}
+
+// ---------- humo (mezcla normal, se desvanece con transparencia: puede ser oscuro) ----------
+class Smoke {
+  constructor(scene, max = 240) {
+    this.max = max; this.next = 0;
+    this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4);
+    this.vel = new Float32Array(max * 3); this.life = new Float32Array(max); this.maxLife = new Float32Array(max);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 4));
+    const sprite = canvasTex(32, 32, (c, w, h) => {
+      const gr = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    }, false);
+    this.mat = new THREE.PointsMaterial({ size: 1.5, map: sprite, vertexColors: true, transparent: true, depthWrite: false });
+    this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false;
+    scene.add(this.points);
+  }
+  emit(x, y, z, vx, vy, vz, color, life) {
+    const i = this.next; this.next = (this.next + 1) % this.max;
+    this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3);
+    const c = new THREE.Color(color); this.col.set([c.r, c.g, c.b, 0.8], i * 4);
+    this.life[i] = life; this.maxLife[i] = life;
+  }
+  update(dt) {
+    for (let i = 0; i < this.max; i++) {
+      if (this.life[i] <= 0) { this.col[i * 4 + 3] = 0; continue; }
+      this.life[i] -= dt;
+      const f = Math.max(0, this.life[i] / this.maxLife[i]);
+      for (let a = 0; a < 3; a++) this.pos[i * 3 + a] += this.vel[i * 3 + a] * dt;
+      this.vel[i * 3] *= 0.97; this.vel[i * 3 + 2] *= 0.97; this.vel[i * 3 + 1] += 0.5 * dt; // sube despacio
+      this.col[i * 4 + 3] = 0.75 * f;
+    }
+    this.points.geometry.attributes.position.needsUpdate = true;
+    this.points.geometry.attributes.color.needsUpdate = true;
+  }
 }
 
 // ---------- partículas ----------
@@ -266,7 +340,43 @@ export class GameRenderer {
       const wm = T.glowWalls
         ? new THREE.MeshBasicMaterial({ map: wt, side: THREE.DoubleSide })
         : new THREE.MeshStandardMaterial({ map: wt, roughness: 0.7, side: THREE.DoubleSide });
-      const w = strip(track, 0, N, (p) => [off(p, s * (Wl + 0.3), 0), off(p, s * (Wl + 0.3), 1.1)], 4, wm); w.castShadow = true; scene.add(w);
+      // el muro tiene huecos donde empiezan y acaban los atajos
+      const gap = (k) => track.shortcuts.some((sc) => {
+        if (sc.side !== s) return false;
+        const p = samples[k], q = track.shortcutAt(p.x + p.nx * s * (Wl + 0.3), p.z + p.nz * s * (Wl + 0.3));
+        return q && q.idx === track.shortcuts.indexOf(sc) && q.d < SC_W / 2 + 0.6;
+      });
+      let k0 = 0;
+      for (let k = 0; k <= N; k++) {
+        if (k < N && !gap(k)) continue;
+        const end = k === N ? N : k - 1;
+        if (end > k0) { const w = strip(track, k0, end, (p) => [off(p, s * (Wl + 0.3), 0), off(p, s * (Wl + 0.3), 1.1)], 4, wm); w.castShadow = true; scene.add(w); }
+        k0 = k + 1;
+      }
+    }
+    this.buildObstacles(track);
+    // atajos secretos: camino de tierra escondido entre matorrales
+    if (track.shortcuts.length) {
+      const SCL = { // [camino, matorral, brillo del matorral]
+        playa: [0xd8b98a, 0x4f9a3e, 0], mina: [0xe0b070, 0x7a8a3a, 0], castillo: [0x6a5a48, 0x26402a, 0], espacio: [0x5a6a84, 0x30d0ff, 0.8], volcan: [0x7a5a4a, 0x4a3a34, 0], ciudad: [0xb08a5a, 0x3f7f36, 0],
+        neon: [0x6a48b0, 0x9a40ff, 0.7], navidad: [0xf2f6fb, 0xeef4ff, 0], selva: [0xa0784a, 0x2f7a2f, 0],
+      }[track.def.theme] || [0xb08a5a, 0x3f8f3a, 0];
+      const dirt = new THREE.MeshStandardMaterial({ map: tex.dirt, color: SCL[0], roughness: 1, side: THREE.DoubleSide });
+      const bushM = std(SCL[1], { flatShading: true, emissive: SCL[2] ? SCL[1] : 0x000000, emissiveIntensity: SCL[2] });
+      const bushG = new THREE.IcosahedronGeometry(1, 0);
+      for (const sc of track.shortcuts) {
+        const r = ribbon(sc.pts, SC_W, 0.04, dirt); r.receiveShadow = true; scene.add(r);
+        // matorrales a los lados de la entrada y la salida (tapan el hueco a lo lejos)
+        for (const [i, dir] of [[3, 1], [sc.pts.length - 4, -1]]) {
+          const [ax, az] = sc.pts[i], [bx, bz] = sc.pts[i + dir];
+          let tx = bx - ax, tz = bz - az; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+          for (const sd of [1, -1]) for (let j = 0; j < 3; j++) {
+            const m = new THREE.Mesh(bushG, bushM);
+            m.position.set(ax - tz * sd * (SC_W / 2 + 0.8 + j * 0.9) + tx * j * 1.5, 0.7, az + tx * sd * (SC_W / 2 + 0.8 + j * 0.9) + tz * j * 1.5);
+            m.scale.set(1.3, 1 + (j % 2) * 0.5, 1.3); m.castShadow = true; scene.add(m);
+          }
+        }
+      }
     }
     // salida
     const sl = strip(track, -1, 2, (p) => [off(p, H, 0.06), off(p, -H, 0.06)], 3, new THREE.MeshBasicMaterial({ map: tex.checker, side: THREE.DoubleSide }));
@@ -295,17 +405,20 @@ export class GameRenderer {
     const sideMat = std(0x1c3fa8, { side: THREE.DoubleSide });
     const trickMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
     for (const r of track.ramps) {
-      const k0 = Math.round(r / track.step), k1 = k0 + Math.round(track.rampLen / track.step);
+      const k0 = Math.round(r.s / track.step), k1 = k0 + Math.round(track.rampLen / track.step);
       const hAt = (k) => track.rampHeight * Math.min(1, (k - k0) * track.step / track.rampLen);
-      const top = strip(track, k0, k1, (p, k) => [off(p, H - 1, hAt(k) + 0.05), off(p, -(H - 1), hAt(k) + 0.05)], 2, rampMat);
+      // rampa entera o solo en una parte del carril
+      const L0 = r.w ? r.lat + r.w / 2 : H - 1, L1 = r.w ? r.lat - r.w / 2 : -(H - 1), Lc = (L0 + L1) / 2;
+      const top = strip(track, k0, k1, (p, k) => [off(p, L0, hAt(k) + 0.05), off(p, L1, hAt(k) + 0.05)], 2, rampMat);
       top.castShadow = true; top.receiveShadow = true; scene.add(top);
       // zona de truco (final de la rampa): pulsar derrape aquí da turbo al aterrizar
       const kt = k0 + Math.round(track.rampLen * (1 - TRICK_WINDOW) / track.step);
-      scene.add(strip(track, kt, k1, (p, k) => [off(p, H - 1.2, hAt(k) + 0.09), off(p, -(H - 1.2), hAt(k) + 0.09)], 1, trickMat));
-      for (const s of [1, -1]) scene.add(strip(track, k0, k1, (p, k) => [off(p, s * (H - 1), 0), off(p, s * (H - 1), hAt(k) + 0.05)], 2, sideMat));
+      scene.add(strip(track, kt, k1, (p, k) => [off(p, L0 - 0.2, hAt(k) + 0.09), off(p, L1 + 0.2, hAt(k) + 0.09)], 1, trickMat));
+      for (const s of [L0, L1]) scene.add(strip(track, k0, k1, (p, k) => [off(p, s, 0), off(p, s, hAt(k) + 0.05)], 2, sideMat));
       const pe = samples[k1 % N];
-      const face = new THREE.Mesh(new THREE.PlaneGeometry((H - 1) * 2, track.rampHeight), sideMat);
-      face.position.set(pe.x, track.rampHeight / 2, pe.z); face.rotation.y = pe.heading; scene.add(face);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(L0 - L1, track.rampHeight), sideMat);
+      const fp = off(pe, Lc, track.rampHeight / 2);
+      face.position.set(fp[0], fp[1], fp[2]); face.rotation.y = pe.heading; scene.add(face);
     }
 
     // cajas de objetos (cristales)
@@ -331,13 +444,14 @@ export class GameRenderer {
     this.hazMeshes = new Map();
     this.effMeshes = new Map();
     this.particles = new Particles(scene);
+    this.smoke = new Smoke(scene);
     this.chars = chars;
   }
 
   buildScenery(track, T, cx, cz) {
     const scene = this.scene, rng = rngSeed(track.def.name.length * 977 + 13);
     const { minX, maxX, minZ, maxZ } = this.bounds;
-    const free = (x, z, m) => track.nearest(x, z, -1).dist > track.wall + m;
+    const free = (x, z, m) => track.nearest(x, z, -1).dist > track.wall + m && !((track.shortcutAt(x, z)?.d ?? 99) < SC_W / 2 + m + 2);
     const pick = (count, margin, pad = 50) => {
       const out = [];
       for (let t = 0; t < count * 8 && out.length < count; t++) {
@@ -391,6 +505,9 @@ export class GameRenderer {
     } else if (theme === 'neon') this.sceneryNeon(track, T, cx, cz, rng, pick, inst);
     else if (theme === 'navidad') this.sceneryNavidad(track, T, cx, cz, rng, pick, inst);
     else if (theme === 'selva') this.scenerySelva(track, T, cx, cz, rng, pick, inst);
+    else if (theme === 'mina') this.sceneryMina(track, T, cx, cz, rng, pick, inst);
+    else if (theme === 'castillo') this.sceneryCastillo(track, T, cx, cz, rng, pick, inst);
+    else if (theme === 'espacio') this.sceneryEspacio(track, T, cx, cz, rng, pick, inst);
     else {
       // edificios
       const blds = pick(240, 7, 70);
@@ -418,6 +535,170 @@ export class GameRenderer {
     }
   }
 
+  // ---------- obstáculos (Copa Trueno) ----------
+  buildObstacles(track) {
+    this.obs = []; this.obsT = null;
+    const scene = this.scene;
+    for (const o of track.obstacles || []) {
+      const p = o.p, e = { o };
+      if (o.type === 'roca') {
+        const g = new THREE.Group(); g.rotation.y = p.heading;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 1), std(0x8a6242, { flatShading: true, roughness: 1 }));
+        rock.castShadow = true; g.add(rock); e.rock = rock; e.g = g; scene.add(g);
+      } else if (o.type === 'mazo') {
+        // pórtico de piedra sobre la pista
+        const W = track.wall + 0.8, stone = std(0x6c6878, { flatShading: true });
+        for (const sg of [1, -1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(1.4, 12, 1.4), stone); post.position.set(p.x + p.nx * sg * W, 6, p.z + p.nz * sg * W); post.castShadow = true; scene.add(post); }
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1.4, 1.2, 1.4), stone);
+        beam.position.set(p.x, 11.6, p.z); beam.rotation.y = p.heading + Math.PI / 2; scene.add(beam);
+        e.arm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6), std(0x3a3a40, { metalness: 0.7 }));
+        const ball = new THREE.Group();
+        ball.add(new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 10), std(0x2a2a30, { metalness: 0.6, roughness: 0.4 })));
+        const spikeG = new THREE.ConeGeometry(0.35, 1.1, 6); spikeG.translate(0, 2.1, 0);
+        const spikeM = std(0xc8c8d0, { metalness: 0.8 });
+        for (const [x, y, z] of [[0, 0, 0], [Math.PI, 0, 0], [Math.PI / 2, 0, 0], [-Math.PI / 2, 0, 0], [0, 0, Math.PI / 2], [0, 0, -Math.PI / 2], [0.8, 0.8, 0], [-0.8, 0.8, 0], [2.3, 0.8, 0], [-2.3, 0.8, 0]]) {
+          const sp = new THREE.Mesh(spikeG, spikeM); sp.rotation.set(x, y, z); ball.add(sp);
+        }
+        ball.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+        e.ball = ball; scene.add(e.arm, ball);
+      } else {
+        const g = new THREE.Group(); g.rotation.y = p.heading;
+        const S = PISTON_HALF * 2;
+        const block = new THREE.Mesh(new THREE.BoxGeometry(S, 3, S), [std(0x8090a8, { metalness: 0.7, roughness: 0.35 }), std(0x8090a8, { metalness: 0.7, roughness: 0.35 }),
+          std(0x8090a8, { metalness: 0.7 }), new THREE.MeshStandardMaterial({ map: textures().hazard, roughness: 0.6 }), new THREE.MeshStandardMaterial({ map: textures().hazard, roughness: 0.6 }), new THREE.MeshStandardMaterial({ map: textures().hazard, roughness: 0.6 })]);
+        block.position.y = 1.5; block.castShadow = true;
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 16, 10), std(0xb8c0cc, { metalness: 0.9, roughness: 0.2 }));
+        shaft.position.y = 3 + 8;
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffaa00 })); lamp.position.y = 3.2;
+        g.add(block, shaft, lamp); e.g = g; e.lamp = lamp;
+        const sh = new THREE.Mesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+        sh.rotation.y = p.heading; sh.position.set(p.x + p.nx * o.lat, 0.07, p.z + p.nz * o.lat); e.shadow = sh;
+        scene.add(g, sh);
+        // soporte por encima
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 2.4), std(0x40485a, { metalness: 0.6 }));
+        top.position.set(p.x + p.nx * o.lat, PISTON_UP + 17, p.z + p.nz * o.lat); scene.add(top);
+      }
+      this.obs.push(e);
+    }
+  }
+
+  updateObstacles(race, dt) {
+    if (!this.obs?.length) return;
+    const target = obstacleTime(race);
+    if (this.obsT == null || Math.abs(target - this.obsT) > 0.5) this.obsT = target;
+    else this.obsT += dt + (target - this.obsT) * Math.min(1, dt * 3);
+    const t = this.obsT, P = this.particles;
+    for (const e of this.obs) {
+      const st = obstacleState(e.o, t);
+      if (e.o.type === 'roca') {
+        e.g.position.set(st.x, st.y, st.z); e.rock.rotation.z = -st.roll;
+        if (Math.random() < 0.3) P.emit(st.x, 0.3, st.z, (Math.random() - 0.5) * 3, 1.5, (Math.random() - 0.5) * 3, 0x9a6a3a, 0.6);
+      } else if (e.o.type === 'mazo') {
+        const p = e.o.p, px = p.x, pz = p.z, py = 11;
+        e.ball.position.set(st.x, st.y, st.z); e.ball.rotation.y += dt * 2;
+        const dx = st.x - px, dy = st.y - py, dz = st.z - pz, L = Math.hypot(dx, dy, dz);
+        e.arm.position.set(px + dx / 2, py + dy / 2, pz + dz / 2); e.arm.scale.y = L;
+        e.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / L, dy / L, dz / L));
+      } else {
+        e.g.position.set(st.x, st.y, st.z);
+        const danger = st.warning || st.y < PISTON_UP - 0.1;
+        const blink = st.warning ? Math.sin(this.time * 30) > 0 : danger;
+        e.shadow.material.color.setHex(blink ? 0xff2020 : 0x000000);
+        e.shadow.material.opacity = blink ? 0.55 : 0.3;
+        e.lamp.material.color.setHex(blink ? 0xff2020 : 0xffaa00);
+        if (st.slam && !e.slammed) {
+          e.slammed = true;
+          for (let i = 0; i < 24; i++) P.emit(st.x + (Math.random() - 0.5) * 6, 0.3, st.z + (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 10, 2 + Math.random() * 3, (Math.random() - 0.5) * 10, 0xc8d0e0, 0.6);
+          for (const { id } of this.views || []) { const k = race.karts.find((x) => x.id === id); if (k && Math.hypot(k.x - st.x, k.z - st.z) < 25) this.addShake(id, 0.35); }
+        }
+        if (!st.slam) e.slammed = false;
+      }
+    }
+  }
+
+  sceneryMina(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    // mesetas rojizas alrededor
+    const mesas = pick(55, 14, 110);
+    inst(new THREE.CylinderGeometry(1, 1.25, 1, 7).translate(0, 0.5, 0), std(0xb4683a, { flatShading: true, roughness: 1 }), mesas,
+      (o, [x, z]) => { const r = 8 + rng() * 16; o.position.set(x, 0, z); o.scale.set(r, 14 + rng() * 30, r * (0.7 + rng() * 0.6)); o.rotation.y = rng() * 3; });
+    // cactus
+    const cac = pick(120, 3);
+    inst(new THREE.CylinderGeometry(0.45, 0.5, 4, 7).translate(0, 2, 0), std(0x4f8a3a), cac, (o, [x, z]) => { o.position.set(x, 0, z); o.scale.setScalar(0.7 + rng() * 0.7); });
+    const arms = []; cac.forEach(([x, z], i) => { if (i % 2) arms.push([x, z, 1]); if (i % 3) arms.push([x, z, -1]); });
+    inst(new THREE.CylinderGeometry(0.3, 0.3, 1.6, 6).translate(0, 0.8, 0), std(0x4f8a3a), arms, (o, [x, z, s]) => { o.position.set(x + s * 0.7, 1.8 + rng(), z); });
+    // vagonetas con oro y pepitas brillantes
+    const carts = pick(26, 5);
+    inst(new THREE.BoxGeometry(2.4, 1.3, 1.6).translate(0, 1.1, 0), std(0x5a3a22), carts, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.y = rng() * 3; });
+    inst(new THREE.DodecahedronGeometry(0.9, 0), new THREE.MeshStandardMaterial({ color: 0xffcc33, emissive: 0xb07a00, emissiveIntensity: 0.6, metalness: 0.8, roughness: 0.3, flatShading: true }), carts,
+      (o, [x, z]) => { o.position.set(x, 1.9, z); o.scale.set(1.1, 0.6, 0.8); });
+    // vigas de madera a la entrada de los túneles, cruzando la pista
+    const W = track.wall + 0.7, wood = std(0x7a5230, { roughness: 1 });
+    for (let k = Math.round(60 / track.step); k < track.N - 40; k += Math.round(120 / track.step)) {
+      const p = track.samples[k];
+      for (const sg of [1, -1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9, 0.9), wood); m.position.set(p.x + p.nx * sg * W, 4.5, p.z + p.nz * sg * W); m.castShadow = true; scene.add(m); }
+      const b = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1, 0.9, 0.9), wood); b.position.set(p.x, 9, p.z); b.rotation.y = p.heading + Math.PI / 2; b.castShadow = true; scene.add(b);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a })); lamp.position.set(p.x, 8.2, p.z); scene.add(lamp);
+    }
+    const sunM = new THREE.Mesh(new THREE.SphereGeometry(34, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe0a0, fog: false }));
+    sunM.position.set(cx - 500, 170, cz - 600); scene.add(sunM);
+  }
+
+  sceneryCastillo(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    // castillo al fondo
+    const { minX, maxX, minZ } = this.bounds;
+    const kx = (minX + maxX) / 2, kz = minZ - 150;
+    const stone = std(0x5c5670, { flatShading: true, roughness: 0.9 }), roof = std(0x3a2a6a, { flatShading: true });
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(220, 34, 18), stone); wall.position.set(kx, 17, kz); scene.add(wall);
+    for (let i = 0; i < 6; i++) {
+      const x = kx - 110 + i * 44, h = 50 + (i % 2) * 24 + (i === 2 || i === 3 ? 30 : 0);
+      const tw = new THREE.Mesh(new THREE.CylinderGeometry(10, 11, h, 10), stone); tw.position.set(x, h / 2, kz - 4); scene.add(tw);
+      const rf = new THREE.Mesh(new THREE.ConeGeometry(13, 22, 10), roof); rf.position.set(x, h + 11, kz - 4); scene.add(rf);
+      for (let j = 0; j < 3; j++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4), new THREE.MeshBasicMaterial({ color: 0xffd36a })); w.position.set(x + (j - 1) * 4, h * 0.55 + j * 4, kz + 7.1); scene.add(w); }
+    }
+    const moon = new THREE.Mesh(new THREE.SphereGeometry(40, 20, 14), new THREE.MeshBasicMaterial({ color: 0xf2f0ff, fog: false }));
+    moon.position.set(cx + 350, 260, cz - 750); scene.add(moon);
+    // árboles secos, lápidas y antorchas
+    const trees = pick(110, 4);
+    inst(new THREE.CylinderGeometry(0.25, 0.5, 7, 5).translate(0, 3.5, 0), std(0x2a2230), trees, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.set((rng() - 0.5) * 0.3, rng() * 3, (rng() - 0.5) * 0.3); o.scale.setScalar(0.8 + rng() * 0.6); });
+    const br = []; trees.forEach(([x, z]) => { for (let i = 0; i < 3; i++) br.push([x, z, i]); });
+    inst(new THREE.CylinderGeometry(0.08, 0.16, 3.2, 4).translate(0, 1.6, 0), std(0x2a2230), br, (o, [x, z, i]) => { o.position.set(x, 4 + i * 0.9, z); o.rotation.set(0.9, i * 2.1 + x, 0); });
+    const graves = pick(70, 3);
+    inst(new THREE.BoxGeometry(1.2, 1.8, 0.35).translate(0, 0.9, 0), std(0x8a8698), graves, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.set(0, rng() * 3, (rng() - 0.5) * 0.3); });
+    const torches = [];
+    for (let k = 0; k < track.N; k += Math.round(34 / track.step)) for (const sg of [1, -1]) { const p = track.samples[k]; torches.push([p.x + p.nx * sg * (track.wall + 1.2), p.z + p.nz * sg * (track.wall + 1.2)]); }
+    inst(new THREE.CylinderGeometry(0.12, 0.18, 3.4, 5).translate(0, 1.7, 0), std(0x4a3420), torches, (o, [x, z]) => { o.position.set(x, 0, z); });
+    inst(new THREE.ConeGeometry(0.35, 0.9, 6), new THREE.MeshBasicMaterial({ color: 0xff9a2a }), torches, (o, [x, z]) => { o.position.set(x, 3.8, z); }).castShadow = false;
+    this.fireflies = torches;
+  }
+
+  sceneryEspacio(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    // estrellas por todas partes (también "abajo": estamos en una plataforma flotando)
+    const sp = [];
+    for (let i = 0; i < 1500; i++) { const a = rng() * Math.PI * 2, e = (rng() - 0.35) * Math.PI, r = 950; sp.push(cx + Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, cz + Math.sin(a) * Math.cos(e) * r); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, fog: false })));
+    // planeta con anillo
+    const planet = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 22), new THREE.MeshStandardMaterial({ color: 0x4a7ad8, emissive: 0x10204a, roughness: 0.8, fog: false }));
+    planet.position.set(cx - 420, 140, cz - 700); scene.add(planet);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(190, 260, 64), new THREE.MeshBasicMaterial({ color: 0xd8c08a, side: THREE.DoubleSide, transparent: true, opacity: 0.6, fog: false }));
+    ring.position.copy(planet.position); ring.rotation.set(1.2, 0.3, 0); scene.add(ring);
+    // módulos de la estación, antenas y asteroides flotando
+    const mods = pick(60, 8, 60);
+    inst(new THREE.CylinderGeometry(4, 4, 12, 12).rotateZ(Math.PI / 2).translate(0, 4, 0), std(0xd8dee8, { metalness: 0.6, roughness: 0.4 }), mods,
+      (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.y = rng() * 3; o.scale.setScalar(0.7 + rng() * 0.8); });
+    inst(new THREE.BoxGeometry(14, 0.3, 5), new THREE.MeshStandardMaterial({ color: 0x1a3a8a, emissive: 0x1030a0, emissiveIntensity: 0.6, metalness: 0.5 }), mods,
+      (o, [x, z]) => { o.position.set(x, 4 + rng() * 2, z + 6); o.rotation.y = rng() * 3; }).castShadow = false;
+    const ant = pick(40, 4);
+    inst(new THREE.CylinderGeometry(0.1, 0.2, 12, 5).translate(0, 6, 0), std(0xcccccc, { metalness: 0.8 }), ant, (o, [x, z]) => { o.position.set(x, 0, z); });
+    inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff3040 }), ant, (o, [x, z]) => { o.position.set(x, 12.2, z); }).castShadow = false;
+    const ast = []; for (let i = 0; i < 70; i++) { const a = rng() * Math.PI * 2, r = 300 + rng() * 350; ast.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); }
+    inst(new THREE.DodecahedronGeometry(6, 0), std(0x6a6058, { flatShading: true }), ast, (o, [x, z]) => { o.position.set(x, -20 + rng() * 120, z); o.rotation.set(rng() * 3, rng() * 3, rng() * 3); o.scale.set(0.5 + rng() * 2, 0.5 + rng() * 1.5, 0.5 + rng() * 2); });
+    this.trackArches(track, 90, [0x30d0ff, 0xff9d1c], 0.3);
+  }
+
   /** Arcos de luz sobre la pista cada `every` metros (marcan el ritmo y dan sensación de velocidad). */
   trackArches(track, every, colors, thick = 0.35) {
     const W = track.wall + 1.2;
@@ -427,7 +708,7 @@ export class GameRenderer {
     for (let k = Math.round(30 / track.step); k < track.N - 20; k += Math.round(every / track.step)) {
       const p = track.samples[k];
       const m = new THREE.Mesh(geo, mats[i++ % mats.length]);
-      m.position.set(p.x, 0, p.z); m.rotation.y = p.heading + Math.PI / 2; m.scale.y = 0.75;
+      m.position.set(p.x, 0, p.z); m.rotation.y = p.heading; m.scale.y = 0.75; // el arco cruza la pista de lado a lado
       this.scene.add(m);
     }
   }
@@ -574,9 +855,42 @@ export class GameRenderer {
     }
   }
 
+  /** Fantasmas de la contrarreloj: karts translúcidos que repiten una vuelta grabada. */
+  updateGhosts(race) {
+    for (const g of race.ghosts || []) {
+      if (!g.mesh) {
+        const m = makeKartMesh(g.build);
+        m.traverse((o) => {
+          if (!o.material) return;
+          o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((mt) => {
+            const c = mt.clone(); c.transparent = true; c.opacity = 0.38; c.depthWrite = false;
+            if (c.emissive) { c.emissive.setHex(g.tint || 0x66ccff); c.emissiveIntensity = 0.35; }
+            return c;
+          });
+          if (o.material.length === 1) o.material = o.material[0];
+          o.castShadow = false;
+        });
+        m.add(makeLabel(g.label || '👻'));
+        this.scene.add(m); g.mesh = m;
+      }
+      const f = g.frames, hz = g.hz || 10, n = f.length / 4;
+      if (n < 2) { g.mesh.visible = false; continue; }
+      const t = race.phase === 'countdown' ? 0 : race.raceTime * hz;
+      const i0 = Math.min(n - 2, Math.floor(t)), a = Math.min(1, t - i0);
+      const at = (i, c) => f[i * 4 + c];
+      let dh = at(i0 + 1, 3) - at(i0, 3); dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      g.mesh.position.set(at(i0, 0) + (at(i0 + 1, 0) - at(i0, 0)) * a, at(i0, 1) + (at(i0 + 1, 1) - at(i0, 1)) * a, at(i0, 2) + (at(i0 + 1, 2) - at(i0, 2)) * a);
+      g.mesh.rotation.y = at(i0, 3) + dh * a;
+      g.mesh.scale.setScalar(KART_SCALE);
+      g.mesh.visible = t < n + hz * 2; // desaparece poco después de llegar
+    }
+  }
+
   update(race, dt) {
     this.time += dt;
     this.ensureKarts(race);
+    this.updateObstacles(race, dt);
+    this.updateGhosts(race);
     const P = this.particles;
     // cristales
     while (this.crystals.length < race.boxes.length) {
@@ -616,6 +930,32 @@ export class GameRenderer {
       if (k.star > 0) u.shield.material.color.setHSL((this.time * 1.5) % 1, 1, 0.6);
       else u.shield.material.color.setHex(u.shieldColor ??= u.shield.material.color.getHex());
       u.shield.material.opacity = 0.18 + Math.sin(this.time * 6) * 0.06;
+      // objetos nuevos: fantasma (translúcido), congelado (bloque de hielo) e imán (encima del kart)
+      const gh = k.ghost > 0;
+      if (gh !== !!u.ghostOn) {
+        u.ghostOn = gh;
+        u.vis.traverse((o) => {
+          if (!o.isMesh) return;
+          if (!o.userData.ownMat) { o.material = Array.isArray(o.material) ? o.material.map((x) => x.clone()) : o.material.clone(); o.userData.ownMat = true;
+            for (const mt of Array.isArray(o.material) ? o.material : [o.material]) { mt.userData.op0 = mt.opacity; mt.userData.wasT = mt.transparent; } }
+          for (const mt of Array.isArray(o.material) ? o.material : [o.material]) { mt.transparent = gh || !!mt.userData.wasT; mt.opacity = gh ? 0.3 : (mt.userData.op0 ?? 1); }
+        });
+      }
+      if (gh) u.vis.position.y = Math.sin(this.time * 4 + k.id) * 0.15;
+      else if (u.vis.position.y) u.vis.position.y = 0;
+      if (k.frozen > 0 && !u.ice) {
+        u.ice = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 3.8), new THREE.MeshStandardMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0.2, emissive: 0x5fb0ff, emissiveIntensity: 0.25 }));
+        u.ice.position.y = 1.1; m.add(u.ice);
+      }
+      if (u.ice) u.ice.visible = k.frozen > 0;
+      if (k.magnet > 0 && !u.mag) {
+        u.mag = new THREE.Group();
+        const arc = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.22, 8, 16, Math.PI), std(0xe63946));
+        arc.rotation.z = Math.PI; u.mag.add(arc);
+        for (const sx of [-0.6, 0.6]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.35, 0.44), std(0xdddddd, { metalness: 0.6 })); t.position.set(sx, 0.15, 0); u.mag.add(t); }
+        u.mag.position.y = 3.4; m.add(u.mag);
+      }
+      if (u.mag) { u.mag.visible = k.magnet > 0; u.mag.rotation.y = this.time * 3; }
       u.blob.position.y = 0.03 - k.y;
       u.blob.scale.setScalar(Math.max(0.4, 1 - k.y * 0.15) * sc);
       for (let i = 0; i < 4; i++) {
@@ -638,14 +978,19 @@ export class GameRenderer {
         -fx * 4, 1 + Math.random() * 2, -fz * 4, new THREE.Color().setHSL(Math.random(), 1, 0.6).getHex(), 0.4);
       if (k.draft > 0.3 && Math.random() < 0.7) P.emit(k.x + rx * (Math.random() - 0.5) * 3 + fx * 2, k.y + 0.5 + Math.random() * 1.5, k.z + rz * (Math.random() - 0.5) * 3 + fz * 2,
         -fx * 14, 0, -fz * 14, 0xdff4ff, 0.25);
+      // acelerando en la parrilla: humo por el tubo de escape (negro si has pisado demasiado pronto)
+      if (k.rev) for (let i = 0; i < 2; i++) this.smoke.emit(k.x - fx * 1.6 + rx * (Math.random() - 0.5) * 1.2, k.y + 0.5, k.z - fz * 1.6 + rz * (Math.random() - 0.5) * 1.2,
+        -fx * (1 + Math.random() * 1.5) + (Math.random() - 0.5) * 1.5, 0.6 + Math.random(), -fz * (1 + Math.random() * 1.5) + (Math.random() - 0.5) * 1.5, k.rev === 2 ? 0x1a1a22 : 0xd8d8e4, 1.2);
       if (k.ink > 0 && Math.random() < 0.3) P.emit(k.x, k.y + 1.6, k.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0x221a33, 0.5);
       if (k.boost > 0) for (let i = 0; i < 2; i++) P.emit(k.x - fx * 1.7 + rx * (Math.random() - 0.5) * 0.7, k.y + 0.6, k.z - fz * 1.7 + rz * (Math.random() - 0.5) * 0.7,
         -fx * 6 + (Math.random() - 0.5) * 2, Math.random() * 1.5, -fz * 6 + (Math.random() - 0.5) * 2, Math.random() < 0.5 ? 0xff6a00 : 0xffd000, 0.3);
       if (k.offroad && Math.abs(k.speed) > 8 && Math.random() < 0.5) {
-        const dc = this.track.def.theme === 'playa' ? 0x806a3a : this.track.def.theme === 'volcan' ? 0x5a2a1a : 0x2a4a2a;
+        const dc = this.track.def.theme === 'playa' ? 0x806a3a : this.track.def.theme === 'volcan' ? 0x5a2a1a : this.track.def.theme === 'mina' ? 0x9a5a30 : this.track.def.theme === 'espacio' ? 0x8090a0 : 0x2a4a2a;
         P.emit(backX, 0.3, backZ, (Math.random() - 0.5) * 3, 1.5 + Math.random(), (Math.random() - 0.5) * 3, dc, 0.6);
       }
-      if (k.spin > 0 && Math.random() < 0.6) P.emit(k.x, k.y + 1.8, k.z, (Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4, 0xffffff, 0.5);
+      if (k.magnet > 0 && Math.random() < 0.5) P.emit(k.x + fx * 3 + (Math.random() - 0.5) * 2, k.y + 1 + Math.random(), k.z + fz * 3 + (Math.random() - 0.5) * 2, -fx * 6, 0, -fz * 6, 0xff5a6a, 0.3);
+      if (k.frozen > 0 && Math.random() < 0.4) P.emit(k.x + (Math.random() - 0.5) * 3, k.y + 2.4, k.z + (Math.random() - 0.5) * 3, 0, -1, 0, 0xe8f8ff, 0.6);
+      if (k.spin > 0 && !(k.frozen > 0) && Math.random() < 0.6) P.emit(k.x, k.y + 1.8, k.z, (Math.random() - 0.5) * 4, 3, (Math.random() - 0.5) * 4, 0xffffff, 0.5);
     }
 
     // proyectiles
@@ -655,6 +1000,10 @@ export class GameRenderer {
         const b = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 1.4, 10).rotateX(Math.PI / 2), std(0xd62828));
         const n = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.6, 10).rotateX(Math.PI / 2), std(0xffffff)); n.position.z = 1;
         g.add(b, n); return g;
+      }
+      if (p.type === 'hielo') {
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8, 1), new THREE.MeshStandardMaterial({ color: 0xc8f0ff, emissive: 0x4fb4ff, emissiveIntensity: 0.5, roughness: 0.15, metalness: 0.3, flatShading: true }));
+        return m;
       }
       if (p.type === 'charco') {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), new THREE.MeshStandardMaterial({ color: 0x15121a, roughness: 0.05, metalness: 0.6 }));
@@ -669,6 +1018,9 @@ export class GameRenderer {
       if (p.type === 'misil') {
         m.rotation.y = p.heading;
         P.emit(p.x - Math.sin(p.heading) * 0.9, p.y, p.z - Math.cos(p.heading) * 0.9, 0, 0.5, 0, 0xffaa33, 0.25);
+      } else if (p.type === 'hielo') {
+        m.rotation.x += 0.3; m.rotation.y += 0.2;
+        if (Math.random() < 0.7) P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0xdff6ff, 0.35);
       } else if (p.type === 'charco') {
         m.rotation.y += 0.2;
       } else {
@@ -682,6 +1034,10 @@ export class GameRenderer {
         new THREE.MeshStandardMaterial({ color: 0x15121a, roughness: 0.05, metalness: 0.6 }));
       m.scale.set(1, 1, 0.75); return m;
     }, (m, h) => { m.position.set(h.x, 0.06, h.z); });
+    for (const e of race.effects) if (e.type === 'ice' && !this._iceDone?.has(e.id)) {
+      (this._iceDone ??= new Set()).add(e.id);
+      for (let i = 0; i < 30; i++) P.emit(e.x, 1, e.z, (Math.random() - 0.5) * 12, Math.random() * 8, (Math.random() - 0.5) * 12, Math.random() < 0.5 ? 0xbfeaff : 0xffffff, 0.7);
+    }
     this.syncSet(race.effects.filter((e) => e.type === 'boom'), this.effMeshes, () =>
       new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshBasicMaterial({ color: 0xffa020, transparent: true, depthWrite: false })),
     (m, e) => {
@@ -699,7 +1055,7 @@ export class GameRenderer {
       const v = this.volcanoTop;
       P.emit(v.x + (Math.random() - 0.5) * 20, v.y, v.z + (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 6, 10 + Math.random() * 8, (Math.random() - 0.5) * 6, 0xff5500, 3);
     }
-    P.update(dt);
+    P.update(dt); this.smoke.update(dt);
 
     for (const v of this.views) this.updateView(v, race, dt);
     if (this.outer && this.track.def.theme === 'volcan') this.outer.material.color.setHSL(0.04, 1, 0.45 + Math.sin(this.time * 1.5) * 0.05);

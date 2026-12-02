@@ -1,8 +1,13 @@
 # Kartopía 🏁
 
-Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts, 4 tipos de ruedas y 10 colores combinables, 6 circuitos en 2 copas, derrapes con mini-turbo, rebufo, turbo de salida, monedas, trucos en rampa, 9 objetos y tienda con cuentas para desbloquear personajes, karts, ruedas y colores.
+Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts, 4 tipos de ruedas y 10 colores combinables, 9 circuitos en 3 copas, atajos secretos, obstáculos, derrapes con mini-turbo, rebufo, turbo de salida, monedas, trucos en rampa, 12 objetos, contrarreloj con fantasmas, ranking online, misiones diarias y tienda con cuentas para desbloquear personajes, karts, ruedas y colores.
 
-**Circuitos:** Copa Arcoíris (Playa Soleada, Volcán, Ciudad Nocturna) y Copa Estrella (Autopista Neón, Valle Nevado, Templo Perdido). Los de la Copa Estrella son más largos, con horquillas, chicanes y turbos que solo ocupan parte del carril.
+**Circuitos:**
+- **Copa Arcoíris:** Bahía Soleada, Cráter Ardiente y Ciudad Nocturna.
+- **Copa Estrella:** Autopista Neón, Valle Nevado y Templo Perdido. Son más largos, con horquillas, chicanes y turbos que solo ocupan parte del carril.
+- **⚡ Copa Trueno:** Mina Dorada (rocas que cruzan la pista rodando), Castillo Encantado (mazas con pinchos que se balancean) y Estación Orbital (pistones que caen sobre los carriles; su sombra se pone roja justo antes).
+
+En una copa, cada carrera empieza con la parrilla en el orden en que acabasteis la anterior (el ganador, delante).
 
 - **En este PC:** 1 jugador, o 2 con pantalla dividida (J1: WASD · J2: flechas).
 - **Online:** hasta 5 amigos, cada uno en su ordenador, entrando con un enlace. La IA rellena hasta 8 corredores.
@@ -25,13 +30,17 @@ También se puede entrar escribiendo el código de 5 letras en la pantalla Onlin
 - En algunas redes muy restrictivas (universidad, empresa, algunos datos móviles) la conexión directa puede fallar. Prueba con otra red o que haga de anfitrión otra persona.
 - Cuando ya solo quedan bots por llegar, la carrera termina y su tiempo se estima según por dónde iban (≈).
 - Si llegas a meta antes que otros jugadores, puedes ver su carrera: ← → cambia de jugador.
+- Si alguien entra en la sala con una carrera ya empezada, la ve como espectador (← → cambia de jugador) y entra en el juego al volver a la sala.
 
 ## Trucos de pilotaje
 
-- **Turbo de salida:** pisa el acelerador cuando se enciende la 2.ª luz del semáforo. Si pisas antes, el motor se ahoga.
+- **Turbo de salida:** pisa el acelerador cuando se enciende la 2.ª luz del semáforo. Mientras aceleras en la parrilla sale humo del tubo de escape (negro si has pisado demasiado pronto y se va a ahogar el motor).
+- **Atajos secretos:** cada circuito tiene un camino de tierra escondido detrás de unos matorrales, por un hueco del muro. Ahorra unos 50 m, pero la tierra frena un poco (con turbo no).
+- **Saltos:** algunas rampas solo ocupan un lado de la pista.
+- **Contravolante:** derrapando, girar hacia el otro lado abre la curva, pero el kart sigue girando un poco hacia el lado del derrape.
 - **Rebufo:** ponte justo detrás de otro kart; cuando se llena la barra, sales con un mini-turbo.
 - **Derrape:** chocar con otro kart ya no lo cancela.
-- **Misil:** si te persigue uno, verás una flecha con la distancia. Es el momento de sacar el escudo.
+- **Misil:** si te persigue uno, verás un aviso abajo con la distancia. Es el momento de sacar el escudo.
 - **Récords:** se guardan tu mejor vuelta y tu mejor carrera en cada circuito.
 
 ## Controles
@@ -63,10 +72,20 @@ El objeto que te toca depende de tu posición: el primero recibe objetos flojos 
 | ☄️ Cometa | Piloto automático invencible y muy rápido; arrolla a quien toques |
 | 🦑 Tinta | Mancha la pantalla y frena a todos los que van delante |
 | 💰 Monedas | +3 monedas |
+| 🧊 Bola de hielo | Va recta (E) o hacia atrás (X), rebota en los muros y congela a quien toque |
+| 🧲 Imán | Te arrastra hacia el de delante; al alcanzarlo le robas 2 monedas |
+| 👻 Fantasma | 3,5 s intangible (nada te golpea y atraviesas a los demás) y le quitas el objeto al más cercano de delante que tenga uno |
 
+Los obstáculos de la Copa Trueno también te hacen trompo; con la cometa o el fantasma pasas sin problema.
+
+## Contrarreloj, ranking y misiones
+
+- **⏱ Contrarreloj:** tú solo contra el reloj, con 3 turbos. Puedes correr contra el fantasma de tu mejor vuelta y, con cuenta, contra el del récord mundial. En cada vuelta ves si vas por delante o por detrás (±).
+- **🏆 Ranking:** los 20 mejores tiempos de cada circuito y quién ha ganado más monedas. Hace falta tener las cuentas activadas (sin ellas solo ves tus récords locales).
+- **🎯 Misiones:** 3 misiones nuevas cada día (fácil, media y difícil), como ganar una carrera, coger un atajo o hacer turbos de salida. Al completarlas cobras 60, 100 o 150 monedas.
 ## Cuentas y tienda
 
-Cada carrera da monedas: según tu puesto, las monedas que cojas en pista, la dificultad, el bonus online y el puesto final de la copa. Con ellas desbloqueas en la **🛒 Tienda** personajes, karts, ruedas y colores. Al empezar tienes 4 personajes, 2 karts, 2 ruedas y 4 colores, más 300 monedas.
+Cada carrera da monedas (menos que antes, para que cueste más desbloquearlo todo): según tu puesto, las monedas que cojas en pista, la dificultad, el bonus online y el puesto final de la copa. Con ellas desbloqueas en la **🛒 Tienda** personajes, karts, ruedas y colores. Al empezar tienes 4 personajes, 2 karts, 2 ruedas y 4 colores, más 300 monedas.
 
 - **Sin configurar nada**, todo el mundo juega como invitado y el monedero se guarda en su navegador.
 - **Con cuentas** (inicio de sesión con nombre y contraseña), el monedero se guarda en una base de datos gratuita de [Supabase](https://supabase.com) y sirve desde cualquier PC.
@@ -78,6 +97,10 @@ Cada carrera da monedas: según tu puesto, las monedas que cojas en pista, la di
 3. **Authentication → Sign In / Providers → Email**: desactiva **Confirm email** (los nombres de piloto se convierten en correos ficticios `nombre@kartopia.app`).
 4. **Project Settings → API**: copia la **Project URL** y la clave **anon public**, y pégalas en `js/config.js`.
 5. Sube los cambios a GitHub. En la web aparecerá **👤 Invitado** arriba a la derecha: pulsa ahí → **Crear cuenta**.
+
+Mientras no hagas estos pasos, el formulario de inicio de sesión avisa de que las cuentas no están activadas; todo lo demás (tienda, misiones y contrarreloj) funciona guardándose en el navegador.
+
+**Si ya tenías Supabase activado:** vuelve a ejecutar `supabase/schema.sql` entero (SQL Editor → pegar → Run). Se puede repetir sin perder datos, y añade lo necesario para el ranking, los fantasmas del récord y las misiones.
 
 La clave `anon` es pública y puede ir en GitHub: la seguridad la ponen las reglas del SQL. Cada jugador solo puede leer su propio perfil, y nadie puede cambiar sus monedas directamente. Comprar y cobrar pasa por funciones del servidor, que ponen los precios y limitan a 600 monedas por carrera, una carrera cada 30 s y 6000 monedas al día. Las monedas de cada carrera las calcula el navegador, así que alguien con conocimientos podría hacer trampas, pero solo dentro de esos límites.
 
@@ -113,16 +136,18 @@ python3 -m http.server 8000
 # abre http://localhost:8000
 ```
 
-Los tests de la lógica (pista, física, carrera e IA) se lanzan con `node --test tests/`.
+Los tests de la lógica (pista, física, carrera e IA) se lanzan con `node --test tests/core.test.mjs`.
 
 ## Estructura
 
 ```
 index.html        pantallas, HUD y estilos
 js/main.js        menús, bucle del juego, modo online
-js/track.js       circuitos (splines) y geometría de pista
+js/track.js       circuitos (splines), atajos y geometría de pista
 js/physics.js     física arcade de los karts
-js/race.js        vueltas, posiciones, objetos, choques
+js/race.js        vueltas, posiciones, objetos, choques, contrarreloj
+js/obstacles.js   obstáculos móviles de la Copa Trueno
+js/missions.js    misiones diarias
 js/ai.js          IA de los rivales
 js/render.js      gráficos 3D (Three.js)
 js/garage.js      personajes, karts, ruedas, colores y estadísticas

@@ -118,10 +118,10 @@ export class GameAudio {
   startMusic(style = 0) {
     if (!this.ctx) return;
     this.stopMusic();
-    const roots = [[0, 5, 3, 4], [0, -2, -4, -5], [0, 3, 5, 3], [0, -3, -5, -2], [0, 5, 7, 5], [0, -2, 3, -5]][style % 6];
-    const base = [220, 196, 174.6, 164.8, 261.6, 207.7][style % 6];
+    const roots = [[0, 5, 3, 4], [0, -2, -4, -5], [0, 3, 5, 3], [0, -3, -5, -2], [0, 5, 7, 5], [0, -2, 3, -5], [0, 3, -2, 5], [0, -4, -2, -7], [0, 7, 5, 2]][style % 9];
+    const base = [220, 196, 174.6, 164.8, 261.6, 207.7, 185, 155.6, 246.9][style % 9];
     const scale = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16];
-    const bpm = [150, 160, 132, 168, 140, 146][style % 6];
+    const bpm = [150, 160, 132, 168, 140, 146, 156, 138, 172][style % 9];
     const stepDur0 = 60 / bpm / 2;
     this.tempo = 1;
     let step = 0, next = this.ctx.currentTime + 0.1, stepDur = stepDur0;

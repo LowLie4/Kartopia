@@ -81,6 +81,23 @@
   #toast { position:fixed; left:50%; bottom:40px; transform:translateX(-50%); background:#120c2ef0; border:2px solid #ff7a7a; color:#fff; padding:10px 18px; border-radius:12px; font-weight:900; z-index:50; opacity:0; pointer-events:none; }
   #toast.on { animation: toast 2.6s; }
   @keyframes toast { 0%,85% { opacity:1; } 100% { opacity:0; } }
+  .btn.small { font-size:15px; padding:9px 18px; }
+  .badge:empty { display:none; }
+  .badge { background:#ff2f86; color:#fff; border-radius:10px; padding:0 7px; font-size:13px; margin-left:4px; }
+  .cronoinfo { font-weight:800; font-size:14px; line-height:1.6; margin-top:8px; }
+  .cronoinfo b { color:var(--yellow); }
+  .phud.tt .rank, .phud.tt .pos { display:none; }
+  .split { font-family:'Bungee'; font-size:26px; }
+  .split.good { color:#7dff9a; } .split.bad { color:#ff7a7a; }
+  .mis { display:flex; align-items:center; gap:12px; padding:12px; border-radius:14px; background:#ffffff10; margin-bottom:8px; }
+  .mis .ic { font-size:30px; }
+  .mis .tx { flex:1; font-weight:900; }
+  .mis .tx small { display:block; color:#cfc8ff; font-weight:800; }
+  .mis .bar { height:8px; border-radius:6px; background:#ffffff22; margin-top:6px; overflow:hidden; }
+  .mis .bar i { display:block; height:100%; background:linear-gradient(90deg,#22d3ee,#7dff9a); }
+  .mis.done { background:#7dff9a1c; }
+  .mis.claimed { opacity:.55; }
+  .mis .btn { font-size:14px; padding:8px 14px; }
   .coinsWon { margin:12px auto 0; padding:10px 16px; border-radius:14px; background:#ffd23f1c; border:2px solid #ffd23f55; display:inline-block; text-align:left; font-weight:800; font-size:14px; }
   .coinsWon .tot { font-family:'Bungee'; font-size:22px; color:#ffd23f; display:block; text-align:center; }
   .coinsWon small { display:block; color:#cfc8ff; }
@@ -97,8 +114,9 @@
   .phud .ink i:nth-child(3) { left:24%; top:52%; width:26%; aspect-ratio:1.4; }
   .phud .ink i:nth-child(4) { left:66%; top:8%; width:22%; aspect-ratio:1; }
   .phud .ink i:nth-child(5) { left:60%; top:60%; width:28%; aspect-ratio:1.1; }
-.phud .warn { position:absolute; left:50%; top:110px; transform:translateX(-50%); display:none; align-items:center; gap:10px;
+.phud .warn { position:absolute; left:50%; bottom:120px; transform:translateX(-50%); display:none; align-items:center; gap:10px;
     background:#d62828e6; color:#fff; padding:8px 16px; border-radius:14px; font-family:'Bungee'; font-size:22px; box-shadow:0 0 24px #ff3b3b; }
+  .phud.half .warn { bottom:72px; transform:translateX(-50%) scale(.8); }
   .phud .warn.on { display:flex; animation: warnp 0.5s infinite alternate; }
   .phud .warn.close { animation-duration: 0.16s; }
   .phud .warn .arrow { display:inline-block; font-size:26px; }
@@ -194,6 +212,7 @@
   #err { position:fixed; left:10px; bottom:10px; color:#ff8080; font-size:12px; z-index:99; white-space:pre-wrap; max-width:60vw; }
   .ptag { margin-left:8px; font-size:11px; font-family:'Bungee'; padding:2px 6px; border-radius:6px; background:#ffffff22; color:#cfc8ff; vertical-align:2px; }
   .ptag.me { background:var(--yellow); color:#14102a; }
+  input, textarea { user-select:text; -webkit-user-select:text; }
   input.txt { font:inherit; font-weight:800; font-size:18px; padding:12px 14px; border-radius:12px; border:2px solid #ffffff33; background:#0b0820; color:#fff; width:100%; }
   input.txt:focus { outline:none; border-color:var(--yellow); }
   #ocode { text-transform:uppercase; letter-spacing:4px; font-family:'Bungee'; }
@@ -238,6 +257,7 @@
   <h1 class="logo">KARTOPÍA</h1>
   <div class="tag">Carreras de karts 3D · locura sobre ruedas</div>
   <div class="row" style="margin-top:0"><button class="btn" id="btnPlay">JUGAR EN ESTE PC</button><button class="btn alt" id="btnOnline">ONLINE</button><button class="btn shopbtn" id="btnShop">🛒 TIENDA</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="btnRanking">🏆 Ranking</button><button class="btn ghost small" id="btnMissions">🎯 Misiones <span id="misBadge" class="badge"></span></button></div>
   <div class="acct" id="acctChip" title="Cuenta"><span class="who"></span><span class="wallet"></span></div>
   <div class="keys" style="text-align:center;margin-top:24px">
     <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> o <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conducir ·
@@ -264,6 +284,12 @@
       <div id="trackSec" style="margin-top:16px">
         <h3>Circuito</h3>
         <div class="tracks" id="tracks"></div>
+      </div>
+      <div id="cronoSec" style="margin-top:14px;display:none">
+        <h3>Contrarreloj</h3>
+        <div class="note" style="margin:0 0 8px">Tú solo contra el reloj, con 3 turbos (E). Tu mejor carrera queda grabada como fantasma.</div>
+        <div class="opts" id="ghostOpts"></div>
+        <div class="cronoinfo" id="cronoInfo"></div>
       </div>
     </div>
     <div class="panel sec" style="display:flex;flex-direction:column">
@@ -299,6 +325,25 @@
     </div>
     <div class="note err" id="acMsg"></div>
     <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnAcBack">Volver</button></div>
+  </div>
+</div>
+
+<div id="ranking" class="screen bgfx">
+  <div class="panel" style="width:min(640px,94vw)">
+    <h2 class="big" style="font-size:30px;margin:0 0 8px">🏆 RANKING</h2>
+    <div class="gtabs" id="rkTabs"></div>
+    <div class="note" id="rkInfo" style="margin:4px 0 8px"></div>
+    <table class="res" id="rkTable"></table>
+    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnRkBack">Volver</button><button class="btn alt" id="btnRkPlay">⏱ Correr este circuito</button></div>
+  </div>
+</div>
+
+<div id="missions" class="screen bgfx">
+  <div class="panel" style="width:min(600px,94vw)">
+    <h2 class="big" style="font-size:30px;margin:0 0 4px">🎯 MISIONES DE HOY</h2>
+    <div class="note" id="misInfo" style="margin:0 0 10px"></div>
+    <div id="misList"></div>
+    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnMisBack">Volver</button></div>
   </div>
 </div>
 

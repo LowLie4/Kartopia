@@ -1,10 +1,11 @@
 // Carrera: vueltas, posiciones, cajas de objetos, proyectiles, colisiones. Lógica pura.
 import { stepKart, makeKart, clampDt, NO_INPUT, MAX_COINS, updateDraft, startCheck, applyStart } from './physics.js';
 import { mod, wrapAngle } from './track.js';
+import { obstacleTime, obstacleState, hitsObstacle } from './obstacles.js';
 
 export const LAPS = 3;
 export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
-export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas'];
+export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma'];
 export const ITEM_INFO = {
   misil: { name: 'Misil', icon: '🚀' },
   aceite: { name: 'Mancha de aceite', icon: '🛢️' },
@@ -15,18 +16,24 @@ export const ITEM_INFO = {
   cometa: { name: 'Cometa', icon: '☄️' },
   tinta: { name: 'Tinta', icon: '🦑' },
   monedas: { name: 'Bolsa de monedas', icon: '💰' },
+  hielo: { name: 'Bola de hielo', icon: '🧊' },
+  iman: { name: 'Imán', icon: '🧲' },
+  fantasma: { name: 'Fantasma', icon: '👻' },
 };
 /** Objetos que se pueden lanzar hacia delante (E) o hacia atrás (X). */
-export const DIRECTIONAL = new Set(['misil', 'aceite', 'bomba']);
+export const DIRECTIONAL = new Set(['misil', 'aceite', 'bomba', 'hielo']);
 export const STAR_TIME = 3.2, INK_TIME = 4.5;
+// Objetos nuevos: la bola de hielo rebota por la pista y congela; el imán te arrastra hacia el de delante y le roba
+// monedas; el fantasma te vuelve intangible y le quita su objeto a uno de los que van delante.
+export const FREEZE_TIME = 1.6, MAGNET_TIME = 3, MAGNET_RANGE = 70, GHOST_TIME = 3.5;
 
 // Probabilidades por tramo de la clasificación: el primero recibe objetos defensivos y flojos;
 // los de atrás, objetos para remontar (cometa, turbo) o para atacar a los de delante (misil, rayo, tinta).
 export const ITEM_TABLES = {
-  lider:  { monedas: 30, aceite: 30, escudo: 25, bomba: 15 },
-  cabeza: { aceite: 22, bomba: 20, misil: 15, escudo: 15, monedas: 15, turbo: 13 },
-  medio:  { misil: 24, turbo: 24, bomba: 14, tinta: 14, escudo: 10, aceite: 8, monedas: 6 },
-  cola:   { turbo: 24, cometa: 22, misil: 20, rayo: 14, tinta: 15, bomba: 5 },
+  lider:  { monedas: 28, aceite: 28, escudo: 24, bomba: 14, hielo: 6 },
+  cabeza: { aceite: 20, bomba: 18, misil: 13, escudo: 13, monedas: 13, turbo: 11, hielo: 12 },
+  medio:  { misil: 20, turbo: 20, bomba: 11, tinta: 11, escudo: 8, aceite: 6, monedas: 4, hielo: 10, iman: 10, fantasma: 8 },
+  cola:   { turbo: 20, cometa: 19, misil: 16, rayo: 12, tinta: 12, bomba: 3, iman: 12, fantasma: 10 },
 };
 export function itemTier(pos, n) {
   if (pos <= 0 || n <= 1) return 'lider';
@@ -54,7 +61,11 @@ export function advanceLap(k, newS, L) {
 /**
  * @param racers [{id, name, stats, isPlayer, skill}]
  */
-export function createRace(track, racers, rng = Math.random) {
+export const GHOST_HZ = 10;
+/**
+ * opts.timeTrial: contrarreloj (sin cajas de objetos, 3 turbos, se graba el fantasma).
+ */
+export function createRace(track, racers, rng = Math.random, opts = {}) {
   const L = track.length;
   const karts = racers.map((r, idx) => {
     const row = Math.floor(idx / 2);
@@ -83,10 +94,16 @@ export function createRace(track, racers, rng = Math.random) {
     const p = track.sampleAt(c.s);
     return { x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, active: true, t: 0 };
   });
+  const timeTrial = !!opts.timeTrial;
+  if (timeTrial) {
+    boxes.length = 0;
+    for (const k of karts) { k.item = 'turbo'; k.itemStock = 2; k.splits = []; }
+  }
   return {
     track, karts, boxes, coins, projectiles: [], hazards: [], effects: [],
     time: 0, raceTime: 0, phase: 'countdown', countdown: 3.999, endTimer: -1,
     events: [], rng, laps: LAPS, finishCount: 0, nextId: 1,
+    timeTrial, ghostRec: timeTrial ? [] : null, ghostAcc: 0, ghosts: [],
   };
 }
 
@@ -103,10 +120,11 @@ function emit(race, type, kart, extra) { race.events.push({ type, kart: kart?.id
 export const HIT_IMMUNITY = 1.3;
 export const COINS_LOST_ON_HIT = 3, COIN_RESPAWN = 10;
 export function hitKart(race, k, cause, by = -1) {
-  if (k.spin > 0 || k.star > 0 || race.time - (k.lastHit ?? -99) < HIT_IMMUNITY) return false;
+  if (k.spin > 0 || k.star > 0 || k.ghost > 0 || race.time - (k.lastHit ?? -99) < HIT_IMMUNITY) return false;
   if (k.shield > 0) { k.shield = 0; k.lastHit = race.time - HIT_IMMUNITY + 0.3; emit(race, 'block', k); return false; }
   k.lastHit = race.time;
   k.spin = 1.15; k.speed *= 0.3; k.boost = 0; k.drift.dir = 0; k.drift.charge = 0;
+  if (cause === 'hielo') { k.spin = FREEZE_TIME; k.frozen = FREEZE_TIME; k.speed *= 0.4; }
   const lost = Math.min(COINS_LOST_ON_HIT, k.coins || 0);
   k.coins = (k.coins || 0) - lost;
   emit(race, 'hit', k, { cause, lost, by });
@@ -118,6 +136,7 @@ function useItem(race, k, back = false) {
   const it = k.item;
   k.item = null;
   k.itemCooldown = 0.4;
+  if (k.itemStock > 0) { k.itemStock--; k.item = it; } // contrarreloj: varios turbos
   const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
   const order = standings(race);
   const pos = order.indexOf(k);
@@ -158,6 +177,30 @@ function useItem(race, k, back = false) {
         emit(race, 'inked', o);
       }
       break;
+    case 'hielo': {
+      const sg = back ? -1 : 1;
+      race.projectiles.push({ id: race.nextId++, type: 'hielo', x: k.x + fx * 2.4 * sg, z: k.z + fz * 2.4 * sg, y: 0.7,
+        heading: back ? wrapAngle(k.heading + Math.PI) : k.heading, speed: Math.max(34, v + 12), owner: k.id, t: 0, life: 6, bounces: 0, hint: k.hint });
+      break;
+    }
+    case 'iman': {
+      const tgt = pos > 0 ? order[pos - 1] : null;
+      k.magnet = MAGNET_TIME; k.magnetTarget = tgt ? tgt.id : -1;
+      if (!tgt) k.boost = Math.max(k.boost, 0.8); // el primero no tiene a quién pegarse: un empujoncito
+      break;
+    }
+    case 'fantasma': {
+      k.ghost = GHOST_TIME; k.spin = 0;
+      // roba el objeto del más cercano por delante que tenga uno
+      for (let i = pos - 1; i >= 0; i--) {
+        const o = order[i];
+        if (!o.item || o.roulette > 0 || o.finished) continue;
+        k.item = o.item; o.item = null;
+        emit(race, 'stolen', o, { by: k.id, item: k.item });
+        break;
+      }
+      break;
+    }
     case 'rayo':
       for (let i = 0; i < pos; i++) {
         const o = order[i];
@@ -244,6 +287,24 @@ function updateItems(race, dt) {
         }
       }
       if (p.t > p.life) p.dead = true;
+    } else if (p.type === 'hielo') {
+      p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt;
+      const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
+      if (Math.abs(n.lateral) > track.wall - 0.8) { // rebota en el muro
+        const push = n.lateral - Math.sign(n.lateral) * (track.wall - 0.8);
+        p.x -= n.p.nx * push; p.z -= n.p.nz * push;
+        p.heading = wrapAngle(2 * n.p.heading - p.heading);
+        if (++p.bounces > 5) p.dead = true;
+      }
+      for (const k of karts) {
+        if (k.id === p.owner && p.t < 0.5) continue;
+        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.0 ** 2 && Math.abs(k.y) < 2.5) {
+          hitKart(race, k, 'hielo', p.owner); p.dead = true;
+          race.effects.push({ id: race.nextId++, type: 'ice', x: p.x, z: p.z, t: 0, life: 0.6, r: 3 });
+          break;
+        }
+      }
+      if (p.t > p.life) p.dead = true;
     } else if (p.type === 'charco') {
       p.vy -= GRAV_B * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
@@ -281,12 +342,50 @@ function updateItems(race, dt) {
 }
 const GRAV_B = 22;
 
+/** Obstáculos de la pista (los decide el anfitrión): te hacen trompo y te apartan. */
+function collideObstacles(race) {
+  const obs = race.track.obstacles;
+  if (!obs?.length || race.phase === 'countdown') return;
+  const t = obstacleTime(race);
+  for (const o of obs) {
+    const st = obstacleState(o, t);
+    for (const k of race.karts) {
+      if (k.finished || k.ghost > 0 || !hitsObstacle(o, st, k)) continue;
+      if (k.star > 0) continue; // con la cometa pasas sin más
+      hitKart(race, k, o.type, -1);
+      if (o.type !== 'piston' || st.y > 0.5) { // te aparta hacia fuera
+        const dx = k.x - st.x, dz = k.z - st.z, d = Math.hypot(dx, dz) || 1, need = st.r + 1.2 - d;
+        if (need > 0 && !k.remote) { k.x += dx / d * need; k.z += dz / d * need; }
+      }
+    }
+  }
+}
+
+/** Temporizadores de los objetos nuevos y el tirón del imán (también lo usa el invitado para su propio kart). */
+export function tickItemTimers(k, dt) {
+  if (k.ghost > 0) k.ghost -= dt;
+  if (k.frozen > 0) k.frozen -= dt;
+  if (k.magnet > 0 && k.spin <= 0) k.boost = Math.max(k.boost, 0.12); // el imán tira de ti: vas un poco más rápido
+}
+/** El imán se acaba al alcanzar al de delante y le roba monedas (lo decide el anfitrión). */
+function magnetSteal(race, k, dt) {
+  k.magnet -= dt;
+  const t = race.karts.find((o) => o.id === k.magnetTarget);
+  if (!t || t.finished || (t.x - k.x) ** 2 + (t.z - k.z) ** 2 > MAGNET_RANGE ** 2) return;
+  if ((t.x - k.x) ** 2 + (t.z - k.z) ** 2 < 4.5 ** 2) {
+    const n = Math.min(2, t.coins || 0, MAX_COINS - (k.coins || 0));
+    t.coins = (t.coins || 0) - n; k.coins = (k.coins || 0) + n; k.magnet = 0;
+    emit(race, 'magnetSteal', k, { from: t.id, n });
+    if (n) emit(race, 'coin', k, { n: k.coins });
+  }
+}
+
 function collideKarts(race) {
   const ks = race.karts;
   const R = 1.8;
   for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
     const a = ks[i], b = ks[j];
-    if (Math.abs(a.y - b.y) > 1.2) continue;
+    if (Math.abs(a.y - b.y) > 1.2 || a.ghost > 0 || b.ghost > 0) continue; // el fantasma atraviesa a los demás
     const dx = b.x - a.x, dz = b.z - a.z;
     const d2 = dx * dx + dz * dz;
     if (d2 > R * R || d2 === 0) continue;
@@ -327,12 +426,14 @@ export function updateRace(race, dtIn, controls) {
       const c = controls.get(k.id);
       if (k.isPlayer) startCheck(k, c ? c.throttle : 0, race.countdown);
       else if (k.aiStart == null) k.aiStart = race.rng() < 0.25 + (k.skill || 0.5) * 0.4 ? 1 : 0;
+      if (!k.isPlayer) k.rev = k.aiStart && race.countdown < 1.6 ? 1 : 0;
     }
     if (race.countdown <= 0) {
       race.phase = 'racing'; emit(race, 'go', null);
       for (const k of race.karts) {
         if (k.remote) continue;
         if (k.aiStart) { k.startPress = 1; k.aiStart = 0; }
+        k.rev = 0;
         const r = applyStart(k);
         if (r) emit(race, r, k);
       }
@@ -341,6 +442,11 @@ export function updateRace(race, dtIn, controls) {
     return;
   }
   if (race.phase === 'racing' || race.phase === 'ending') race.raceTime += dt;
+  // contrarreloj: grabar el fantasma (10 posiciones por segundo)
+  if (race.ghostRec && race.phase === 'racing' && !race.karts[0].finished) {
+    race.ghostAcc += dt;
+    while (race.ghostAcc >= 1 / GHOST_HZ) { race.ghostAcc -= 1 / GHOST_HZ; const k = race.karts[0]; race.ghostRec.push(+k.x.toFixed(2), +k.y.toFixed(2), +k.z.toFixed(2), +k.heading.toFixed(3)); }
+  }
   for (const k of race.karts) {
     const c = controls.get(k.id) || NO_INPUT;
     if (k.remote) {
@@ -349,9 +455,13 @@ export function updateRace(race, dtIn, controls) {
       if (k.shield > 0) k.shield -= dt;
       if (k.star > 0) k.star -= dt;
       if (k.ink > 0) k.ink -= dt;
+      if (k.ghost > 0) k.ghost -= dt;
+      if (k.frozen > 0) k.frozen -= dt;
     } else { stepKart(k, c, race.track, dt); if (race.phase === 'racing' || race.phase === 'ending') updateDraft(k, race.karts, dt); }
     for (const e of k.events) emit(race, e, k);
     k.events.length = 0;
+    if (!k.remote) tickItemTimers(k, dt);
+    if (k.magnet > 0) magnetSteal(race, k, dt);
     // objetos
     const btn = !!(c.item || c.itemBack);
     if (btn && !k.prevItemBtn && k.item && k.itemCooldown <= 0 && k.spin <= 0) useItem(race, k, !c.item && !!c.itemBack);
@@ -359,6 +469,7 @@ export function updateRace(race, dtIn, controls) {
     // vueltas
     const ch = advanceLap(k, k.s, L);
     if (ch === 1 && !k.finished) {
+      if (k.splits && k.lap >= 1) k.splits.push(race.raceTime);
       if (k.lap >= race.laps) {
         k.finished = true; k.finishTime = race.raceTime; race.finishCount++;
         emit(race, 'finish', k, { place: race.finishCount });
@@ -366,6 +477,7 @@ export function updateRace(race, dtIn, controls) {
     }
   }
   collideKarts(race);
+  collideObstacles(race);
   updateItems(race, dt);
   standings(race).forEach((k, i) => { k.place = i; });
   // fin de carrera: en cuanto solo quedan bots por llegar, se acaba (con un momento para ver la meta)

@@ -1,6 +1,6 @@
 // Kartopía — bucle principal, menús y HUD (1 jugador o 2 en pantalla dividida).
 import { TRACKS, TRACK_ORDER, CUPS, buildTrack, wrapAngle } from './track.js';
-import { createRace, updateRace, standings, CUP_POINTS, ITEM_INFO, ITEM_IDS, DIRECTIONAL, STAR_TIME, INK_TIME } from './race.js';
+import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers } from './race.js';
 import { aiControl, rubberBand } from './ai.js';
 import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
 import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
@@ -8,8 +8,9 @@ import { GameRenderer, KartPreview } from './render.js';
 import { GameAudio } from './audio.js';
 import { Input } from './input.js';
 import { Net, netAvailable } from './net.js';
-import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, SnapBuffer, PoseBuffer, NET_EVENTS } from './online.js';
+import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, SnapBuffer, PoseBuffer, NET_EVENTS, PROJ_TYPES } from './online.js';
 import { account } from './account.js';
+import { MissionTracker } from './missions.js';
 import { SHOP_TABS, priceOf, fixBuild, randomOwnedBuild, raceReward } from './shop.js';
 import { updateDraft, stepKart, MAX_COINS, DRAFT_TIME, startCheck, applyStart } from './physics.js';
 const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -27,7 +28,9 @@ const DIFFS = [
   { id: 'normal', name: 'Normal', skill: [0.91, 0.96] },
   { id: 'dificil', name: 'Difícil', skill: [0.97, 1.02] },
 ];
-const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)' }, { id: 'carrera', name: 'Carrera rápida' }];
+const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)' }, { id: 'copa3', name: '⚡ Copa Trueno (3 carreras)' }, { id: 'carrera', name: 'Carrera rápida' }, { id: 'crono', name: '⏱ Contrarreloj' }];
+const ONLINE_MODES = () => MODES.filter((m) => m.id !== 'crono');
+const isCrono = () => S.mode === 'crono' && !S.online;
 /** Empieza una copa (si el modo es una copa) o una carrera suelta. */
 function beginMode(mode, trackId) {
   const cup = CUPS.find((c) => c.id === mode);
@@ -141,6 +144,8 @@ function opt(parent, text, selected, onClick, cls = 'sel') {
 function buildSetup() {
   const modes = $('modes'); modes.innerHTML = '';
   MODES.forEach((m) => opt(modes, m.name, S.mode === m.id, () => { S.mode = m.id; buildSetup(); }));
+  if (isCrono()) { S.players = 1; S.picking = 0; }
+  for (const id of ['players', 'diffs']) { $(id).style.display = isCrono() ? 'none' : ''; $(id).previousElementSibling.style.display = isCrono() ? 'none' : ''; }
   const pl = $('players'); pl.innerHTML = '';
   [[1, '1 jugador'], [2, '2 jugadores · pantalla dividida']].forEach(([n, t]) => opt(pl, t, S.players === n, () => { S.players = n; S.picking = 0; buildSetup(); }));
   const diffs = $('diffs'); diffs.innerHTML = '';
@@ -156,7 +161,8 @@ function buildSetup() {
   renderGarage($('gtabs'), $('ggrid'), S.builds[S.picking], gstate, (b) => {
     S.builds[S.picking] = normBuild(b); saveBuild(S.picking, S.builds[S.picking]); buildSetup();
   });
-  $('trackSec').style.display = S.mode === 'carrera' ? '' : 'none';
+  $('trackSec').style.display = S.mode === 'carrera' || isCrono() ? '' : 'none';
+  renderCronoSetup();
   const tr = $('tracks'); tr.innerHTML = '';
   TRACK_ORDER.forEach((id) => {
     const t = getTrack(id);
@@ -241,6 +247,7 @@ const GRID_SIZE = 8;
 
 function makeRacers() {
   if (S.cup && S.cup.racers) return S.cup.racers;
+  if (isCrono()) return [racerFromBuild({ id: 0, name: CHARACTERS[S.builds[0].c].name, isPlayer: true, skill: 1, pnum: 0 }, S.builds[0])];
   if (S.online) return makeOnlineRacers();
   const n = S.players;
   const humans = S.builds.slice(0, n).map((b, p) => racerFromBuild({ id: p, name: CHARACTERS[b.c].name, isPlayer: true, skill: 1, pnum: p }, b));
@@ -306,23 +313,28 @@ function startRace(trackId) {
   S.track = track;
   let racers = makeRacers();
   if (S.cup && S.cup.idx > 0) {
-    // parrilla inversa a la clasificación de la copa
-    racers = [...racers].sort((a, b) => (S.cup.points.get(a.id) || 0) - (S.cup.points.get(b.id) || 0));
+    // parrilla: en el orden en que acabasteis la carrera anterior (el ganador sale el primero)
+    const prev = S.cup.lastOrder || [];
+    const at = (id) => { const i = prev.indexOf(id); return i < 0 ? 99 : i; };
+    racers = [...racers].sort((a, b) => at(a.id) - at(b.id));
   }
   racersDef = racers;
   S.humanIds = S.online ? [0] : racers.filter((r) => r.isPlayer).map((r) => r.id).sort((a, b) => a - b);
-  S.race = createRace(track, racers);
+  S.race = createRace(track, racers, Math.random, { timeTrial: isCrono() });
+  if (S.race.timeTrial) loadGhosts(S.race);
   if (S.online) {
     S.online.poses = new Map(); S.online.uses = new Map(); S.online.evBuf = []; S.online.lastSnap = 0;
     S.online.seen = new Map(racers.filter((r) => r.remote).map((r) => [r.pid, performance.now() + 4000]));
-    S.online.net.broadcast({ t: 'start', trackId, racers: racers.map((r) => ({ id: r.id, name: r.name, build: r.build,
-      isPlayer: r.isPlayer, pid: r.pid, skill: r.skill })) });
+    S.online.startMsg = { t: 'start', trackId, racers: racers.map((r) => ({ id: r.id, name: r.name, build: r.build,
+      isPlayer: r.isPlayer, pid: r.pid, skill: r.skill })) };
+    S.online.net.broadcast(S.online.startMsg);
   }
   gfx.setViews(S.humanIds);
   gfx.buildWorld(track, CHARACTERS);
   gfx.resetCamera(S.race);
   S.resultsShown = false; S.paused = false;
   buildHUD(S.humanIds.length);
+  for (const e of document.querySelectorAll('.phud')) e.classList.toggle('tt', !!S.race.timeTrial);
   show('none');
   $('hud').classList.add('on');
   input.enabled = true;
@@ -402,6 +414,7 @@ function stepGame(dt) {
   handleEvents(race);
 }
 
+const MISSION_EVENTS = { miniturbo1: 'mini', miniturbo2: 'mini', trickBoost: 'trick', coin: 'coin', shortcut: 'shortcut' };
 function handleEvents(race) {
   const near = (id, d) => {
     const k = race.karts.find((x) => x.id === id);
@@ -410,9 +423,12 @@ function handleEvents(race) {
   for (const e of race.events) {
     const hi = humanIdx(e.kart);
     const mine = hi >= 0;
+    if (mine) { const mev = MISSION_EVENTS[e.type]; if (mev) missionEvent(mev); }
     if (mine && e.net && S.online?.me) {
       const me = S.online.me;
-      if (e.type === 'hit') { me.spin = 1.15; me.speed *= 0.3; me.boost = 0; me.drift.dir = 0; me.drift.charge = 0; }
+      if (e.type === 'hit') { me.spin = 1.15; me.speed *= 0.3; me.boost = 0; me.drift.dir = 0; me.drift.charge = 0; if (e.cause === 'hielo') { me.spin = me.frozen = FREEZE_TIME; } }
+      if (e.type === 'use' && e.item === 'iman') me.magnet = MAGNET_TIME;
+      if (e.type === 'use' && e.item === 'fantasma') { me.ghost = GHOST_TIME; me.spin = 0; }
       if (e.type === 'use' && e.item === 'turbo') me.boost = Math.max(me.boost, 1.5);
       if (e.type === 'use' && e.item === 'cometa') { me.star = STAR_TIME; me.spin = 0; me.boost = Math.max(me.boost, 0.6); }
       if (e.type === 'inked') { me.ink = INK_TIME; me.speed *= 0.85; }
@@ -424,23 +440,34 @@ function handleEvents(race) {
       case 'lap': if (mine) lapDone(race, hi); if (mine && e.lap === race.laps) audio.tempo = 1.12;
         if (mine) { if (e.lap === race.laps) { audio.sfx('finalLap'); flashMsg('¡VUELTA FINAL!', 1.8, hi); } else { audio.sfx('lap'); flashMsg(`VUELTA ${e.lap}`, 1.2, hi); } } break;
       case 'finish': if (mine) { lapDone(race, hi); raceRecord(race, hi); }
+        if (mine && !race.timeTrial) { missionEvent('finish'); if (e.place === 1) missionEvent('win'); if (e.place <= 3) missionEvent('podium'); if (S.online) missionEvent('online'); }
         { const fk = race.karts.find((x) => x.id === e.kart); if (fk && (fk.isPlayer || fk.pid)) feed(`🏁 <b>${escapeHtml(fk.name)}</b> llega ${ord(e.place)}`); }
         if (mine) voiceOf(e.kart, 'win', 0); if (mine) { audio.sfx('finish'); flashMsg(`¡META! ${ord(e.place)}`, 3, hi); } break;
       case 'boom': audio.sfx('boom');
         for (const id of S.humanIds) { const h = race.karts.find((k) => k.id === id), k = race.karts.find((x) => x.id === e.kart); if (!k || Math.hypot(h.x - k.x, h.z - k.z) < 40) gfx.addShake(id, 0.6); }
         break;
       case 'shrunk': if (mine) { flashMsg('¡ENCOGIDO!', 1.2, hi); audio.sfx('shrunk'); } break;
-      case 'startBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡SALIDA TURBO!', 1, hi); } break;
+      case 'startBoost': if (mine) missionEvent('startBoost'); if (mine) { audio.sfx('miniturbo2'); flashMsg('¡SALIDA TURBO!', 1, hi); } break;
       case 'startFail': if (mine) { audio.sfx('driftCancel'); flashMsg('¡MOTOR AHOGADO!', 1, hi); } break;
-      case 'draft': if (mine) { audio.sfx('draft'); flashMsg('¡REBUFO!', 0.7, hi); } break;
+      case 'draft': if (mine) missionEvent('draft'); if (mine) { audio.sfx('draft'); flashMsg('¡REBUFO!', 0.7, hi); } break;
       case 'inked': if (mine) { audio.sfx('ink'); flashMsg('¡TINTA!', 1, hi); } break;
+      case 'stolen': {
+        const thief = humanIdx(e.by);
+        if (mine) { audio.sfx('block'); flashMsg(`¡TE HAN ROBADO ${ITEM_INFO[e.item]?.icon || ''}!`, 1.2, hi); }
+        if (thief >= 0) flashMsg(`¡ROBADO! ${ITEM_INFO[e.item]?.icon || ''}`, 1.2, thief);
+        break;
+      }
+      case 'magnetSteal': if (mine) { audio.sfx('coin'); flashMsg(e.n ? `🧲 +${e.n} 🪙` : '🧲 ¡PILLADO!', 1, hi); } break;
       case 'use':
         if (mine) audio.sfx(e.item === 'turbo' ? 'turbo' : e.item === 'cometa' ? 'star' : 'use');
         if (mine && e.item === 'cometa') flashMsg('¡COMETA!', 1, hi);
         if (mine && e.item === 'monedas') flashMsg('+3 🪙', 0.9, hi);
+        if (mine && e.item === 'fantasma') flashMsg('👻 ¡INVISIBLE!', 1, hi);
+        if (mine && e.item === 'iman') flashMsg('🧲 ¡IMÁN!', 0.9, hi);
         if (e.item === 'rayo') { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); audio.sfx('shrunk'); }
         break;
-      case 'hit': voiceOf(e.kart, 'ouch', 25); hitFeed(race, e); if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); if (e.lost) flashMsg(`−${e.lost} 🪙`, 0.9, hi); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
+      case 'hit': voiceOf(e.kart, 'ouch', 25); hitFeed(race, e);
+        if (e.by !== e.kart && humanIdx(e.by) >= 0 && HIT_ICON[e.cause]) missionEvent('hit'); if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); if (e.cause === 'hielo') flashMsg('🧊 ¡CONGELADO!', 1, hi); else if (e.lost) flashMsg(`−${e.lost} 🪙`, 0.9, hi); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
       case 'coin': if (mine) audio.sfx('coin'); break;
       case 'trick': if (mine) audio.sfx('trick'); break;
       case 'trickBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡TRUCO!', 0.8, hi); } break;
@@ -468,6 +495,20 @@ function updateSpectate(keys) {
   const race = S.race, v = gfx.views[0];
   S.specTarget = null;
   if (!S.online || !race || !v) return;
+  if (S.online.spectator) {
+    // he entrado con la carrera empezada: miro a los jugadores (los que siguen corriendo primero)
+    const pl = race.karts.filter((k) => k.pid);
+    const list = pl.filter((k) => !k.finished).length ? pl.filter((k) => !k.finished) : pl;
+    if (!list.length) return;
+    S.specIdx = S.specIdx || 0;
+    if (keys.has('ArrowRight') || keys.has('KeyD')) S.specIdx++;
+    if (keys.has('ArrowLeft') || keys.has('KeyA')) S.specIdx--;
+    list.sort((a, b) => a.place - b.place);
+    const t = list[((S.specIdx % list.length) + list.length) % list.length];
+    if (v.id !== t.id) { v.id = t.id; v.camInit = false; v.camHeading = t.heading; S.humanIds[0] = t.id; if (S.hud[0]) S.hud[0].shownPos = -1; }
+    S.specTarget = t;
+    return;
+  }
   const me = race.karts.find((k) => k.id === S.humanIds[0]);
   const others = race.karts.filter((k) => k !== me && k.pid && !k.finished);
   if (!me || !me.finished || race.phase === 'finished' || !others.length) {
@@ -506,7 +547,7 @@ function updateHUD(dt) {
     }
     let icon = '', name = '';
     if (p.roulette > 0) icon = ITEM_INFO[ITEM_IDS[(Math.floor(race.time * 14) + i * 3) % ITEM_IDS.length]].icon;
-    else if (p.item) { icon = ITEM_INFO[p.item].icon; name = ITEM_INFO[p.item].name; }
+    else if (p.item) { icon = ITEM_INFO[p.item].icon; name = ITEM_INFO[p.item].name + (p.itemStock ? ` ×${p.itemStock + 1}` : ''); }
     if (icon !== h.lastIcon) { h.item.textContent = icon; if (p.roulette > 0) audio.sfx('roulette'); h.lastIcon = icon; }
     if (name && DIRECTIONAL.has(p.item)) name += S.humanIds.length > 1 ? (i === 0 ? '  ·  E ▲  Q ▼' : '  ·  Enter ▲  - ▼') : '  ·  E ▲  X ▼';
     h.itemname.textContent = name;
@@ -555,7 +596,7 @@ function updateHUD(dt) {
 
 /** Clasificación compacta arriba a la izquierda (solo se redibuja cuando cambia). */
 // ---- registro de golpes, tiempos por vuelta y récords ----
-const HIT_ICON = { misil: '🚀', bomba: '💣', aceite: '🛢️', cometa: '☄️', aplastado: '🦶' };
+const HIT_ICON = { misil: '🚀', bomba: '💣', aceite: '🛢️', cometa: '☄️', aplastado: '🦶', hielo: '🧊' };
 function feed(html) {
   for (const h of S.hud || []) {
     const d = document.createElement('div'); d.innerHTML = html; h.feed.appendChild(d);
@@ -574,7 +615,8 @@ function recKey(track, what) { return `kartopia.rec.${track.def.id}.${what}`; }
 function getRec(k) { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }
 function setRec(k, v) { try { localStorage.setItem(k, String(v)); } catch { /* sin almacenamiento */ } }
 function lapDone(race, hi) {
-  const h = S.hud[hi]; if (!h) return;
+  const h = S.hud[hi]; if (!h || S.online?.spectator) return;
+  if (race.timeTrial) cronoSplit(race, hi);
   const t = race.raceTime - h.lapStart; h.lapStart = race.raceTime;
   if (t < 5) return;
   h.lastLap = t; h.bestLap = h.bestLap ? Math.min(h.bestLap, t) : t;
@@ -582,6 +624,7 @@ function lapDone(race, hi) {
   if (!old || t < old) { setRec(rk, t); if (old) { feed(`⭐ ¡Récord de vuelta! <b>${fmtTime(t)}</b>`); audio.sfx('trick'); } }
 }
 function raceRecord(race, hi) {
+  if (S.online?.spectator) return;
   const k = race.karts.find((x) => x.id === S.humanIds[hi]); if (!k) return;
   const rk = recKey(race.track, 'race'), old = getRec(rk);
   if (!old || k.finishTime < old) { setRec(rk, k.finishTime); if (old) feed(`🏆 ¡Nuevo récord del circuito! <b>${fmtTime(k.finishTime)}</b>`); }
@@ -647,7 +690,8 @@ function renderResults(rows, isCup, lastCup = false) {
   });
   $('resEst').style.display = rows.some((k) => k.est) ? '' : 'none';
   const places = S.humanIds.map((id) => rows.findIndex((k) => k.id === id) + 1);
-  if (places.length === 1) $('resTitle').textContent = places[0] === 1 ? '¡HAS GANADO!' : `HAS QUEDADO ${ord(places[0])}`;
+  if (S.online?.spectator) $('resTitle').textContent = 'RESULTADOS';
+  else if (places.length === 1) $('resTitle').textContent = places[0] === 1 ? '¡HAS GANADO!' : `HAS QUEDADO ${ord(places[0])}`;
   else {
     const w = places.indexOf(Math.min(...places));
     $('resTitle').textContent = `¡GANA EL JUGADOR ${w + 1}!  (J1 ${ord(places[0])} · J2 ${ord(places[1])})`;
@@ -657,6 +701,7 @@ function renderResults(rows, isCup, lastCup = false) {
 /** Monedas ganadas en la carrera (una vez por carrera) y se suman al monedero. */
 function giveRaceReward(rows, lastCup) {
   const box = $('resCoins');
+  if (S.online?.spectator) { box.style.display = 'none'; return; }
   if (!S.race || S.rewardFor === S.race) return;
   S.rewardFor = S.race;
   const places = S.humanIds.map((id) => rows.findIndex((r) => r.id === id)).filter((p) => p >= 0);
@@ -684,9 +729,10 @@ function resButtons(list, note) {
 
 function showResults() {
   const race = S.race;
+  if (race.timeTrial) { showCronoResults(race); return; }
   const order = standings(race);
   const cup = S.cup;
-  if (cup) order.forEach((k, i) => cup.points.set(k.id, (cup.points.get(k.id) || 0) + CUP_POINTS[i]));
+  if (cup) { order.forEach((k, i) => cup.points.set(k.id, (cup.points.get(k.id) || 0) + CUP_POINTS[i])); cup.lastOrder = order.map((k) => k.id); }
   const rows = resultRows(order, cup);
   const lastCup = !!cup && cup.idx + 1 >= cup.tracks.length;
   renderResults(rows, !!cup, lastCup);
@@ -824,7 +870,7 @@ function backToLobby() {
   if (!S.online) return;
   S.race = null; S.cup = null; audio.stopMusic(); audio.engine(0, false, false);
   $('hud').classList.remove('on'); input.enabled = false;
-  S.online.lobby.players.forEach((p) => { p.ready = false; });
+  S.online.lobby.players.forEach((p) => { p.ready = false; p.spectator = false; });
   S.online.net.broadcast({ t: 'toLobby' });
   show('lobby');
   broadcastLobby();
@@ -842,12 +888,14 @@ function hostOnMsg(pid, m) {
   const O = S.online; if (!O || !m) return;
   const L = O.lobby;
   if (m.t === 'hello') {
-    if (S.race || S.screen === 'results' || S.screen === 'podiumScr') { O.net.send(pid, { t: 'deny', reason: 'La partida ya ha empezado. Entra cuando volváis a la sala.' }); O.net.kick(pid); return; }
-    if (L.players.length >= MAX_ONLINE) { O.net.send(pid, { t: 'deny', reason: `La sala está llena (máximo ${MAX_ONLINE}).` }); O.net.kick(pid); return; }
+    if (L.players.length >= MAX_ONLINE && !L.players.some((p) => p.pid === pid)) { O.net.send(pid, { t: 'deny', reason: `La sala está llena (máximo ${MAX_ONLINE}).` }); O.net.kick(pid); return; }
+    const playing = !!S.race;
     L.players = L.players.filter((p) => p.pid !== pid);
-    L.players.push({ pid, name: cleanName(String(m.name || '')), build: normBuild(m.build), ready: false });
+    L.players.push({ pid, name: cleanName(String(m.name || '')), build: normBuild(m.build), ready: false, spectator: playing });
     audio.sfx('gotItem');
     broadcastLobby();
+    // partida en marcha: entra como espectador y juega cuando volváis a la sala
+    if (playing && O.startMsg) { O.net.send(pid, O.startMsg); feed(`👁 <b>${escapeHtml(L.players[L.players.length - 1].name)}</b> está mirando la carrera`); }
   } else if (m.t === 'build') {
     const pl = L.players.find((p) => p.pid === pid);
     if (pl && !pl.ready) { pl.build = normBuild(m.build); broadcastLobby(); }
@@ -912,13 +960,15 @@ function clientStartRace(m) {
       label: r.pid && r.pid !== O.myPid ? r.name : undefined }, r.build);
   });
   const mine = racers.find((r) => r.pid === O.myPid);
-  if (!mine) return;
+  // si no tengo kart (he entrado con la carrera empezada) → espectador
+  O.spectator = !mine;
+  const watch = mine || racers.find((r) => r.pid) || racers[0];
   racersDef = racers;
   S.track = track; S.cup = null;
-  O.myId = mine.id;
-  S.humanIds = [mine.id];
+  O.myId = mine ? mine.id : null;
+  S.humanIds = [watch.id];
   S.race = createRace(track, racers);
-  O.me = S.race.karts.find((k) => k.id === mine.id);
+  O.me = mine ? S.race.karts.find((k) => k.id === mine.id) : null;
   O.buf = new SnapBuffer(0.1); O.useLock = 0; O.lastPose = 0; O.prevItem = false; O.bumpCd = 0;
   gfx.setViews(S.humanIds);
   gfx.buildWorld(track, CHARACTERS);
@@ -929,7 +979,7 @@ function clientStartRace(m) {
   audio.init(); audio.startMusic(TRACK_ORDER.indexOf(m.trackId));
   S.mmBase = document.createElement('canvas'); S.mmBase.width = 400; S.mmBase.height = 400;
   S.mmTf = drawTrackThumb(S.mmBase, track, { pad: 30, w: 10, fill: '#ffffffcc', outline: '#0009' });
-  flashMsg(track.def.name, 2.2);
+  flashMsg(O.spectator ? '👁 MODO ESPECTADOR' : track.def.name, 2.2);
 }
 
 function clientOnSnap(snap) {
@@ -942,9 +992,9 @@ function clientOnSnap(snap) {
   race.hazards = snap.h.map(([id, x, z]) => ({ id, x, z }));
   race.effects = snap.e.map(([id, type, x, z, t, life, r]) => ({ id, type, x, z, t, life, r }));
   O.projRecv = performance.now() / 1000;
-  race.projectiles = snap.p.map(([id, ty, x, y, z, heading, t, fuse, target]) => ({ id, type: ['misil', 'bomba', 'charco'][ty] || 'bomba', x, y, z, heading, t, fuse, target: target ?? -1, x0: x, z0: z }));
+  race.projectiles = snap.p.map(([id, ty, x, y, z, heading, t, fuse, target]) => ({ id, type: PROJ_TYPES[ty] || 'bomba', x, y, z, heading, t, fuse, target: target ?? -1, x0: x, z0: z }));
   const mineArr = snap.byId.get(O.myId);
-  if (mineArr) applyHostFields(O.me, mineArr, O.useLock > 0);
+  if (mineArr && O.me) applyHostFields(O.me, mineArr, O.useLock > 0);
   // eventos: sonidos, mensajes y efectos sobre mi kart
   race.events = snap.ev.map((e) => ({ ...e, net: true }));
   handleEvents(race);
@@ -953,7 +1003,9 @@ function clientOnSnap(snap) {
 function clientStep(dt) {
   const O = S.online, race = S.race, me = O.me;
   race.time += dt;
+  if (!me) return; // espectador
   if (O.useLock > 0) O.useLock -= dt;
+  tickItemTimers(me, dt);
   if (race.phase === 'countdown') { startCheck(me, input.read('solo', 0).throttle, race.countdown); O.startDone = false; }
   else if (!O.startDone) {
     O.startDone = true;
@@ -989,10 +1041,10 @@ function clientFrame(now, dt) {
   const O = S.online, race = S.race;
   acc += dt;
   let n = 0;
-  while (acc >= STEP && n < 6) { savePrev([O.me]); clientStep(STEP); acc -= STEP; n++; }
+  while (acc >= STEP && n < 6) { if (O.me) savePrev([O.me]); clientStep(STEP); acc -= STEP; n++; }
   if (n >= 6) acc = 0;
   // pose propia al anfitrión (30 por segundo)
-  if (now - O.lastPose > 1000 / 30) { O.lastPose = now; O.net.toHost({ t: 'p', k: encodePose(O.me), ts: now / 1000 }); }
+  if (O.me && now - O.lastPose > 1000 / 30) { O.lastPose = now; O.net.toHost({ t: 'p', k: encodePose(O.me), ts: now / 1000 }); }
   // karts ajenos interpolados
   const smp = O.buf.sample(now / 1000);
   if (smp) {
@@ -1006,7 +1058,7 @@ function clientFrame(now, dt) {
   // proyectiles: avance estimado desde el último paquete
   const age = Math.min(0.12, now / 1000 - (O.projRecv || 0));
   for (const p of race.projectiles) if (p.type === 'misil') { p.x = p.x0 + Math.sin(p.heading) * 44 * age; p.z = p.z0 + Math.cos(p.heading) * 44 * age; }
-  audio.engine(O.me.speed, O.me.boost > 0, S.screen === 'none');
+  if (O.me) audio.engine(O.me.rev ? 16 + Math.sin(performance.now() / 70) * 4 : O.me.speed, O.me.boost > 0, S.screen === 'none');
   drawInterpolated(race, dt, acc / STEP);
 }
 
@@ -1037,7 +1089,7 @@ function showLobby() {
     row.appendChild(document.createTextNode(` · ${CHARACTERS[pb.c].name} · ${KARTS[pb.k].name} `)); row.appendChild(sw);
     if (p.pid === 'host') { const t = document.createElement('span'); t.className = 'ptag'; t.textContent = 'anfitrión'; row.appendChild(t); }
     else {
-      const t = document.createElement('span'); t.className = 'ptag ' + (p.ready ? 'ok' : 'wait'); t.textContent = p.ready ? '✓ listo' : 'eligiendo…'; row.appendChild(t);
+      const t = document.createElement('span'); t.className = 'ptag ' + (p.ready ? 'ok' : 'wait'); t.textContent = p.spectator ? '👁 mirando la carrera' : p.ready ? '✓ listo' : 'eligiendo…'; row.appendChild(t);
       if (p.ready) row.classList.add('rdy');
     }
     if (p.pid === O.myPid) { const t = document.createElement('span'); t.className = 'ptag me'; t.textContent = 'tú'; row.appendChild(t); }
@@ -1075,7 +1127,7 @@ function showLobby() {
   $('lsummary').textContent = `${MODES.find((m) => m.id === L.mode).name} · ${L.mode === 'carrera' ? TRACKS[L.trackId].name + ' · ' : ''}${DIFFS[L.diff].name}`;
   if (isHost) {
     const md = $('lmodes'); md.innerHTML = '';
-    MODES.forEach((m) => opt(md, m.name, L.mode === m.id, () => { L.mode = m.id; broadcastLobby(); }));
+    ONLINE_MODES().forEach((m) => opt(md, m.name, L.mode === m.id, () => { L.mode = m.id; broadcastLobby(); }));
     const df = $('ldiffs'); df.innerHTML = '';
     DIFFS.forEach((d, i) => opt(df, d.name, L.diff === i, () => { L.diff = i; broadcastLobby(); }));
     $('ltrackSec').style.display = L.mode === 'carrera' ? '' : 'none';
@@ -1138,7 +1190,7 @@ function frame(now) {
       if (n >= 6) acc = 0;
       const hs = S.race.karts.filter((k) => k.isPlayer);
       const fast = hs.reduce((a, b) => (Math.abs(b.speed) > Math.abs(a.speed) ? b : a), hs[0]);
-      audio.engine(fast.speed, fast.boost > 0, S.screen === 'none');
+      audio.engine(fast.rev ? 16 + Math.sin(performance.now() / 70) * 4 : fast.speed, fast.boost > 0, S.screen === 'none');
       hostSendSnapshot(now);
       updateSpectate(keys);
       drawInterpolated(S.race, dt, acc / STEP);
@@ -1157,6 +1209,158 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// ================= MISIONES =================
+const missions = new MissionTracker({
+  get() { try { return JSON.parse(localStorage.getItem('kartopia.missions')); } catch { return null; } },
+  set(v) { try { localStorage.setItem('kartopia.missions', JSON.stringify(v)); } catch { /* sin almacenamiento */ } },
+});
+function missionEvent(ev, n = 1) {
+  if (S.online?.spectator) return;
+  for (const m of missions.track(ev, n)) { feed(`🎯 ¡Misión completada! <b>${escapeHtml(m.text)}</b> · cóbrala en el menú`); audio.sfx('trick'); }
+  updateMissionBadge();
+}
+function updateMissionBadge() {
+  const n = missions.missions().filter((m) => m.done && !account.claimed.has(m.key)).length;
+  $('misBadge').textContent = n ? String(n) : '';
+}
+function renderMissions(msg = '') {
+  const list = $('misList'); list.innerHTML = '';
+  $('misInfo').textContent = msg || 'Cambian cada día. Se cuentan las carreras en este navegador; cóbralas para sumar las monedas a tu monedero' + (account.loggedIn ? ' (en tu cuenta).' : '.');
+  for (const m of missions.missions()) {
+    const claimed = account.claimed.has(m.key);
+    const d = document.createElement('div'); d.className = 'mis' + (m.done ? ' done' : '') + (claimed ? ' claimed' : '');
+    d.innerHTML = `<span class="ic">${m.icon}</span><div class="tx">${escapeHtml(m.text)}<small>${['Fácil', 'Media', 'Difícil'][m.level]} · ${m.prog}/${m.target} · 🪙 ${m.reward}</small><div class="bar"><i style="width:${(m.prog / m.target) * 100}%"></i></div></div>`;
+    const b = document.createElement('button'); b.className = 'btn' + (m.done && !claimed ? '' : ' ghost');
+    b.textContent = claimed ? '✓ Cobrada' : m.done ? `Cobrar ${m.reward} 🪙` : 'En curso'; b.disabled = claimed || !m.done;
+    b.onclick = async () => {
+      click(); b.disabled = true;
+      try { await account.claimMission(m.key, m.reward); audio.sfx('coin'); renderMissions(`¡+${m.reward} 🪙!`); }
+      catch (e) { renderMissions(e.message); }
+      updateMissionBadge();
+    };
+    d.appendChild(b); list.appendChild(d);
+  }
+}
+$('btnMissions').onclick = () => { click(); renderMissions(); show('missions'); };
+$('btnMisBack').onclick = () => { click(); show('title'); };
+
+// ================= CONTRARRELOJ Y RANKING =================
+S.ghostMine = true; S.ghostWorld = true; S.worldCache = {};
+const ghostKey = (id) => 'kartopia.ghost.' + id;
+function loadGhost(id) { try { const g = JSON.parse(localStorage.getItem(ghostKey(id))); return g && Array.isArray(g.f) ? g : null; } catch { return null; } }
+function saveGhost(id, g) { try { localStorage.setItem(ghostKey(id), JSON.stringify(g)); } catch { /* sin espacio */ } }
+
+function fetchWorld(id) {
+  if (!account.cloud || S.worldCache[id]) return;
+  S.worldCache[id] = { loading: true };
+  account.ranking(id).then((r) => { S.worldCache[id] = r && r[0] ? r[0] : { none: true }; if (S.screen === 'setup' && isCrono()) renderCronoSetup(); })
+    .catch(() => { S.worldCache[id] = { err: true }; });
+}
+function renderCronoSetup() {
+  $('cronoSec').style.display = isCrono() ? '' : 'none';
+  if (!isCrono()) return;
+  const go = $('ghostOpts'); go.innerHTML = '';
+  opt(go, '👻 Mi fantasma', S.ghostMine, () => { S.ghostMine = !S.ghostMine; buildSetup(); });
+  if (account.cloud) opt(go, '🏆 Fantasma del récord', S.ghostWorld, () => { S.ghostWorld = !S.ghostWorld; buildSetup(); });
+  const mine = loadGhost(S.trackId); fetchWorld(S.trackId);
+  const w = S.worldCache[S.trackId] || {};
+  $('cronoInfo').innerHTML = `Tu mejor tiempo aquí: <b>${mine ? fmtTime(mine.time) : '—'}</b>` +
+    (account.cloud ? `<br>Récord mundial: <b>${w.time_ms ? fmtTime(w.time_ms / 1000) + ' · ' + escapeHtml(w.name) : w.loading ? '…' : '—'}</b>` : '');
+}
+
+function loadGhosts(race) {
+  const id = race.track.def.id;
+  if (S.ghostMine) {
+    const g = loadGhost(id);
+    if (g) race.ghosts.push({ frames: g.f, hz: g.hz, build: normBuild(g.build || {}), label: '👻 Tú · ' + fmtTime(g.time), tint: 0x66ccff, splits: g.splits || [], mine: true });
+  }
+  if (S.ghostWorld && account.cloud) {
+    account.recordGhost(id).then((r) => {
+      if (!r || !r.ghost || !Array.isArray(r.ghost.f) || S.race !== race) return;
+      race.ghosts.push({ frames: r.ghost.f, hz: r.ghost.hz || GHOST_HZ, build: normBuild(r.build || {}), label: `🏆 ${r.name} · ${fmtTime(r.time_ms / 1000)}`, tint: 0xffd23f, splits: r.ghost.splits || [] });
+    }).catch(() => { /* sin conexión: sin fantasma del récord */ });
+  }
+}
+
+/** Al pasar por meta en contrarreloj: diferencia con tu fantasma (o el del récord). */
+function cronoSplit(race, hi) {
+  const k = race.karts.find((x) => x.id === S.humanIds[hi]); if (!k || !k.splits?.length) return;
+  const i = k.splits.length - 1;
+  const ref = race.ghosts.find((g) => g.mine && g.splits[i] != null) || race.ghosts.find((g) => g.splits[i] != null);
+  if (!ref) return;
+  const d = k.splits[i] - ref.splits[i];
+  const h = S.hud[hi];
+  h.msg.innerHTML = `<span class="split ${d <= 0 ? 'good' : 'bad'}">${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(2)}</span>`;
+  h.msg.style.opacity = 1; h.msgT = 2;
+}
+
+function showCronoResults(race) {
+  const k = race.karts[0], id = race.track.def.id;
+  const t = k.finishTime, splits = k.splits || [];
+  const laps = splits.map((x, i) => x - (i ? splits[i - 1] : 0));
+  const best = Math.min(...laps);
+  const old = loadGhost(id);
+  const improved = !old || t < old.time;
+  if (improved) saveGhost(id, { time: t, splits, build: k.build, hz: GHOST_HZ, f: race.ghostRec.length >= 32 ? race.ghostRec : [], name: account.label });
+  missionEvent('crono', 1);
+  const tb = $('resTable'); tb.innerHTML = '';
+  const head = tb.insertRow(); ['', 'Tiempo', ''].forEach((x) => { const th = document.createElement('th'); th.textContent = x; head.appendChild(th); });
+  laps.forEach((l, i) => { const r = tb.insertRow(); r.insertCell().textContent = `Vuelta ${i + 1}`; r.insertCell().textContent = fmtTime(l); r.insertCell().textContent = l === best ? '⭐ mejor vuelta' : ''; });
+  const tr = tb.insertRow(); tr.className = 'me'; tr.insertCell().textContent = 'TOTAL'; tr.insertCell().textContent = fmtTime(t);
+  tr.insertCell().textContent = old ? (improved ? `−${(old.time - t).toFixed(2)} s` : `+${(t - old.time).toFixed(2)} s`) : '';
+  $('resTitle').textContent = improved ? (old ? '¡NUEVO RÉCORD PERSONAL!' : '¡PRIMER TIEMPO GUARDADO!') : 'CONTRARRELOJ';
+  $('resEst').style.display = 'none';
+  const box = $('resCoins'); box.style.display = '';
+  box.innerHTML = `<span class="tot">${fmtTime(Math.min(t, old ? old.time : t))}</span><small>Tu récord en ${escapeHtml(race.track.def.name)}${improved ? ' · fantasma guardado 👻' : ''}</small><small class="st"></small>`;
+  const st = box.querySelector('.st');
+  if (account.loggedIn) {
+    st.textContent = 'Subiendo al ranking…';
+    account.submitRecord(id, t * 1000, k.build, { hz: GHOST_HZ, f: race.ghostRec, splits })
+      .then((r) => { st.textContent = r.improved ? `🏆 ¡Puesto ${r.pos} del ranking mundial!` : `Tu mejor tiempo online sigue siendo ${fmtTime(r.best / 1000)} (puesto ${r.pos})`; delete S.worldCache[id]; })
+      .catch((e) => { st.textContent = e.message; });
+  } else st.textContent = account.cloud ? 'Inicia sesión para entrar en el ranking mundial.' : '';
+  resButtons([['Repetir', '', () => startRace(id)], ['🏆 Ranking', 'alt', () => { quitToMenu(); openRanking(id); }], ['Menú', 'ghost', quitToMenu]]);
+  show('results');
+}
+
+const RK = { tab: 'playa' };
+function openRanking(id) { if (id) RK.tab = id; renderRanking(); show('ranking'); }
+function renderRanking() {
+  const tabs = $('rkTabs'); tabs.innerHTML = '';
+  for (const [id, name] of [...TRACK_ORDER.map((t) => [t, TRACKS[t].name]), ['$coins', '🪙 Monedas ganadas']]) {
+    const d = document.createElement('div'); d.className = 'gtab' + (RK.tab === id ? ' sel' : ''); d.textContent = name;
+    d.onclick = () => { click(); RK.tab = id; renderRanking(); }; tabs.appendChild(d);
+  }
+  const tb = $('rkTable'); tb.innerHTML = '';
+  const isTrack = RK.tab !== '$coins';
+  $('btnRkPlay').style.display = isTrack ? '' : 'none';
+  const mine = isTrack ? loadGhost(RK.tab) : null;
+  const local = isTrack ? `Tu mejor contrarreloj aquí: <b>${mine ? fmtTime(mine.time) : '—'}</b>. ` : '';
+  if (!account.cloud) {
+    $('rkInfo').innerHTML = local + 'El ranking mundial necesita las cuentas activadas (README → «Cuentas y tienda»). Tus tiempos de este navegador:';
+    const head = tb.insertRow(); ['Circuito', 'Tu mejor tiempo'].forEach((x) => { const th = document.createElement('th'); th.textContent = x; head.appendChild(th); });
+    for (const t of TRACK_ORDER) { const g = loadGhost(t); const r = tb.insertRow(); r.insertCell().textContent = TRACKS[t].name; r.insertCell().textContent = g ? fmtTime(g.time) : '—'; }
+    return;
+  }
+  $('rkInfo').innerHTML = local + 'Cargando…';
+  const tab = RK.tab;
+  (isTrack ? account.ranking(tab) : account.coinRanking()).then((list) => {
+    if (RK.tab !== tab || S.screen !== 'ranking') return;
+    $('rkInfo').innerHTML = local + (list.length ? (isTrack ? 'Los 20 mejores tiempos (3 vueltas en contrarreloj):' : 'Quién ha ganado más monedas jugando:') : 'Todavía no hay nadie. ¡Sé el primero!') +
+      (account.loggedIn ? '' : ' Inicia sesión para aparecer.');
+    const head = tb.insertRow(); ['#', 'Piloto', isTrack ? 'Tiempo' : 'Monedas'].forEach((x) => { const th = document.createElement('th'); th.textContent = x; head.appendChild(th); });
+    list.forEach((e, i) => {
+      const r = tb.insertRow(); if (e.me) r.className = 'me';
+      r.insertCell().textContent = ['🥇', '🥈', '🥉'][i] || `${i + 1}º`;
+      r.insertCell().textContent = e.name;
+      r.insertCell().textContent = isTrack ? fmtTime(e.time_ms / 1000) : `🪙 ${e.total_earned}`;
+    });
+  }).catch((e) => { if (RK.tab === tab) $('rkInfo').textContent = e.message; });
+}
+$('btnRanking').onclick = () => { click(); openRanking(); };
+$('btnRkBack').onclick = () => { click(); show('title'); };
+$('btnRkPlay').onclick = () => { click(); S.mode = 'crono'; S.trackId = RK.tab; buildSetup(); show('setup'); };
+
 // ================= CUENTA Y TIENDA =================
 let lastCoins = account.coins;
 function updateAcct() {
@@ -1171,7 +1375,7 @@ function updateAcct() {
 account.onChange(() => {
   // al cambiar de cuenta, lo que no tengas desbloqueado vuelve a una pieza tuya
   fixOwnedBuilds();
-  updateAcct();
+  updateAcct(); updateMissionBadge();
   if (S.screen === 'shop') renderShop();
   if (S.screen === 'account') renderAccount();
 });
@@ -1197,7 +1401,6 @@ function renderAccount(msg = '', ok = false) {
   $('acInfo').innerHTML = off
     ? 'Las cuentas online aún no están configuradas en esta web (mira «Cuentas y tienda» en el README). Mientras tanto juegas como <b>invitado</b>: tus monedas y desbloqueos se guardan en este navegador.'
     : 'Con una cuenta, tus monedas y lo que desbloquees se guardan en la nube. Sin cuenta juegas como <b>invitado</b> y se guarda solo en este navegador (son monederos separados).';
-  for (const el of [$('acName'), $('acPass'), $('btnAcGo')]) el.disabled = off;
 }
 for (const t of document.querySelectorAll('.actabs .gtab')) t.onclick = () => { click(); acMode = t.dataset.m; renderAccount(); };
 async function accountGo() {
@@ -1208,7 +1411,7 @@ async function accountGo() {
     $('acPass').value = '';
     renderAccount(acMode === 'login' ? '¡Hola de nuevo!' : '¡Cuenta creada! Empiezas con 300 🪙', true);
   } catch (e) { renderAccount(e.message); }
-  $('btnAcGo').disabled = !account.cloud;
+  $('btnAcGo').disabled = false;
 }
 $('btnAcGo').onclick = () => { click(); accountGo(); };
 $('acPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') accountGo(); });
@@ -1294,7 +1497,7 @@ function fixOwnedBuilds() {
   S.builds = S.builds.map((b, p) => fixBuild(normBuild(loadBuildRaw(p) || b), owns));
 }
 function loadBuildRaw(p) { try { const v = JSON.parse(localStorage.getItem('kartopia.build.' + p)); return v ? normBuild(v) : null; } catch { return null; } }
-fixOwnedBuilds(); updateAcct();
+fixOwnedBuilds(); updateAcct(); updateMissionBadge();
 account.init().then(() => { fixOwnedBuilds(); updateAcct(); });
 
 // ganchos de depuración para pruebas automáticas

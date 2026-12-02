@@ -68,7 +68,7 @@ test('boost pad raises speed above top', () => {
 });
 
 test('ramp launches kart into the air', () => {
-  const k = kartAt(tr.ramps[0] - 3, 0, 25);
+  const k = kartAt(tr.ramps[0].s - 3, 0, 25);
   let maxY = 0;
   for (let i = 0; i < 90; i++) { stepKart(k, ctl({ throttle: 1 }), tr, 1 / 60); maxY = Math.max(maxY, k.y); }
   assert.ok(maxY > 2, `maxY ${maxY}`);
@@ -197,7 +197,7 @@ test('drift is cancelled on the dirt and needs a new press', () => {
 
 test('ramp trick: late press boosts on landing, early press does not', () => {
   const run = (pressAt) => {
-    const k = kartAt(tr.ramps[0] - 20, 0, 26);
+    const k = kartAt(tr.ramps[0].s - 20, 0, 26);
     let boosted = false;
     for (let i = 0; i < 240; i++) {
       const press = k.onRamp && k.rampRel >= pressAt;
@@ -404,4 +404,149 @@ test('turbo de salida: a tiempo da turbo, demasiado pronto ahoga', async () => {
   const k1 = makeKart(0, 0, 0, 0); startCheck(k1, 1, 1.2); assert.equal(applyStart(k1), 'startBoost'); assert.ok(k1.boost > 0);
   const k2 = makeKart(0, 0, 0, 0); startCheck(k2, 1, 2.9); assert.equal(applyStart(k2), 'startFail'); assert.ok(k2.spin > 0);
   const k3 = makeKart(0, 0, 0, 0); assert.equal(applyStart(k3), null);
+});
+
+// ---------------- misiones ----------------
+import { dailyMissions, MissionTracker } from '../js/missions.js';
+test('misiones: 3 distintas al día, deterministas y con progreso', () => {
+  const a = dailyMissions('2026-12-03'), b = dailyMissions('2026-12-03');
+  assert.equal(a.length, 3); assert.deepEqual(a, b);
+  assert.equal(new Set(a.map((m) => m.id)).size, 3);
+  assert.ok(a.every((m) => m.reward <= 250 && /^2026-12-03:[0-2]$/.test(m.key)));
+  let saved = null;
+  const tr = new MissionTracker({ get: () => saved, set: (v) => { saved = v; } }, () => '2026-12-03');
+  const m0 = tr.missions()[0];
+  const done = tr.track(m0.ev, m0.target);
+  assert.ok(done.some((m) => m.key === m0.key));
+  assert.ok(tr.missions()[0].done);
+  assert.equal(tr.track(m0.ev, 5).length, 0); // ya completada: no se repite
+  const tr2 = new MissionTracker({ get: () => saved, set: () => {} }, () => '2026-12-04');
+  assert.ok(tr2.missions().every((m) => m.prog === 0)); // día nuevo
+});
+
+test('contrarreloj: sin cajas, 3 turbos y graba el fantasma', async () => {
+  const { buildTrack, TRACKS } = await import('../js/track.js');
+  const { createRace, updateRace } = await import('../js/race.js');
+  const tr = buildTrack(TRACKS.playa);
+  const race = createRace(tr, [{ id: 0, name: 'a', stats: STATS, isPlayer: true }], Math.random, { timeTrial: true });
+  assert.equal(race.boxes.length, 0);
+  const k = race.karts[0];
+  assert.equal(k.item, 'turbo');
+  const ctl = new Map([[0, { steer: 0, throttle: 1, brake: 0, drift: false, item: false, itemBack: false }]]);
+  for (let i = 0; i < 60 * 6; i++) updateRace(race, 1 / 60, ctl);
+  assert.ok(race.ghostRec.length >= 4 * 15);
+  let uses = 0;
+  for (let i = 0; i < 5; i++) { ctl.set(0, { ...ctl.get(0), item: true }); for (let j = 0; j < 3; j++) updateRace(race, 1 / 60, ctl); ctl.set(0, { ...ctl.get(0), item: false }); for (let j = 0; j < 40; j++) updateRace(race, 1 / 60, ctl); if (!k.item) break; uses++; }
+  assert.equal(k.item, null); assert.equal(uses, 2);
+});
+
+test('hidden shortcuts can be driven end to end and save distance', async () => {
+  const { wrapAngle, mod } = await import('../js/track.js');
+  for (const [id, t] of Object.entries(tracks)) {
+    assert.ok(t.shortcuts.length >= 1, `${id} has a shortcut`);
+    for (const sc of t.shortcuts) {
+      assert.ok(sc.len < sc.sTo - sc.sFrom - 30, `${id}: shortcut saves distance`);
+      const lat = sc.side * (t.half - 2.5);
+      const path = [];
+      for (let s = sc.sFrom - 40; s < sc.sFrom; s += 4) { const p = t.sampleAt(s); path.push([p.x + p.nx * lat, p.z + p.nz * lat]); }
+      path.push(...sc.pts);
+      for (let s = sc.sTo + 4; s < sc.sTo + 40; s += 4) { const p = t.sampleAt(s); path.push([p.x + p.nx * lat, p.z + p.nz * lat]); }
+      const p0 = t.sampleAt(sc.sFrom - 40);
+      const k = makeKart(0, STATS, path[0][0], path[0][1], p0.heading);
+      k.speed = 20; k.hint = t.nearest(k.x, k.z, -1).i;
+      let wp = 1, prevS = sc.sFrom - 40, events = [], backJump = 0;
+      for (let i = 0; i < 60 * 25 && wp < path.length; i++) {
+        while (wp < path.length - 1 && Math.hypot(path[wp][0] - k.x, path[wp][1] - k.z) < 6) wp++;
+        const diff = wrapAngle(Math.atan2(path[wp][0] - k.x, path[wp][1] - k.z) - k.heading);
+        stepKart(k, ctl({ throttle: 1, steer: Math.max(-1, Math.min(1, -diff * 2.4)) }), t, 1 / 60);
+        events.push(...k.events.splice(0));
+        const ds = mod(k.s - prevS + t.length / 2, t.length) - t.length / 2;
+        if (ds < -3) { backJump++; if (process.env.DBG) console.log(id, i, prevS.toFixed(1), k.s.toFixed(1), k.dirt, k.lateral.toFixed(1), wp, path.length); }
+        prevS = k.s;
+        if (wp === path.length - 1 && Math.hypot(path[wp][0] - k.x, path[wp][1] - k.z) < 6) break;
+      }
+      assert.ok(events.includes('shortcut'), `${id}: shortcut event`);
+      assert.equal(backJump, 0, `${id}: progress never jumps back`);
+      const end = path[path.length - 1];
+      assert.ok(Math.hypot(end[0] - k.x, end[1] - k.z) < 8, `${id}: reached the end (${k.x.toFixed(0)},${k.z.toFixed(0)})`);
+    }
+  }
+});
+
+test('driving the normal road past a shortcut never counts it', async () => {
+  const { wrapAngle } = await import('../js/track.js');
+  for (const [id, t] of Object.entries(tracks)) for (const sc of t.shortcuts) {
+    const lat = sc.side * (t.half - 2.5);
+    const p0 = t.sampleAt(sc.sFrom - 30);
+    const k = makeKart(0, STATS, p0.x + p0.nx * lat, p0.z + p0.nz * lat, p0.heading);
+    k.speed = 20; k.hint = t.nearest(k.x, k.z, -1).i;
+    const ev = [];
+    for (let i = 0; i < 60 * 12; i++) {
+      const a = t.sampleAt(k.s + 10);
+      const diff = wrapAngle(Math.atan2(a.x + a.nx * lat - k.x, a.z + a.nz * lat - k.z) - k.heading);
+      stepKart(k, ctl({ throttle: 0.8, steer: Math.max(-1, Math.min(1, -diff * 2.4)) }), t, 1 / 60);
+      ev.push(...k.events.splice(0));
+    }
+    assert.ok(!ev.includes('shortcut'), `${id}: no shortcut event on the road`);
+    assert.ok(!k.dirt, `${id}: back on the road`);
+  }
+});
+
+test('ice ball freezes the kart ahead', () => {
+  const race = itemRace(2);
+  const [a, b] = race.karts;
+  place(race, a, 300); place(race, b, 318);
+  fire(race, a, 'hielo');
+  let hit = null;
+  for (let i = 0; i < 90 && !hit; i++) { updateRace(race, 1 / 60, new Map()); hit = race.events.find((e) => e.type === 'hit'); race.events.length = 0; }
+  assert.ok(hit && hit.kart === b.id && hit.cause === 'hielo');
+  assert.ok(b.frozen > 0 && b.spin > 0);
+});
+
+test('ghost steals the item of a kart ahead and cannot be hit', () => {
+  const race = itemRace(3);
+  const [a, b, c] = race.karts;
+  place(race, a, 300); place(race, b, 340); place(race, c, 380);
+  b.item = 'misil';
+  fire(race, a, 'fantasma');
+  assert.equal(a.item, 'misil'); assert.equal(b.item, null);
+  assert.ok(a.ghost > 0);
+  assert.equal(hitKart(race, a, 'misil', 2), false);
+});
+
+test('magnet pulls you to the kart ahead and steals coins', () => {
+  const race = itemRace(2);
+  const [a, b] = race.karts;
+  place(race, a, 300); place(race, b, 303);
+  b.coins = 5; a.coins = 0;
+  fire(race, a, 'iman');
+  for (let i = 0; i < 10; i++) updateRace(race, 1 / 60, new Map());
+  assert.equal(a.coins, 2); assert.equal(b.coins, 3); assert.ok(!(a.magnet > 0));
+});
+
+test('obstacles move deterministically and knock karts', async () => {
+  const { obstacleState } = await import('../js/obstacles.js');
+  for (const id of ['mina', 'castillo', 'espacio']) {
+    const t = tracks[id];
+    assert.ok(t.obstacles.length > 0);
+    for (const o of t.obstacles) {
+      assert.deepEqual(obstacleState(o, 12.3), obstacleState(o, 12.3));
+      let danger = 0, safe = 0;
+      for (let x = 0; x < 10; x += 0.05) obstacleState(o, x).danger ? danger++ : safe++;
+      if (o.type !== 'roca') assert.ok(danger > 0 && safe > 0, `${id} ${o.type} alternates`);
+    }
+  }
+  // un pistón cae encima de un kart parado
+  const t = tracks.espacio, o = t.obstacles[0];
+  const race = createRace(t, [{ id: 0, name: 'a', stats: STATS, isPlayer: true }]);
+  race.phase = 'racing';
+  const k = race.karts[0];
+  const p = o.p; k.x = p.x + p.nx * o.lat; k.z = p.z + p.nz * o.lat; k.heading = p.heading; k.hint = t.nearest(k.x, k.z, -1).i;
+  let hit = null;
+  for (let i = 0; i < 60 * 4 && !hit; i++) {
+    k.x = p.x + p.nx * o.lat; k.z = p.z + p.nz * o.lat; k.speed = 0;
+    updateRace(race, 1 / 60, new Map());
+    hit = race.events.find((e) => e.type === 'hit'); race.events.length = 0;
+  }
+  assert.ok(hit && hit.cause === 'piston');
 });

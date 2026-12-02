@@ -63,8 +63,8 @@ export function randomOwnedBuild(owns, rng = Math.random) {
 }
 
 // ---- recompensas ----
-const PLACE_COINS = [120, 95, 80, 70, 60, 50, 45, 40];
-const CUP_BONUS = [250, 150, 100];
+const PLACE_COINS = [70, 55, 45, 38, 32, 27, 23, 20];
+const CUP_BONUS = [150, 90, 60];
 export const MAX_AWARD = 600; // el servidor rechaza más que esto de una vez
 
 /**
@@ -74,11 +74,11 @@ export const MAX_AWARD = 600; // el servidor rechaza más que esto de una vez
  */
 export function raceReward({ place, coins = 0, diff = 1, online = false, cupPlace = null }) {
   const parts = [[`${place + 1}º puesto`, PLACE_COINS[Math.min(place, PLACE_COINS.length - 1)]]];
-  if (coins > 0) parts.push([`${coins} monedas en pista`, coins * 5]);
+  if (coins > 0) parts.push([`${coins} monedas en pista`, coins * 3]);
   let total = parts.reduce((a, p) => a + p[1], 0);
   const mul = [0.75, 1, 1.25][diff] ?? 1;
   if (mul !== 1) { const d = Math.round(total * mul) - total; parts.push([mul > 1 ? 'dificultad difícil' : 'dificultad fácil', d]); total += d; }
   if (online) { const d = Math.round(total * 0.2); parts.push(['bonus online', d]); total += d; }
-  if (cupPlace != null) { const d = CUP_BONUS[cupPlace] ?? 50; parts.push([cupPlace === 0 ? '¡copa ganada!' : `copa: ${cupPlace + 1}º`, d]); total += d; }
+  if (cupPlace != null) { const d = CUP_BONUS[cupPlace] ?? 30; parts.push([cupPlace === 0 ? '¡copa ganada!' : `copa: ${cupPlace + 1}º`, d]); total += d; }
   return { total: Math.min(total, MAX_AWARD), parts };
 }

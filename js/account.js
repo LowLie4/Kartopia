@@ -20,6 +20,8 @@ const ERRORS = [
   [/not enough coins/i, 'No tienes monedas suficientes.'],
   [/already owned/i, 'Ya lo tienes.'],
   [/too soon/i, 'Monedas no sumadas: has terminado demasiado rápido.'],
+  [/already claimed/i, 'Esa misión ya está cobrada.'],
+  [/expired/i, 'Esa misión ya ha caducado.'],
 ];
 function niceError(msg) {
   for (const [re, txt] of ERRORS) if (re.test(msg)) return txt;
@@ -56,8 +58,9 @@ class Account {
   loadLocal() {
     const w = store.get(LS_WALLET) || { coins: START_COINS, owned: [] };
     this.coins = Math.max(0, Number(w.coins) || 0); this.owned = new Set(Array.isArray(w.owned) ? w.owned : []);
+    this.claimed = new Set(Array.isArray(w.claimed) ? w.claimed : []);
   }
-  saveLocal() { store.set(LS_WALLET, { coins: this.coins, owned: [...this.owned] }); }
+  saveLocal() { store.set(LS_WALLET, { coins: this.coins, owned: [...this.owned], claimed: [...this.claimed].slice(-12) }); }
 
   // ---------- servidor ----------
   async api(path, body, auth = true) {
@@ -88,6 +91,7 @@ class Account {
   applyProfile(p) {
     if (!p) return;
     this.user = { name: p.name }; this.coins = p.coins | 0; this.owned = new Set(p.owned || []);
+    if (Array.isArray(p.missions)) this.claimed = new Set(p.missions);
     this.emit();
   }
 
@@ -102,7 +106,7 @@ class Account {
   }
 
   async signup(name, pass) {
-    if (!this.cloud) throw new Error('Las cuentas online no están configuradas.');
+    if (!this.cloud) throw new Error('Las cuentas online aún no están activadas en esta web: falta poner la URL y la clave de Supabase en js/config.js (mira el README).');
     if (!validName(name)) throw new Error('Nombre: 3-16 letras, números, punto, guion o guion bajo.');
     if ((pass || '').length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
     const d = await this.api('/auth/v1/signup', { email: nameToEmail(name), password: pass, data: { name: name.trim() } }, false);
@@ -111,7 +115,7 @@ class Account {
   }
 
   async login(name, pass) {
-    if (!this.cloud) throw new Error('Las cuentas online no están configuradas.');
+    if (!this.cloud) throw new Error('Las cuentas online aún no están activadas en esta web: falta poner la URL y la clave de Supabase en js/config.js (mira el README).');
     if (!name || !pass) throw new Error('Escribe tu nombre y tu contraseña.');
     const d = await this.api('/auth/v1/token?grant_type=password', { email: nameToEmail(name), password: pass }, false);
     this.setSession(d);
@@ -140,6 +144,34 @@ class Account {
     if (this.loggedIn) { this.applyProfile(await this.api('/rest/v1/rpc/award_coins', { p_amount: amount })); return this.coins; }
     this.coins += amount; this.saveLocal(); this.emit();
     return this.coins;
+  }
+
+  /** Cobra una misión diaria (clave 'AAAA-MM-DD:n'). */
+  async claimMission(key, amount) {
+    if (this.claimed.has(key)) throw new Error('Esa misión ya está cobrada.');
+    if (this.loggedIn) { this.applyProfile(await this.api('/rest/v1/rpc/claim_mission', { p_key: key, p_amount: amount })); this.claimed.add(key); this.emit(); return; }
+    this.coins += amount; this.claimed.add(key); this.saveLocal(); this.emit();
+  }
+
+  // ---------- contrarreloj y rankings (necesitan Supabase) ----------
+  /** Sube un tiempo de contrarreloj. Devuelve { improved, best, pos } o null sin cuenta. */
+  async submitRecord(track, timeMs, build, ghost) {
+    if (!this.loggedIn) return null;
+    return this.api('/rest/v1/rpc/submit_record', { p_track: track, p_time: Math.round(timeMs), p_build: build, p_ghost: ghost });
+  }
+  /** Top 20 de un circuito: [{name, time_ms, me}] (también sin cuenta). */
+  async ranking(track) {
+    if (!this.cloud) return null;
+    return this.api('/rest/v1/rpc/get_ranking', { p_track: track }, this.loggedIn);
+  }
+  /** Fantasma del récord del circuito o null. */
+  async recordGhost(track) {
+    if (!this.cloud) return null;
+    return this.api('/rest/v1/rpc/get_ghost', { p_track: track }, this.loggedIn);
+  }
+  async coinRanking() {
+    if (!this.cloud) return null;
+    return this.api('/rest/v1/rpc/get_coin_ranking', {}, this.loggedIn);
   }
 }
 

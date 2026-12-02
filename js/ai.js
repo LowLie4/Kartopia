@@ -1,5 +1,40 @@
 // IA de los karts rivales. Lógica pura.
-import { wrapAngle } from './track.js';
+import { wrapAngle, mod } from './track.js';
+import { obstacleTime, obstacleState } from './obstacles.js';
+
+/**
+ * Esquivar obstáculos: mira los que tiene delante (hasta 45 m), predice dónde estarán cuando llegue
+ * y elige el carril libre más cercano al que llevaba. Los buenos pilotos esquivan más a menudo.
+ * Devuelve el desvío lateral a usar (o null si no hace falta), y si conviene levantar el pie.
+ */
+function dodgeObstacles(k, race, off) {
+  const tr = race.track, obs = tr.obstacles;
+  if (!obs?.length) return null;
+  const t0 = obstacleTime(race), v = Math.max(6, k.speed);
+  const near = [];
+  for (const o of obs) {
+    const da = mod(o.s - k.s, tr.length);
+    if (da < 1 || da > 45) continue;
+    if (((k.id * 7 + o.i * 3) % 10) / 10 > 0.4 + (k.skill || 0.5) * 0.55) continue; // este no lo ve venir
+    near.push([o, da / v, da]);
+  }
+  if (!near.length) return null;
+  const lim = tr.half - 2.5;
+  const unsafe = (c) => near.some(([o, ta]) => [-0.35, 0, 0.35].some((dtt) => {
+    const st = obstacleState(o, t0 + ta + dtt);
+    return st.danger && Math.abs(c - st.lat) < st.r + 1.5;
+  }));
+  if (!unsafe(off)) return null;
+  let best = null;
+  const ta0 = Math.min(...near.map((n) => n[1]));
+  for (let i = 0; i <= 10; i++) {
+    const c = -lim + (2 * lim * i) / 10;
+    if (Math.abs(c - k.lateral) > 2 + ta0 * 9) continue; // no le da tiempo a llegar a ese carril
+    if (!unsafe(c) && (best === null || Math.abs(c - k.lateral) < Math.abs(best - k.lateral))) best = c;
+  }
+  const close = Math.min(...near.map((n) => n[2]));
+  return best === null ? { off, slow: close > 10 } : { off: best, slow: false };
+}
 
 export function aiControl(k, race, dt, rng = Math.random) {
   const tr = race.track;
@@ -21,7 +56,9 @@ export function aiControl(k, race, dt, rng = Math.random) {
   const curv = tr.samples[(i + Math.round(look / 2)) % tr.N].curv;
   // curv>0 gira hacia el lado de lateral negativo (n = (-tz, tx)), así que el interior es -curv
   const inner = -Math.max(-1, Math.min(1, curv * 2)) * (tr.half - 3);
-  const off = k.aiOff * 0.5 + inner * 0.35;
+  let off = k.aiOff * 0.5 + inner * 0.35;
+  const dodge = dodgeObstacles(k, race, off);
+  if (dodge) off = dodge.off;
   const tx = tgt.x + tgt.nx * off, tz = tgt.z + tgt.nz * off;
   const want = Math.atan2(tx - k.x, tz - k.z);
   const diff = wrapAngle(want - k.heading);
@@ -30,6 +67,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
   if (k.ink > 0) ctrl.steer = Math.max(-1, Math.min(1, ctrl.steer + Math.sin(race.time * 3.1 + k.id) * 0.45));
 
   if (Math.abs(diff) > 1.1 && k.speed > 12) { ctrl.brake = 1; ctrl.throttle = 0; }
+  if (dodge?.slow && k.speed > 22) ctrl.throttle = 0; // no hay hueco: levantar un poco el pie
 
   // ¿puede tomar la curva que viene con el giro disponible? si no, levantar o frenar
   let maxCurv = 0;
@@ -77,6 +115,9 @@ export function aiControl(k, race, dt, rng = Math.random) {
       else if (it === 'bomba') { use = behind || ahead || k.aiItemHold < -6; back = behind && !ahead; }
       else if (it === 'misil') { use = ahead || behind || k.aiItemHold < -4; back = !ahead && behind; }
       else if (it === 'tinta' || it === 'rayo') use = anyAhead || k.aiItemHold < -5;
+      else if (it === 'hielo') { use = ahead || behind || k.aiItemHold < -4; back = !ahead && behind; }
+      else if (it === 'iman') use = race.karts.some((o) => o !== k && o.progress > k.progress && o.progress - k.progress < 60) || k.aiItemHold < -6;
+      else if (it === 'fantasma') use = race.karts.some((o) => o.progress > k.progress && o.item) || behind || k.aiItemHold < -6;
       else if (it === 'cometa') use = !k.onRamp && !k.airborne;
       else use = true;
       if (use) { if (back) ctrl.itemBack = true; else ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }
