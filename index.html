@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kartopía — carreras de karts 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --pink:#ff2f86; --yellow:#ffd23f; --cyan:#22d3ee; --ink:#14102a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#0b0820; font-family:'Nunito', system-ui, sans-serif; color:#fff; user-select:none; }
+  #game { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column; z-index:10; }
+  .screen.on { display:flex; }
+  .bgfx { background: radial-gradient(1200px 600px at 20% 10%, #ff2f8655, transparent 60%), radial-gradient(900px 600px at 90% 90%, #22d3ee44, transparent 60%), linear-gradient(160deg, #1a0f3d, #0b0820); }
+  h1.logo { font-family:'Bungee', sans-serif; font-size:clamp(48px, 9vw, 120px); margin:0; letter-spacing:2px; line-height:1;
+    background:linear-gradient(180deg, #fff36b, #ff9f1c 55%, #ff2f86); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter: drop-shadow(0 6px 0 #3a0d5c) drop-shadow(0 12px 18px #0008); transform: skew(-8deg); }
+  .tag { font-weight:900; letter-spacing:3px; color:var(--cyan); margin:10px 0 36px; text-transform:uppercase; }
+  .btn { font-family:'Bungee', sans-serif; font-size:20px; padding:14px 30px; border-radius:14px; border:0; cursor:pointer; color:var(--ink);
+    background:linear-gradient(180deg, #fff36b, #ffb21c); box-shadow:0 6px 0 #b3541e, 0 10px 20px #0006; margin:6px; transition: transform .08s; }
+  .btn:hover { transform: translateY(-2px) scale(1.03); }
+  .btn:active { transform: translateY(3px); box-shadow:0 2px 0 #b3541e; }
+  .btn.alt { background:linear-gradient(180deg, #7ef0ff, #22b8ee); box-shadow:0 6px 0 #135d8a, 0 10px 20px #0006; }
+  .btn.ghost { background:#ffffff1a; color:#fff; box-shadow:none; border:2px solid #ffffff44; font-size:16px; }
+  .panel { max-height:96vh; overflow:auto; background:#120c2ecc; border:2px solid #ffffff22; border-radius:20px; padding:22px 26px; backdrop-filter: blur(6px); box-shadow:0 20px 60px #0008; }
+  /* setup */
+  #setup .wrap { display:grid; grid-template-columns: 1.25fr 1fr; gap:20px; width:min(1100px, 94vw); max-height:92vh; }
+  .sec h3 { font-family:'Bungee'; margin:0 0 10px; font-size:18px; color:var(--yellow); font-weight:400; }
+  .opts { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .opt { padding:10px 14px; border-radius:12px; background:#ffffff12; border:2px solid #ffffff22; cursor:pointer; font-weight:800; }
+  .opt.sel { background:var(--pink); border-color:#fff; }
+  .chars { display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; }
+  .char { border-radius:14px; padding:10px 6px; text-align:center; cursor:pointer; background:#ffffff10; border:3px solid transparent; font-weight:900; }
+  .char .sw { width:38px; height:38px; border-radius:50%; margin:0 auto 6px; border:3px solid #fff; }
+  .char { position:relative; }
+  .char.sel { border-color:var(--yellow); background:#ffd23f22; }
+  .char.sel2 { border-color:var(--cyan); background:#22d3ee22; }
+  .char.taken { opacity:.45; cursor:not-allowed; }
+  .badge { position:absolute; top:4px; right:6px; font-family:'Bungee'; font-size:11px; padding:1px 5px; border-radius:6px; color:#14102a; }
+  .b1 { background:var(--yellow); } .b2 { background:var(--cyan); }
+  .opt.p2sel { background:#22b8ee; border-color:#fff; }
+  .tracks { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; }
+  .trk { border-radius:14px; padding:8px; cursor:pointer; background:#ffffff10; border:3px solid transparent; text-align:center; font-weight:900; font-size:14px; }
+  .trk canvas { width:100%; height:80px; display:block; }
+  .trk.sel { border-color:var(--yellow); }
+  #preview { width:100%; height:240px; display:block; }
+  .stat { display:flex; align-items:center; gap:10px; margin:4px 0; font-weight:800; font-size:14px; }
+  .stat span { width:110px; }
+  .bar { display:flex; gap:3px; } .bar i { width:22px; height:10px; border-radius:3px; background:#ffffff22; } .bar i.on { background:var(--cyan); }
+  .keys { font-size:13px; line-height:1.6; color:#cfc8ff; margin-top:10px; }
+  kbd { background:#fff; color:#222; border-radius:5px; padding:1px 6px; font-weight:900; font-family:inherit; box-shadow:0 2px 0 #999; }
+  /* HUD */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:5; display:none; }
+  #hud.on { display:block; }
+  .phud { position:absolute; left:0; right:0; top:0; height:100%; overflow:hidden; }
+  .phud.half { height:50%; } .phud.half.p1 { top:50%; border-top:4px solid #fff; }
+  .phud .pos { position:absolute; right:28px; bottom:20px; font-family:'Bungee'; font-size:96px; line-height:1;
+    color:#fff36b; -webkit-text-stroke:4px #3a0d5c; paint-order: stroke fill; text-shadow:0 6px 0 #3a0d5c; }
+  .phud .pos small { font-size:40px; }
+  .phud .lap { position:absolute; left:24px; top:18px; font-family:'Bungee'; font-size:30px; -webkit-text-stroke:2px #3a0d5c; paint-order:stroke fill; }
+  .phud .tag { position:absolute; left:24px; top:56px; margin:0; font-family:'Bungee'; font-size:16px; letter-spacing:1px; padding:2px 10px; border-radius:8px; color:#fff; }
+  .phud .time { position:absolute; right:24px; top:18px; font-family:'Bungee'; font-size:26px; -webkit-text-stroke:2px #3a0d5c; paint-order:stroke fill; }
+  .phud .itembox { position:absolute; left:50%; top:16px; transform:translateX(-50%); width:92px; height:92px; border-radius:20px;
+    background:#0008; border:4px solid #fff; display:flex; align-items:center; justify-content:center; font-size:54px; box-shadow:0 0 0 4px #ff2f86; }
+  .phud .itemname { position:absolute; left:50%; top:116px; transform:translateX(-50%); font-weight:900; font-size:14px; text-shadow:0 2px 3px #000; white-space:nowrap; }
+  .phud .minimap { position:absolute; left:18px; bottom:18px; width:200px; height:200px; }
+  .phud .speed { position:absolute; right:30px; bottom:122px; font-family:'Bungee'; font-size:22px; opacity:.85; -webkit-text-stroke:1px #3a0d5c; paint-order: stroke fill; }
+  .phud .msg { position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); font-family:'Bungee'; font-size:54px; text-align:center;
+    color:#fff; -webkit-text-stroke:3px #3a0d5c; paint-order:stroke fill; text-shadow:0 5px 0 #3a0d5c; opacity:0; transition: opacity .2s; white-space:nowrap; }
+  .phud.half .pos { font-size:64px; bottom:10px; } .phud.half .pos small { font-size:28px; }
+  .phud.half .lap { font-size:22px; top:10px; } .phud.half .tag { top:40px; font-size:13px; } .phud.half .time { font-size:20px; top:10px; }
+  .phud.half .itembox { width:64px; height:64px; font-size:36px; top:10px; border-radius:14px; } .phud.half .itemname { top:82px; font-size:12px; }
+  .phud.half .minimap { width:120px; height:120px; bottom:10px; } .phud.half .speed { bottom:80px; font-size:16px; } .phud.half .msg { font-size:38px; top:50%; }
+  #lights { position:absolute; left:50%; top:50%; margin-top:-48px; transform:translateX(-50%); display:none; gap:14px; padding:14px 20px; background:#111c; border-radius:20px; border:3px solid #fff3; }
+  #lights.on { display:flex; }
+  #lights i { width:56px; height:56px; border-radius:50%; background:#331; border:3px solid #000; }
+  #lights i.r { background:#ff2a2a; box-shadow:0 0 24px #ff2a2a; } #lights i.g { background:#33ff66; box-shadow:0 0 24px #33ff66; }
+  #flash { position:fixed; inset:0; background:#bfe6ff; opacity:0; pointer-events:none; z-index:6; transition:opacity .4s; }
+  #help { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); font-size:13px; opacity:.75; text-shadow:0 1px 2px #000; }
+  /* resultados */
+  table.res { border-collapse:collapse; min-width:min(560px, 90vw); font-weight:800; font-size:17px; }
+  table.res td, table.res th { padding:8px 12px; text-align:left; }
+  table.res th { color:var(--yellow); font-family:'Bungee'; font-weight:400; font-size:14px; }
+  table.res tr.me { background:#ff2f8655; }
+  table.res tr { border-bottom:1px solid #ffffff18; }
+  .dot { display:inline-block; width:14px; height:14px; border-radius:50%; margin-right:8px; vertical-align:-2px; border:2px solid #fff; }
+  h2.big { font-family:'Bungee'; font-weight:400; font-size:44px; margin:0 0 14px; color:var(--yellow); text-shadow:0 4px 0 #3a0d5c; }
+  .row { display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; justify-content:center; }
+  .podium { display:flex; align-items:flex-end; gap:12px; margin:10px 0 20px; }
+  .podium div { width:130px; text-align:center; font-weight:900; border-radius:12px 12px 0 0; padding-top:10px; background:linear-gradient(#ffd23f, #ff9f1c); color:#3a0d5c; font-family:'Bungee'; }
+  .podium .p1 { height:170px; } .podium .p2 { height:130px; background:linear-gradient(#e8edf5,#aab4c4);} .podium .p3 { height:100px; background:linear-gradient(#ffb788,#c46a32); }
+  .podium .nm { font-family:'Nunito'; font-size:18px; display:block; margin-top:6px; }
+  #err { position:fixed; left:10px; bottom:10px; color:#ff8080; font-size:12px; z-index:99; white-space:pre-wrap; max-width:60vw; }
+  .ptag { margin-left:8px; font-size:11px; font-family:'Bungee'; padding:2px 6px; border-radius:6px; background:#ffffff22; color:#cfc8ff; vertical-align:2px; }
+  .ptag.me { background:var(--yellow); color:#14102a; }
+  input.txt { font:inherit; font-weight:800; font-size:18px; padding:12px 14px; border-radius:12px; border:2px solid #ffffff33; background:#0b0820; color:#fff; width:100%; }
+  input.txt:focus { outline:none; border-color:var(--yellow); }
+  #ocode { text-transform:uppercase; letter-spacing:4px; font-family:'Bungee'; }
+  .lbl { font-weight:900; color:var(--yellow); margin:14px 0 6px; display:block; font-family:'Bungee'; font-size:14px; }
+  #lobby .wrap { display:grid; grid-template-columns: 1.2fr 1fr; gap:20px; width:min(1100px, 94vw); max-height:92vh; }
+  .lp { padding:8px 10px; border-radius:10px; background:#ffffff10; margin-bottom:6px; font-weight:800; }
+  #lcode { color:var(--cyan); letter-spacing:3px; }
+  .note { color:#cfc8ff; font-weight:800; margin-top:10px; font-size:14px; }
+  @media (max-width: 860px) { #lobby .wrap { grid-template-columns: 1fr; overflow:auto; } }
+  @media (max-width: 860px) { #setup .wrap { grid-template-columns: 1fr; overflow:auto; } }
+</style>
+<script src="vendor/peerjs.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="phuds"></div>
+  <div id="lights"><i></i><i></i><i></i></div>
+  <div id="help"></div>
+</div>
+<div id="flash"></div>
+
+<div id="title" class="screen bgfx on">
+  <h1 class="logo">KARTOPÍA</h1>
+  <div class="tag">Carreras de karts 3D · locura sobre ruedas</div>
+  <div class="row" style="margin-top:0"><button class="btn" id="btnPlay">JUGAR EN ESTE PC</button><button class="btn alt" id="btnOnline">ONLINE</button></div>
+  <div class="keys" style="text-align:center;margin-top:24px">
+    <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> o <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conducir ·
+    <kbd>Espacio</kbd> derrapar (mantén para mini-turbo) · <kbd>X</kbd> usar objeto · <kbd>Esc</kbd> pausa<br>
+    Mando: A acelerar · B frenar · RB derrapar · LB/X objeto · Start pausa<br>
+    <b>2 jugadores (pantalla dividida):</b> J1 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Espacio</kbd> derrape + <kbd>E</kbd> objeto ·
+    J2 flechas + <kbd>Shift dcho.</kbd> derrape + <kbd>Enter</kbd> objeto
+  </div>
+</div>
+
+<div id="setup" class="screen bgfx">
+  <div class="wrap">
+    <div class="panel sec">
+      <h3>Modo</h3>
+      <div class="opts" id="modes"></div>
+      <h3>Jugadores</h3>
+      <div class="opts" id="players"></div>
+      <h3>Dificultad</h3>
+      <div class="opts" id="diffs"></div>
+      <h3>Personaje</h3>
+      <div class="opts" id="picker"></div>
+      <div class="chars" id="chars"></div>
+      <div id="trackSec" style="margin-top:16px">
+        <h3>Circuito</h3>
+        <div class="tracks" id="tracks"></div>
+      </div>
+    </div>
+    <div class="panel sec" style="display:flex;flex-direction:column">
+      <h3 id="cname">—</h3>
+      <div id="cdesc" style="font-weight:800;color:#cfc8ff;margin:-4px 0 6px"></div>
+      <canvas id="preview"></canvas>
+      <div id="stats"></div>
+      <div class="keys" id="ctrlHelp"></div>
+      <div class="row" style="margin-top:auto">
+        <button class="btn ghost" id="btnBack">Volver</button>
+        <button class="btn" id="btnStart">¡A CORRER!</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="online" class="screen bgfx">
+  <div class="panel" style="width:min(520px, 92vw)">
+    <h2 class="big">ONLINE</h2>
+    <label class="lbl" for="oname">Tu nombre</label>
+    <input class="txt" id="oname" maxlength="14" placeholder="Piloto">
+    <div class="row" style="justify-content:flex-start"><button class="btn" id="btnCreate">Crear sala</button></div>
+    <label class="lbl" for="ocode">…o únete con un código</label>
+    <div style="display:flex;gap:8px"><input class="txt" id="ocode" maxlength="6" placeholder="CÓDIGO"><button class="btn alt" id="btnJoin">Unirse</button></div>
+    <div class="note" id="ostatus"></div>
+    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnOBack">Volver</button></div>
+  </div>
+</div>
+
+<div id="lobby" class="screen bgfx">
+  <div class="wrap">
+    <div class="panel sec">
+      <h3>Sala <span id="lcode"></span></h3>
+      <div id="linkRow" style="display:flex;gap:8px;margin-bottom:6px">
+        <input class="txt" id="llink" readonly style="font-size:13px"><button class="btn alt" id="btnCopy" style="font-size:14px;white-space:nowrap">Copiar enlace</button>
+      </div>
+      <h3 style="margin-top:12px">Jugadores <span id="lcount"></span></h3>
+      <div id="lplayers"></div>
+      <h3 style="margin-top:12px">Tu personaje</h3>
+      <div class="chars" id="lchars"></div>
+    </div>
+    <div class="panel sec" style="display:flex;flex-direction:column">
+      <div id="lhost">
+        <h3>Modo</h3><div class="opts" id="lmodes"></div>
+        <h3>Dificultad de la IA</h3><div class="opts" id="ldiffs"></div>
+        <div id="ltrackSec"><h3>Circuito</h3><div class="tracks" id="ltracks"></div></div>
+      </div>
+      <div id="lwait"><h3>Esperando al anfitrión…</h3><div class="note">Elige tu personaje. La carrera empezará cuando el anfitrión pulse «Empezar».</div></div>
+      <div class="note" id="lsummary"></div>
+      <div class="note">Los huecos hasta 8 corredores los rellena la IA. Controles: flechas/WASD, Espacio derrape, X objeto.</div>
+      <div class="row" style="margin-top:auto">
+        <button class="btn ghost" id="btnLeave">Salir</button>
+        <button class="btn" id="btnGo">¡EMPEZAR!</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="screen" style="background:#0009">
+  <div class="panel" style="text-align:center">
+    <h2 class="big">PAUSA</h2>
+    <div class="note" id="pauseNote" style="display:none;margin-bottom:8px">En online la carrera sigue mientras tanto.</div>
+    <div class="row" style="flex-direction:column;align-items:center">
+      <button class="btn" id="btnResume">Continuar</button>
+      <button class="btn alt" id="btnRestart">Reiniciar carrera</button>
+      <button class="btn ghost" id="btnQuit">Salir</button>
+    </div>
+  </div>
+</div>
+
+<div id="results" class="screen" style="background:#0b082099">
+  <div class="panel" style="text-align:center">
+    <h2 class="big" id="resTitle">RESULTADOS</h2>
+    <table class="res" id="resTable"></table>
+    <div class="row" id="resBtns"></div>
+    <div class="note" id="resNote"></div>
+  </div>
+</div>
+
+<div id="podiumScr" class="screen bgfx">
+  <h2 class="big" id="podTitle">¡COPA TERMINADA!</h2>
+  <div class="podium" id="podium"></div>
+  <div class="panel"><table class="res" id="podTable"></table></div>
+  <div class="row"><button class="btn" id="btnMenu">Menú principal</button></div>
+  <div class="note" id="podNote"></div>
+</div>
+
+<div id="err"></div>
+<script>
+  window.addEventListener('error', (e) => { document.getElementById('err').textContent = 'Error: ' + e.message; });
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
