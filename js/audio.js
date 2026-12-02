@@ -83,19 +83,48 @@ export class GameAudio {
       case 'trick': this.tone(600, 0.18, 'triangle', 0.22, 2.2); this.noiseBurst(0.15, 0.15, 3000, 'highpass'); break;
       case 'driftCancel': this.noiseBurst(0.2, 0.22, 500); break;
       case 'click': this.tone(700, 0.05, 'triangle', 0.15); break;
+      case 'warn': this.tone(1400, 0.07, 'square', 0.12); break;
+      case 'draft': this.noiseBurst(0.4, 0.25, 2500, 'bandpass'); this.tone(400, 0.3, 'triangle', 0.12, 2); break;
+      case 'star': [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(f, 0.14, 'triangle', 0.2, 0, i * 0.06)); break;
+      case 'ink': this.noiseBurst(0.35, 0.4, 600); this.tone(160, 0.3, 'sine', 0.3, 0.4); break;
     }
+  }
+
+  /**
+   * «Voz» sintetizada de un personaje: sílabas cortas con su tono y timbre.
+   * mood: 'yay' (adelantar), 'ouch' (golpe), 'win' (meta en el podio).
+   */
+  voice(v, mood = 'yay') {
+    if (!this.ctx || !v) return;
+    const c = this.ctx, t0 = c.currentTime;
+    const sy = { yay: [[1, 1.25], [1.2, 1.5]], ouch: [[1.3, 0.6]], win: [[1, 1.2], [1.2, 1.4], [1.5, 1.9]] }[mood] || [[1, 1.2]];
+    sy.forEach(([a, b], i) => {
+      const t = t0 + i * 0.11, dur = mood === 'ouch' ? 0.28 : 0.1;
+      const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+      o.type = v.type || 'square';
+      o.frequency.setValueAtTime(v.f * a, t);
+      o.frequency.exponentialRampToValueAtTime(v.f * b, t + dur);
+      if (v.wob) { // vibrato propio del personaje
+        const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 18; lg.gain.value = v.wob;
+        l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.02);
+      }
+      f.type = 'bandpass'; f.frequency.value = v.f * 2.2; f.Q.value = 1.2;
+      g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(f); f.connect(g); g.connect(this.sfxBus); o.start(t); o.stop(t + dur + 0.03);
+    });
   }
 
   // ---- música procedural (patrones generados, no es ninguna canción existente) ----
   startMusic(style = 0) {
     if (!this.ctx) return;
     this.stopMusic();
-    const roots = [[0, 5, 3, 4], [0, -2, -4, -5], [0, 3, 5, 3]][style % 3];
-    const base = [220, 196, 174.6][style % 3];
+    const roots = [[0, 5, 3, 4], [0, -2, -4, -5], [0, 3, 5, 3], [0, -3, -5, -2], [0, 5, 7, 5], [0, -2, 3, -5]][style % 6];
+    const base = [220, 196, 174.6, 164.8, 261.6, 207.7][style % 6];
     const scale = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16];
-    const bpm = [150, 160, 132][style % 3];
-    const stepDur = 60 / bpm / 2;
-    let step = 0, next = this.ctx.currentTime + 0.1;
+    const bpm = [150, 160, 132, 168, 140, 146][style % 6];
+    const stepDur0 = 60 / bpm / 2;
+    this.tempo = 1;
+    let step = 0, next = this.ctx.currentTime + 0.1, stepDur = stepDur0;
     const semi = (n) => Math.pow(2, n / 12);
     const seq = Array.from({ length: 16 }, (_, i) => (i * 5 + style * 3) % 7);
     this.musicOn = true;
@@ -109,7 +138,7 @@ export class GameAudio {
         if (s % 2 === 0) this.mnote(base / 2 * semi(r + (s % 4 === 2 ? 7 : 0)), stepDur * 1.6, 'triangle', 0.5, next);
         // arpegio
         const arp = [0, 4, 7, 12][s % 4];
-        if (s % 2 === 1 || style === 1) this.mnote(base * semi(r + arp), stepDur * 0.9, 'square', 0.12, next);
+        if (s % 2 === 1 || style === 1 || style === 3) this.mnote(base * semi(r + arp), stepDur * 0.9, 'square', 0.12, next);
         // melodía
         if ([0, 3, 6, 8, 10, 12, 14].includes(s)) this.mnote(base * 2 * semi(deg(seq[(s + bar * 3) % 16])), stepDur * 1.8, 'square', 0.14, next);
         // percusión
@@ -117,6 +146,7 @@ export class GameAudio {
         if (s % 4 === 2) this.mhat(next, 0.18);
         if (s % 2 === 1) this.mhat(next, 0.06);
         next += stepDur; step++;
+        stepDur = stepDur0 / this.tempo;
       }
       this.musicTimer = setTimeout(tick, 60);
     };

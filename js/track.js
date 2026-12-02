@@ -26,7 +26,7 @@ export const TRACKS = {
   },
   ciudad: {
     id: 'ciudad',
-    name: 'Neón Nocturno',
+    name: 'Ciudad Nocturna',
     width: 20,
     theme: 'ciudad',
     control: [[0, 0], [80, 0], [120, 10], [130, 60], [130, 120], [90, 140], [40, 130], [20, 170],
@@ -35,12 +35,54 @@ export const TRACKS = {
     ramps: [0.33, 0.66],
     itemRows: [0.06, 0.42, 0.72],
   },
+  neon: {
+    id: 'neon',
+    name: 'Autopista Neón',
+    width: 20,
+    theme: 'neon',
+    control: [[0, 0], [80, 0], [150, 0], [195, 15], [215, 45], [245, 55], [270, 40], [300, 50], [320, 90], [310, 135],
+      [280, 160], [245, 150], [240, 115], [210, 100], [180, 120], [175, 165], [200, 200], [190, 240],
+      [150, 260], [100, 250], [70, 215], [40, 240], [0, 250], [-50, 235], [-70, 190], [-40, 160], [-60, 120], [-100, 110],
+      [-130, 80], [-120, 40], [-80, 15], [-40, 0]],
+    boostPads: [0.95, { at: 0.3, lane: 0.55, w: 7 }, { at: 0.52, lane: -0.55, w: 7 }, { at: 0.74, lane: 0.5, w: 7 }, { at: 0.88, lane: -0.5, w: 7 }],
+    ramps: [0.08, 0.67],
+    itemRows: [0.16, 0.4, 0.6, 0.82],
+  },
+  navidad: {
+    id: 'navidad',
+    name: 'Valle Nevado',
+    width: 20,
+    theme: 'navidad',
+    control: [[0, 0], [70, -10], [130, 0], [170, 30], [175, 75], [145, 100], [110, 90], [90, 120], [110, 155], [160, 165],
+      [210, 150], [250, 170], [260, 220], [225, 255], [170, 250], [120, 270], [70, 300], [10, 290], [-20, 250], [-10, 200],
+      [-50, 170], [-100, 190], [-140, 160], [-140, 110], [-100, 80], [-120, 40], [-80, 5], [-40, -5]],
+    boostPads: [0.95, { at: 0.25, lane: -0.5, w: 7 }, { at: 0.5, lane: 0.5, w: 7 }, { at: 0.7, lane: -0.5, w: 7 }],
+    ramps: [0.1, 0.52],
+    itemRows: [0.18, 0.4, 0.62, 0.83],
+  },
+  selva: {
+    id: 'selva',
+    name: 'Templo Perdido',
+    width: 20,
+    theme: 'selva',
+    control: [[0, 0], [60, 10], [110, -10], [160, -40], [210, -30], [230, 10], [200, 50], [220, 90], [270, 100], [300, 140],
+      [280, 190], [230, 200], [200, 170], [160, 190], [150, 240], [100, 260], [40, 240], [30, 190], [-10, 160], [-60, 180],
+      [-110, 160], [-120, 110], [-80, 90], [-90, 40], [-50, 15]],
+    boostPads: [0.95, { at: 0.25, lane: 0.5, w: 7 }, { at: 0.5, lane: -0.5, w: 7 }, { at: 0.72, lane: 0.5, w: 7 }],
+    ramps: [0.08, 0.59],
+    itemRows: [0.18, 0.4, 0.62, 0.83],
+  },
 };
 
 /** Escala de los circuitos (los puntos de control se definen a escala 1). */
 export const TRACK_SCALE = 1.25;
 
-export const TRACK_ORDER = ['playa', 'volcan', 'ciudad'];
+export const TRACK_ORDER = ['playa', 'volcan', 'ciudad', 'neon', 'navidad', 'selva'];
+/** Copas de 3 carreras. */
+export const CUPS = [
+  { id: 'copa', name: 'Copa Arcoíris', tracks: ['playa', 'volcan', 'ciudad'] },
+  { id: 'copa2', name: 'Copa Estrella', tracks: ['neon', 'navidad', 'selva'] },
+];
 
 function cr(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
@@ -97,7 +139,8 @@ export function buildTrack(def) {
   const track = {
     def, samples, N, step, length, width: def.width, half: def.width / 2,
     wall: def.width / 2 + 2.5,
-    boostPads: def.boostPads.map(toS),
+    // placas de turbo: un número = todo el ancho; {at, lane, w} = zona de w metros centrada en lane (−1..1 del medio ancho)
+    boostPads: def.boostPads.map((b) => (typeof b === 'number' ? { s: toS(b), lat: 0, w: 0 } : { s: toS(b.at), lat: b.lane * def.width / 2, w: b.w })),
     ramps: def.ramps.map(toS),
     itemRows: def.itemRows.map(toS),
     rampLen: 7, rampHeight: 1.4, padLen: 7,
@@ -149,7 +192,7 @@ export function minSelfDistance(track, gapSamples = 80) {
 /** Filas de monedas a lo largo del circuito, lejos de rampas, turbos, cajas y la salida. Deterministas. */
 function placeCoins(track) {
   const L = track.length, out = [];
-  const busy = [...track.ramps, ...track.boostPads, ...track.itemRows];
+  const busy = [...track.ramps, ...track.boostPads.map((b) => b.s), ...track.itemRows];
   const near = (s) => s < 25 || s > L - 15 || busy.some((b) => Math.abs(mod(s - b + L / 2, L) - L / 2) < 16);
   const lanes = [-0.22, 0.12, -0.05, 0.25, -0.15, 0.05];
   let row = 0;

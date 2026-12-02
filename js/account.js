@@ -1,0 +1,146 @@
+// Cuentas y monedero.
+// - Sin configurar Supabase (js/config.js vacío) o jugando como invitado: el monedero se guarda en este navegador.
+// - Con sesión iniciada: el monedero vive en la base de datos (Supabase) y se usa desde cualquier PC.
+//   Comprar y sumar monedas se hace con funciones del servidor (buy_item / award_coins), que comprueban precios y límites.
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { STARTER, START_COINS, priceOf } from './shop.js';
+
+const LS_WALLET = 'kartopia.wallet', LS_SESSION = 'kartopia.session';
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } },
+};
+
+const ERRORS = [
+  [/invalid login credentials/i, 'Usuario o contraseña incorrectos.'],
+  [/already registered|already exists|duplicate/i, 'Ese nombre ya está cogido. Prueba con otro.'],
+  [/password.*(6|short|weak)/i, 'La contraseña debe tener al menos 6 caracteres.'],
+  [/email not confirmed/i, 'Falta confirmar el correo (desactiva «Confirm email» en Supabase).'],
+  [/rate limit|too many/i, 'Demasiados intentos. Espera un poco.'],
+  [/not enough coins/i, 'No tienes monedas suficientes.'],
+  [/already owned/i, 'Ya lo tienes.'],
+  [/too soon/i, 'Monedas no sumadas: has terminado demasiado rápido.'],
+];
+function niceError(msg) {
+  for (const [re, txt] of ERRORS) if (re.test(msg)) return txt;
+  return msg || 'Error desconocido.';
+}
+
+/** Nombre → correo para Supabase (si ya parece un correo, se usa tal cual). */
+export function nameToEmail(name) {
+  const n = name.trim().toLowerCase();
+  return n.includes('@') ? n : `${n}@kartopia.app`;
+}
+export function validName(name) {
+  const n = name.trim();
+  return n.includes('@') ? /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(n) : /^[a-zA-Z0-9_.-]{3,16}$/.test(n);
+}
+
+class Account {
+  constructor() {
+    this.cloud = !!(SUPABASE_URL && SUPABASE_ANON_KEY);
+    this.url = (SUPABASE_URL || '').replace(/\/+$/, '');
+    this.session = null; // { access_token, refresh_token, expires_at }
+    this.user = null; // { name }
+    this.coins = 0; this.owned = new Set();
+    this.listeners = new Set();
+    this.loadLocal();
+  }
+  get loggedIn() { return !!this.user; }
+  get label() { return this.user ? this.user.name : 'Invitado'; }
+  owns(key) { return STARTER.has(key) || this.owned.has(key); }
+  onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit() { for (const fn of this.listeners) fn(this); }
+
+  // ---------- monedero local ----------
+  loadLocal() {
+    const w = store.get(LS_WALLET) || { coins: START_COINS, owned: [] };
+    this.coins = Math.max(0, Number(w.coins) || 0); this.owned = new Set(Array.isArray(w.owned) ? w.owned : []);
+  }
+  saveLocal() { store.set(LS_WALLET, { coins: this.coins, owned: [...this.owned] }); }
+
+  // ---------- servidor ----------
+  async api(path, body, auth = true) {
+    if (auth) await this.ensureFresh();
+    let res;
+    try {
+      res = await fetch(this.url + path, {
+        method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (auth && this.session ? this.session.access_token : SUPABASE_ANON_KEY) },
+        body: JSON.stringify(body || {}),
+      });
+    } catch { throw new Error('No se pudo conectar con el servidor.'); }
+    let data = null; try { data = await res.json(); } catch { /* sin cuerpo */ }
+    if (!res.ok) throw new Error(niceError((data && (data.msg || data.message || data.error_description || data.error)) || 'HTTP ' + res.status));
+    return data;
+  }
+  setSession(d) {
+    if (!d || !d.access_token) throw new Error('El servidor no ha devuelto sesión. ¿Está desactivado «Confirm email» en Supabase?');
+    this.session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600) };
+    store.set(LS_SESSION, this.session);
+  }
+  async ensureFresh() {
+    if (!this.session) throw new Error('No has iniciado sesión.');
+    if (this.session.expires_at - Date.now() / 1000 > 60) return;
+    const d = await this.api('/auth/v1/token?grant_type=refresh_token', { refresh_token: this.session.refresh_token }, false);
+    this.setSession(d);
+  }
+  applyProfile(p) {
+    if (!p) return;
+    this.user = { name: p.name }; this.coins = p.coins | 0; this.owned = new Set(p.owned || []);
+    this.emit();
+  }
+
+  /** Al cargar la página: recupera la sesión guardada, si la hay. */
+  async init() {
+    if (!this.cloud) return;
+    const s = store.get(LS_SESSION);
+    if (!s || !s.refresh_token) return;
+    this.session = s;
+    try { this.applyProfile(await this.api('/rest/v1/rpc/get_profile', {})); }
+    catch { this.session = null; store.set(LS_SESSION, null); this.loadLocal(); this.emit(); }
+  }
+
+  async signup(name, pass) {
+    if (!this.cloud) throw new Error('Las cuentas online no están configuradas.');
+    if (!validName(name)) throw new Error('Nombre: 3-16 letras, números, punto, guion o guion bajo.');
+    if ((pass || '').length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
+    const d = await this.api('/auth/v1/signup', { email: nameToEmail(name), password: pass, data: { name: name.trim() } }, false);
+    this.setSession(d.session || d);
+    this.applyProfile(await this.api('/rest/v1/rpc/get_profile', { p_name: name.trim().split('@')[0] }));
+  }
+
+  async login(name, pass) {
+    if (!this.cloud) throw new Error('Las cuentas online no están configuradas.');
+    if (!name || !pass) throw new Error('Escribe tu nombre y tu contraseña.');
+    const d = await this.api('/auth/v1/token?grant_type=password', { email: nameToEmail(name), password: pass }, false);
+    this.setSession(d);
+    this.applyProfile(await this.api('/rest/v1/rpc/get_profile', { p_name: name.trim().split('@')[0] }));
+  }
+
+  logout() {
+    this.session = null; this.user = null; store.set(LS_SESSION, null);
+    this.loadLocal(); this.emit();
+  }
+
+  /** Compra un objeto. Lanza un Error con el motivo si no se puede. */
+  async buy(key) {
+    const price = priceOf(key);
+    if (this.owns(key)) throw new Error('Ya lo tienes.');
+    if (price <= 0) throw new Error('Ese objeto no está a la venta.');
+    if (this.coins < price) throw new Error('No tienes monedas suficientes.');
+    if (this.loggedIn) { this.applyProfile(await this.api('/rest/v1/rpc/buy_item', { p_item: key })); return; }
+    this.coins -= price; this.owned.add(key); this.saveLocal(); this.emit();
+  }
+
+  /** Suma monedas ganadas en una carrera. Devuelve el saldo nuevo. */
+  async award(amount) {
+    amount = Math.max(0, Math.round(amount));
+    if (!amount) return this.coins;
+    if (this.loggedIn) { this.applyProfile(await this.api('/rest/v1/rpc/award_coins', { p_amount: amount })); return this.coins; }
+    this.coins += amount; this.saveLocal(); this.emit();
+    return this.coins;
+  }
+}
+
+export const account = new Account();

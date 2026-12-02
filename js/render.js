@@ -1,6 +1,7 @@
 // Render 3D con Three.js: pista, decorado, karts, objetos, partículas y cámara.
 import * as THREE from 'three';
 import { DRIFT_LV1, DRIFT_LV2, TRICK_WINDOW } from './physics.js';
+import { makeKartMesh } from './models.js';
 
 /** Tamaño de los karts en carrera (la vista previa los muestra a tamaño completo). */
 export const KART_SCALE = 0.85;
@@ -11,7 +12,13 @@ const THEMES = {
   volcan: { sky: 0x2a1020, fog: [0x3a1424, 110, 480], ground: 0x3b2a27, shoulder: 0x5a3b30, wallA: '#1a1a1a', wallB: '#ff7a1a',
     hemi: [0xffc0a0, 0x502020, 1.3], sun: [0xffb08a, 2.3], outer: 0xff4a10 },
   ciudad: { sky: 0x070b22, fog: [0x0b1030, 120, 500], ground: 0x1d2027, shoulder: 0x2d3a2c, wallA: '#ff2fb4', wallB: '#22e1ff',
-    hemi: [0x8aa0ff, 0x1a1020, 0.7], sun: [0xb8c4ff, 0.9], outer: 0x11131a },
+    hemi: [0x8aa0ff, 0x1a1020, 0.7], sun: [0xb8c4ff, 0.9], outer: 0x11131a, glowWalls: true },
+  neon: { sky: 0x14002e, fog: [0x2a0050, 150, 620], ground: 0x0c0420, shoulder: 0x1c0a33, wallA: '#ff2fd6', wallB: '#25f4ff',
+    hemi: [0xc890ff, 0x200040, 0.8], sun: [0xff9ef0, 1.1], outer: 0x070012, glowWalls: true, grid: true },
+  navidad: { sky: 0xb8d3ec, fog: [0xd6e6f5, 120, 540], ground: 0xf2f6fc, shoulder: 0xdde8f4, wallA: '#ffffff', wallB: '#e63946',
+    hemi: [0xffffff, 0xb0c4dc, 1.15], sun: [0xfff1dc, 1.9], outer: 0xe6eef8 },
+  selva: { sky: 0x9fd9c0, fog: [0x86bfa2, 100, 470], ground: 0x3f7f35, shoulder: 0x6b5634, wallA: '#8a7a58', wallB: '#5e6b3a',
+    hemi: [0xeaffda, 0x2a4020, 1.1], sun: [0xfff0c4, 2.1], outer: 0x2a8f86 },
 };
 
 function rngSeed(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
@@ -55,6 +62,27 @@ function textures() {
       g.fillStyle = r < 0.45 ? '#ffd86b' : r < 0.6 ? '#7fe8ff' : '#1c2030'; g.fillRect(x, y, 6, 6);
     }
   });
+  TEX.grid = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#0c0420'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ff3be0'; g.lineWidth = 3; g.shadowColor = '#ff3be0'; g.shadowBlur = 8;
+    g.strokeRect(1.5, 1.5, w - 3, h - 3);
+  });
+  TEX.synthSun = canvasTex(256, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ffe45c'); gr.addColorStop(0.55, '#ff6ab0'); gr.addColorStop(1, '#a12bff');
+    g.fillStyle = gr; g.beginPath(); g.arc(w / 2, h / 2, w / 2 - 2, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 7; i++) { const y = h * 0.55 + i * 16; g.fillRect(0, y, w, 3 + i * 1.6); }
+  }, false);
+  TEX.cane = canvasTex(32, 64, (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#e63946'; for (let y = -32; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y + 16); g.lineTo(w, y + 24); g.lineTo(0, y + 8); g.fill(); }
+  });
+  TEX.stone = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#8f8466'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#5d5540'; g.lineWidth = 3;
+    for (let y = 0; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 32) % 2 * 24; x < w; x += 48) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } }
+    for (let i = 0; i < 400; i++) { g.fillStyle = Math.random() < 0.5 ? '#6f8a3a88' : '#a39a7a66'; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+  });
   return TEX;
 }
 
@@ -95,101 +123,7 @@ const off = (p, d, y) => [p.x + p.nx * d, y, p.z + p.nz * d];
 // ---------- karts ----------
 function std(color, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, ...extra }); }
 
-export function makeKartMesh(ch) {
-  const root = new THREE.Group();
-  const vis = new THREE.Group(); root.add(vis);
-  const body = std(ch.body), acc = std(ch.accent), dark = std(0x1b1b1f, { roughness: 0.8 });
-  const add = (geo, mat, x, y, z, parent = vis) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  // chasis
-  add(new THREE.BoxGeometry(1.5, 0.38, 2.3), body, 0, 0.48, 0);
-  add(new THREE.BoxGeometry(1.7, 0.22, 0.4), acc, 0, 0.42, 1.25);
-  add(new THREE.BoxGeometry(1.2, 0.3, 0.7), body, 0, 0.7, 0.7);
-  add(new THREE.BoxGeometry(1.6, 0.18, 0.35), dark, 0, 0.95, -1.15); // alerón
-  add(new THREE.BoxGeometry(0.1, 0.4, 0.1), dark, 0.6, 0.75, -1.1);
-  add(new THREE.BoxGeometry(0.1, 0.4, 0.1), dark, -0.6, 0.75, -1.1);
-  add(new THREE.BoxGeometry(0.9, 0.7, 0.25), dark, 0, 0.95, -0.55); // respaldo
-  const ex1 = add(new THREE.CylinderGeometry(0.11, 0.13, 0.5, 8), std(0x999999, { metalness: 0.8, roughness: 0.3 }), 0.35, 0.55, -1.3);
-  ex1.rotation.x = Math.PI / 2;
-  const ex2 = ex1.clone(); ex2.position.x = -0.35; vis.add(ex2);
-  // volante
-  const sw = add(new THREE.TorusGeometry(0.22, 0.05, 6, 14), dark, 0, 1.1, 0.25); sw.rotation.x = -0.9;
-  // ruedas
-  const wheels = [];
-  const wg = new THREE.CylinderGeometry(0.4, 0.4, 0.38, 14); wg.rotateZ(Math.PI / 2);
-  const hub = std(ch.accent);
-  for (const [x, z] of [[0.9, 0.8], [-0.9, 0.8], [0.9, -0.85], [-0.9, -0.85]]) {
-    const w = new THREE.Group(); w.position.set(x, 0.4, z); vis.add(w);
-    const t = new THREE.Mesh(wg, dark); t.castShadow = true; w.add(t);
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.4, 8).rotateZ(Math.PI / 2), hub); w.add(h);
-    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.5), hub); w.add(sp);
-    wheels.push(w);
-  }
-  // piloto
-  const driver = new THREE.Group(); driver.position.set(0, 0.95, -0.15); vis.add(driver);
-  add(new THREE.CylinderGeometry(0.38, 0.45, 0.7, 10), body, 0, 0.25, 0, driver);
-  let head;
-  if (ch.acc === 'antenaRobot') head = add(new THREE.BoxGeometry(0.85, 0.75, 0.8), std(ch.head, { metalness: 0.6, roughness: 0.35 }), 0, 0.95, 0, driver);
-  else head = add(new THREE.SphereGeometry(0.48, 18, 14), std(ch.head), 0, 0.98, 0, driver);
-  const white = std(0xffffff), black = std(0x111111);
-  const eyeY = ch.acc === 'ojosSaltones' ? 1.42 : 1.06, eyeZ = ch.acc === 'ojosSaltones' ? 0.12 : 0.4, eyeR = ch.acc === 'ojosSaltones' ? 0.2 : 0.13;
-  for (const s of [1, -1]) {
-    if (ch.acc === 'ojosSaltones') add(new THREE.SphereGeometry(0.22, 12, 10), std(ch.head), 0.2 * s, 1.33, 0.12, driver);
-    add(new THREE.SphereGeometry(eyeR, 12, 10), ch.acc === 'antenaRobot' ? std(ch.accent, { emissive: ch.accent, emissiveIntensity: 1.5 }) : white, 0.17 * s, eyeY, eyeZ, driver);
-    if (ch.acc !== 'antenaRobot') add(new THREE.SphereGeometry(eyeR * 0.5, 8, 8), black, 0.17 * s, eyeY, eyeZ + eyeR * 0.75, driver);
-  }
-  const accM = std(ch.accent);
-  switch (ch.acc) {
-    case 'antenas':
-      for (const s of [1, -1]) {
-        const a = add(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), black, 0.18 * s, 1.6, 0.05, driver); a.rotation.z = -0.35 * s;
-        add(new THREE.SphereGeometry(0.08, 8, 8), black, 0.28 * s, 1.84, 0.05, driver);
-      }
-      for (let i = 0; i < 2; i++) add(new THREE.CylinderGeometry(0.4, 0.44, 0.1, 10), black, 0, 0.1 + i * 0.25, 0, driver);
-      break;
-    case 'antenaRobot':
-      add(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 6), black, 0, 1.55, 0, driver);
-      add(new THREE.SphereGeometry(0.11, 10, 10), std(ch.accent, { emissive: ch.accent, emissiveIntensity: 2 }), 0, 1.84, 0, driver);
-      break;
-    case 'ojosSaltones':
-      add(new THREE.TorusGeometry(0.18, 0.04, 6, 12, Math.PI), std(0x8a1f2a), 0, 0.88, 0.42, driver).rotation.z = Math.PI;
-      break;
-    case 'cuernos':
-      for (const s of [1, -1]) { const c = add(new THREE.ConeGeometry(0.1, 0.42, 8), accM, 0.25 * s, 1.5, -0.1, driver); c.rotation.z = -0.4 * s; }
-      add(new THREE.ConeGeometry(0.12, 0.3, 6), accM, 0, 0.7, -0.45, driver).rotation.x = -1.2;
-      break;
-    case 'lana':
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        add(new THREE.SphereGeometry(0.2, 10, 8), std(0xffffff), Math.cos(a) * 0.38, 1.3 + Math.sin(a * 2) * 0.05, Math.sin(a) * 0.3 - 0.05, driver);
-      }
-      head.material = std(0x3a3a3a);
-      break;
-    case 'tentaculos':
-      for (let i = 0; i < 4; i++) {
-        const t = add(new THREE.CapsuleGeometry(0.08, 0.45, 4, 8), std(ch.head), (i - 1.5) * 0.22, 0.45, -0.4, driver);
-        t.rotation.x = 0.7;
-      }
-      break;
-    case 'orejas':
-      for (const s of [1, -1]) { const o = add(new THREE.SphereGeometry(0.2, 10, 8), accM, 0.5 * s, 1.05, 0, driver); o.scale.set(0.5, 1, 1); }
-      add(new THREE.SphereGeometry(0.28, 12, 10), accM, 0, 0.92, 0.28, driver).scale.set(1, 0.75, 0.6);
-      break;
-    case 'pico':
-      add(new THREE.ConeGeometry(0.14, 0.45, 8), accM, 0, 0.92, 0.55, driver).rotation.x = Math.PI / 2;
-      add(new THREE.SphereGeometry(0.12, 8, 8), std(0x2d6e1a), 0, 1.5, -0.05, driver).scale.set(1, 1.6, 0.6);
-      break;
-  }
-  // escudo
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(2.0, 20, 14),
-    new THREE.MeshBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0.25, depthWrite: false }));
-  shield.position.y = 1; shield.visible = false; root.add(shield);
-  // sombra simple
-  const blob = new THREE.Mesh(new THREE.CircleGeometry(1.4, 16).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
-  blob.position.y = 0.03; root.add(blob);
-  root.userData = { vis, wheels, shield, blob, driver };
-  return root;
-}
+export { makeKartMesh };
 
 function makeLabel(text) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -307,7 +241,12 @@ export class GameRenderer {
     this.bounds = { minX, maxX, minZ, maxZ };
 
     // suelo
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), std(T.ground, { roughness: 1 }));
+    let groundMat = std(T.ground, { roughness: 1 });
+    if (T.grid) {
+      const gt = tex.grid.clone(); gt.needsUpdate = true; gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(sx / 12, sz / 12);
+      groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: gt, emissive: 0xffffff, emissiveMap: gt, emissiveIntensity: 0.8, roughness: 0.9 });
+    }
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), groundMat);
     ground.position.set(cx, -0.02, cz); ground.receiveShadow = true; scene.add(ground);
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2),
       track.def.theme === 'volcan' ? new THREE.MeshBasicMaterial({ color: T.outer }) : std(T.outer, { roughness: track.def.theme === 'playa' ? 0.2 : 1, metalness: 0.1 }));
@@ -324,7 +263,7 @@ export class GameRenderer {
       const c = strip(track, 0, N, (p) => [off(p, s * H, 0.05), off(p, s * (H + 1.3), 0.05)], 3, curbMat); c.receiveShadow = true; scene.add(c);
       const sh = strip(track, 0, N, (p) => [off(p, s * (H + 1.3), 0.03), off(p, s * Wl, 0.03)], 4, shMat); sh.receiveShadow = true; scene.add(sh);
       const wt = wallTex(T.wallA, T.wallB);
-      const wm = track.def.theme === 'ciudad'
+      const wm = T.glowWalls
         ? new THREE.MeshBasicMaterial({ map: wt, side: THREE.DoubleSide })
         : new THREE.MeshStandardMaterial({ map: wt, roughness: 0.7, side: THREE.DoubleSide });
       const w = strip(track, 0, N, (p) => [off(p, s * (Wl + 0.3), 0), off(p, s * (Wl + 0.3), 1.1)], 4, wm); w.castShadow = true; scene.add(w);
@@ -347,8 +286,9 @@ export class GameRenderer {
     this.padTex = tex.pad.clone(); this.padTex.needsUpdate = true;
     const padMat = new THREE.MeshBasicMaterial({ map: this.padTex, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
     for (const b of track.boostPads) {
-      const k0 = Math.round(b / track.step), k1 = k0 + Math.round(track.padLen / track.step);
-      scene.add(strip(track, k0, k1, (p) => [off(p, H - 1.5, 0.07), off(p, -(H - 1.5), 0.07)], 3.5, padMat));
+      const k0 = Math.round(b.s / track.step), k1 = k0 + Math.round(track.padLen / track.step);
+      const l0 = b.w ? b.lat + b.w / 2 : H - 1.5, l1 = b.w ? b.lat - b.w / 2 : -(H - 1.5);
+      scene.add(strip(track, k0, k1, (p) => [off(p, l0, 0.07), off(p, l1, 0.07)], b.w ? b.w : 3.5, padMat));
     }
     // rampas
     const rampMat = new THREE.MeshStandardMaterial({ map: tex.ramp, roughness: 0.6, side: THREE.DoubleSide });
@@ -382,6 +322,7 @@ export class GameRenderer {
     scene.add(this.coinMesh);
     this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._sv = new THREE.Vector3(); this._e = new THREE.Euler();
 
+    this.snow = null; this.bigStar = null; this.floaters = null; this.volcanoTop = null;
     this.buildScenery(track, T, cx, cz);
 
     // karts / objetos / partículas
@@ -447,7 +388,10 @@ export class GameRenderer {
       const pillars = pick(45, 6);
       inst(new THREE.CylinderGeometry(1.2, 2.5, 14, 6).translate(0, 7, 0), std(0x2d2220, { flatShading: true }), pillars,
         (o, [x, z]) => { o.position.set(x, 0, z); o.scale.set(1, 0.6 + rng() * 1.4, 1); o.rotation.y = rng() * 3; });
-    } else {
+    } else if (theme === 'neon') this.sceneryNeon(track, T, cx, cz, rng, pick, inst);
+    else if (theme === 'navidad') this.sceneryNavidad(track, T, cx, cz, rng, pick, inst);
+    else if (theme === 'selva') this.scenerySelva(track, T, cx, cz, rng, pick, inst);
+    else {
       // edificios
       const blds = pick(240, 7, 70);
       const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
@@ -474,10 +418,156 @@ export class GameRenderer {
     }
   }
 
+  /** Arcos de luz sobre la pista cada `every` metros (marcan el ritmo y dan sensación de velocidad). */
+  trackArches(track, every, colors, thick = 0.35) {
+    const W = track.wall + 1.2;
+    const geo = new THREE.TorusGeometry(W, thick, 8, 40, Math.PI);
+    const mats = colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+    let i = 0;
+    for (let k = Math.round(30 / track.step); k < track.N - 20; k += Math.round(every / track.step)) {
+      const p = track.samples[k];
+      const m = new THREE.Mesh(geo, mats[i++ % mats.length]);
+      m.position.set(p.x, 0, p.z); m.rotation.y = p.heading + Math.PI / 2; m.scale.y = 0.75;
+      this.scene.add(m);
+    }
+  }
+
+  sceneryNeon(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    // sol retro en el horizonte
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(160, 48), new THREE.MeshBasicMaterial({ map: textures().synthSun, transparent: true, fog: false }));
+    sun.position.set(cx, 120, cz - 900); scene.add(sun);
+    // montañas de alambre al fondo
+    const mGeo = new THREE.ConeGeometry(60, 70, 4, 1);
+    const mMat = new THREE.MeshBasicMaterial({ color: 0x25f4ff, wireframe: true, fog: false, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2, r = 620 + rng() * 120; const m = new THREE.Mesh(mGeo, mMat); m.position.set(cx + Math.cos(a) * r, 30, cz + Math.sin(a) * r); m.scale.setScalar(0.7 + rng() * 0.9); m.rotation.y = rng(); scene.add(m); }
+    // pirámides y cubos brillantes
+    const pyr = pick(60, 8, 70);
+    inst(new THREE.ConeGeometry(6, 9, 4).translate(0, 4.5, 0), new THREE.MeshStandardMaterial({ color: 0x1a0638, emissive: 0x7a1cff, emissiveIntensity: 0.5, flatShading: true }), pyr,
+      (o, [x, z]) => { o.position.set(x, 0, z); o.scale.setScalar(0.6 + rng() * 1.6); o.rotation.y = rng() * 3; });
+    const cubes = pick(70, 6, 60);
+    const cm = inst(new THREE.BoxGeometry(2.2, 2.2, 2.2), new THREE.MeshBasicMaterial({ color: 0xffffff }), cubes, (o, [x, z], i, c) => {
+      o.position.set(x, 4 + rng() * 10, z); o.rotation.set(rng() * 3, rng() * 3, rng() * 3); c.set([0xff2fd6, 0x25f4ff, 0xffe45c][i % 3]); c.__set = true; });
+    cm.instanceColor && (cm.instanceColor.needsUpdate = true); cm.castShadow = false;
+    this.floaters = cm;
+    this.trackArches(track, 70, [0xff2fd6, 0x25f4ff]);
+    this.addStars(cx, cz, rng, 900);
+  }
+
+  sceneryNavidad(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    // pinos nevados con lucecitas
+    const pines = pick(230, 4);
+    const pine = std(0x1f5a3a, { flatShading: true }), snow = std(0xffffff, { roughness: 0.9 });
+    inst(new THREE.CylinderGeometry(0.3, 0.4, 2, 6).translate(0, 1, 0), std(0x6b4423), pines, (o, [x, z]) => { o.position.set(x, 0, z); o.scale.setScalar(1); });
+    for (const [y, r, h] of [[2.2, 3, 4], [4.4, 2.3, 3.5], [6.3, 1.5, 3]]) {
+      inst(new THREE.ConeGeometry(r, h, 8).translate(0, y + h / 2 - 0.5, 0), pine, pines, (o, [x, z], i) => { o.position.set(x, 0, z); o.scale.setScalar(0.8 + ((i * 37) % 10) / 20); });
+      inst(new THREE.ConeGeometry(r * 0.6, h * 0.35, 8).translate(0, y + h - 0.6, 0), snow, pines, (o, [x, z], i) => { o.position.set(x, 0, z); o.scale.setScalar(0.8 + ((i * 37) % 10) / 20); });
+    }
+    const bulbs = [];
+    pines.forEach(([x, z], i) => { if (i % 2) return; for (let j = 0; j < 6; j++) { const a = j * 1.9 + i, y = 2.5 + j * 0.8; const r = 2.6 - j * 0.3; bulbs.push([x + Math.cos(a) * r, y, z + Math.sin(a) * r, j]); } });
+    const bm = inst(new THREE.SphereGeometry(0.22, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbs, (o, [x, y, z, j], i, c) => {
+      o.position.set(x, y, z); c.set([0xff3b3b, 0xffd23f, 0x3bb4ff, 0x4dff7a][(i + j) % 4]); c.__set = true; });
+    bm.instanceColor && (bm.instanceColor.needsUpdate = true); bm.castShadow = false;
+    // regalos
+    const gifts = pick(60, 3);
+    const gm = inst(new THREE.BoxGeometry(1.6, 1.4, 1.6).translate(0, 0.7, 0), std(0xffffff), gifts, (o, [x, z], i, c) => {
+      o.position.set(x, 0, z); o.rotation.y = rng() * 3; o.scale.setScalar(0.7 + rng() * 0.8); c.set([0xe63946, 0x2a9d8f, 0xffb703, 0x7b2cbf][i % 4]); c.__set = true; });
+    gm.instanceColor && (gm.instanceColor.needsUpdate = true);
+    inst(new THREE.BoxGeometry(1.7, 1.45, 0.3).translate(0, 0.7, 0), std(0xfff3c4), gifts, (o, [x, z]) => { o.position.set(x, 0, z); });
+    // muñecos de nieve
+    const men = pick(26, 4);
+    inst(new THREE.SphereGeometry(1.2, 14, 10).translate(0, 1.1, 0), snow, men, (o, [x, z]) => { o.position.set(x, 0, z); });
+    inst(new THREE.SphereGeometry(0.8, 14, 10).translate(0, 2.7, 0), snow, men, (o, [x, z]) => { o.position.set(x, 0, z); });
+    inst(new THREE.ConeGeometry(0.12, 0.6, 8).rotateX(Math.PI / 2).translate(0, 2.7, 0.9), std(0xff7b00), men, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.y = rng() * 6; });
+    // bastones de caramelo junto a la pista
+    const canes = [];
+    for (let k = 0; k < track.N; k += Math.round(30 / track.step)) for (const sg of [1, -1]) { const p = track.samples[k]; canes.push([p.x + p.nx * sg * (track.wall + 2), p.z + p.nz * sg * (track.wall + 2)]); }
+    const caneTex = textures().cane;
+    inst(new THREE.CylinderGeometry(0.28, 0.28, 5, 8).translate(0, 2.5, 0), new THREE.MeshStandardMaterial({ map: caneTex, roughness: 0.4 }), canes, (o, [x, z]) => { o.position.set(x, 0, z); });
+    inst(new THREE.TorusGeometry(0.7, 0.28, 8, 12, Math.PI).translate(0.7, 5, 0), new THREE.MeshStandardMaterial({ map: caneTex, roughness: 0.4 }), canes, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.y = rng() * 6; });
+    // árbol gigante en el centro, con estrella
+    const big = new THREE.Group();
+    for (const [y, r, h] of [[0, 16, 20], [14, 12, 18], [26, 8, 16]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 12).translate(0, y + h / 2, 0), pine); c.castShadow = true; big.add(c); }
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(3, 0), new THREE.MeshBasicMaterial({ color: 0xffe066 })); star.position.y = 44; big.add(star);
+    const far = (x, z) => track.nearest(x, z, -1).dist > track.wall + 22;
+    let bx = cx, bz = cz;
+    for (let t = 0; t < 200 && !far(bx, bz); t++) { bx = cx + (rng() - 0.5) * 160; bz = cz + (rng() - 0.5) * 160; }
+    big.position.set(bx, 0, bz); scene.add(big);
+    this.bigStar = star;
+    // nieve que cae
+    const n = 2500, pos = new Float32Array(n * 3);
+    const { minX, maxX, minZ, maxZ } = this.bounds;
+    for (let i = 0; i < n; i++) { pos[i * 3] = minX - 60 + rng() * (maxX - minX + 120); pos[i * 3 + 1] = rng() * 60; pos[i * 3 + 2] = minZ - 60 + rng() * (maxZ - minZ + 120); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, transparent: true, opacity: 0.9, depthWrite: false }));
+    scene.add(this.snow);
+  }
+
+  scenerySelva(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    // árboles grandes
+    const trees = pick(200, 5);
+    inst(new THREE.CylinderGeometry(0.6, 1.1, 12, 7).translate(0, 6, 0), std(0x5a3d22), trees, (o, [x, z]) => { o.position.set(x, 0, z); o.scale.set(1, 0.7 + rng() * 0.8, 1); });
+    const leaf = std(0x2f8a2f, { flatShading: true }), leaf2 = std(0x3fa33a, { flatShading: true });
+    inst(new THREE.IcosahedronGeometry(5, 0), leaf, trees, (o, [x, z], i) => { o.position.set(x, 10 + (i % 5), z); o.scale.set(1.2, 0.8, 1.2); o.rotation.y = i; });
+    inst(new THREE.IcosahedronGeometry(3.5, 0), leaf2, trees, (o, [x, z], i) => { o.position.set(x + 2, 13 + (i % 4), z - 1.5); o.rotation.y = i * 2; });
+    // helechos y arbustos
+    const bush = pick(260, 3);
+    inst(new THREE.IcosahedronGeometry(1.5, 0), std(0x2c6e2a, { flatShading: true }), bush, (o, [x, z]) => { o.position.set(x, 0.6, z); o.scale.set(1 + rng(), 0.6 + rng() * 0.6, 1 + rng()); });
+    // templos escalonados
+    const stoneM = new THREE.MeshStandardMaterial({ map: textures().stone, roughness: 0.95 });
+    const temples = pick(6, 30, 60);
+    for (const [x, z] of temples) {
+      const g = new THREE.Group(); const sz = 18 + rng() * 10;
+      for (let i = 0; i < 5; i++) { const s2 = sz * (1 - i * 0.17); const b = new THREE.Mesh(new THREE.BoxGeometry(s2, 3.2, s2), stoneM); b.position.y = 1.6 + i * 3.2; b.castShadow = true; b.receiveShadow = true; g.add(b); }
+      const top = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.25, 4, sz * 0.25), stoneM); top.position.y = 5 * 3.2 + 2; g.add(top);
+      g.position.set(x, 0, z); g.rotation.y = rng() * Math.PI; scene.add(g);
+    }
+    // columnas en ruinas junto a la pista
+    const cols = [];
+    for (let k = 0; k < track.N; k += Math.round(45 / track.step)) { const p = track.samples[k], sg = (k / 45) % 2 ? 1 : -1; cols.push([p.x + p.nx * sg * (track.wall + 3), p.z + p.nz * sg * (track.wall + 3)]); }
+    inst(new THREE.CylinderGeometry(1, 1.2, 7, 10).translate(0, 3.5, 0), stoneM, cols, (o, [x, z]) => { o.position.set(x, 0, z); o.scale.y = 0.5 + rng() * 0.9; o.rotation.z = (rng() - 0.5) * 0.15; });
+    // arcos de lianas sobre la pista
+    this.trackArches(track, 90, [0x2e7d32, 0x558b2f], 0.5);
+    // luciérnagas
+    const ff = pick(160, 1, 30);
+    const fm = inst(new THREE.SphereGeometry(0.15, 6, 4), new THREE.MeshBasicMaterial({ color: 0xeaff7a }), ff, (o, [x, z]) => { o.position.set(x, 1 + rng() * 4, z); });
+    fm.castShadow = false;
+  }
+
+  addStars(cx, cz, rng, n) {
+    const sp = [];
+    for (let i = 0; i < n; i++) { const a = rng() * Math.PI * 2, e = 0.12 + rng() * 1.2, r = 900; sp.push(cx + Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, cz + Math.sin(a) * Math.cos(e) * r); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    this.scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false })));
+  }
+
+  /** Expresiones y gestos del piloto: parpadeo, mirada, mareo, alegría y celebración. */
+  animatePilot(k, u, dt) {
+    const f = u.face; if (!f) return;
+    u.blinkT -= dt;
+    if (u.blinkT < 0) { f.blink(true); if (u.blinkT < -0.12) { f.blink(false); u.blinkT = 2 + Math.random() * 3.5; } }
+    if (u.lastPlace >= 0 && k.place < u.lastPlace) u.happyT = 1.2; // ha adelantado
+    u.lastPlace = k.place;
+    if (u.happyT > 0) u.happyT -= dt;
+    let st = 'normal';
+    if (k.spin > 0 || k.shrink > 0) st = 'mareo';
+    else if (k.finished || u.happyT > 0 || k.trickAnim > 0) st = 'feliz';
+    else if (k.boost > 0.5 || k.airborne) st = 'sorpresa';
+    f.set(st);
+    if (st === 'mareo') f.dizzySpin(this.time);
+    f.look(-(k._steer || 0));
+    // celebración al terminar: brazos arriba
+    u.celebrate = !!k.finished;
+    const target = u.celebrate ? -2.6 + Math.sin(this.time * 8 + k.id) * 0.3 : 0;
+    for (const a of u.arms) a.rotation.x += (target - a.rotation.x) * Math.min(1, dt * 8);
+  }
+
   ensureKarts(race) {
     for (const k of race.karts) {
       if (this.kartMeshes.has(k.id)) continue;
-      const m = makeKartMesh(k.char);
+      const m = makeKartMesh(k.build);
       if (k.label) m.add(makeLabel(k.label));
       this.scene.add(m);
       this.kartMeshes.set(k.id, m);
@@ -522,18 +612,20 @@ export class GameRenderer {
       u.vis.rotation.z = k.tilt + trick + (k.airborne ? Math.sin(this.time * 8) * 0.03 : 0);
       const sc = (k.shrink > 0 ? 0.5 : 1) * KART_SCALE;
       u.vis.scale.lerp(new THREE.Vector3(sc, sc, sc), Math.min(1, dt * 8));
-      u.shield.visible = k.shield > 0;
+      u.shield.visible = k.shield > 0 || k.star > 0;
+      if (k.star > 0) u.shield.material.color.setHSL((this.time * 1.5) % 1, 1, 0.6);
+      else u.shield.material.color.setHex(u.shieldColor ??= u.shield.material.color.getHex());
       u.shield.material.opacity = 0.18 + Math.sin(this.time * 6) * 0.06;
       u.blob.position.y = 0.03 - k.y;
       u.blob.scale.setScalar(Math.max(0.4, 1 - k.y * 0.15) * sc);
       for (let i = 0; i < 4; i++) {
         const w = u.wheels[i];
-        w.children[0].rotation.x += k.speed * dt / 0.4;
-        w.children[1].rotation.x = w.children[0].rotation.x; w.children[2].rotation.x = w.children[0].rotation.x;
+        w.userData.spin.rotation.x += k.speed * dt / 0.4;
         // derrapando, las ruedas delanteras contravolantean respecto a la carrocería
         if (i < 2) w.rotation.y = k.drift.dir ? k.drift.dir * 0.28 - (k._steer || 0) * 0.15 : -(k._steer || 0) * 0.35;
       }
-      u.driver.position.y = 0.95 + Math.abs(Math.sin(this.time * 14 + k.id)) * Math.min(0.04, Math.abs(k.speed) * 0.002);
+      this.animatePilot(k, u, dt);
+      u.pilot.position.y = Math.abs(Math.sin(this.time * 14 + k.id)) * Math.min(0.04, Math.abs(k.speed) * 0.002) + (u.celebrate ? Math.abs(Math.sin(this.time * 7 + k.id)) * 0.25 : 0);
       // partículas
       const fx = Math.sin(k.heading), fz = Math.cos(k.heading), rx = Math.cos(k.heading), rz = -Math.sin(k.heading);
       const backX = k.x - fx * 1.3, backZ = k.z - fz * 1.3;
@@ -542,6 +634,11 @@ export class GameRenderer {
         for (const s of [1, -1]) if (Math.random() < 0.8) P.emit(backX + rx * s * 0.9 * sc, 0.25, backZ + rz * s * 0.9 * sc,
           (Math.random() - 0.5) * 3 - fx * 2, 2 + Math.random() * 2, (Math.random() - 0.5) * 3 - fz * 2, c, 0.35);
       }
+      if (k.star > 0) for (let i = 0; i < 3; i++) P.emit(k.x - fx * 1.5 + (Math.random() - 0.5) * 1.5, k.y + 0.4 + Math.random() * 1.5, k.z - fz * 1.5 + (Math.random() - 0.5) * 1.5,
+        -fx * 4, 1 + Math.random() * 2, -fz * 4, new THREE.Color().setHSL(Math.random(), 1, 0.6).getHex(), 0.4);
+      if (k.draft > 0.3 && Math.random() < 0.7) P.emit(k.x + rx * (Math.random() - 0.5) * 3 + fx * 2, k.y + 0.5 + Math.random() * 1.5, k.z + rz * (Math.random() - 0.5) * 3 + fz * 2,
+        -fx * 14, 0, -fz * 14, 0xdff4ff, 0.25);
+      if (k.ink > 0 && Math.random() < 0.3) P.emit(k.x, k.y + 1.6, k.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0x221a33, 0.5);
       if (k.boost > 0) for (let i = 0; i < 2; i++) P.emit(k.x - fx * 1.7 + rx * (Math.random() - 0.5) * 0.7, k.y + 0.6, k.z - fz * 1.7 + rz * (Math.random() - 0.5) * 0.7,
         -fx * 6 + (Math.random() - 0.5) * 2, Math.random() * 1.5, -fz * 6 + (Math.random() - 0.5) * 2, Math.random() < 0.5 ? 0xff6a00 : 0xffd000, 0.3);
       if (k.offroad && Math.abs(k.speed) > 8 && Math.random() < 0.5) {
@@ -559,6 +656,10 @@ export class GameRenderer {
         const n = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.6, 10).rotateX(Math.PI / 2), std(0xffffff)); n.position.z = 1;
         g.add(b, n); return g;
       }
+      if (p.type === 'charco') {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), new THREE.MeshStandardMaterial({ color: 0x15121a, roughness: 0.05, metalness: 0.6 }));
+        m.scale.set(1, 0.45, 1); return m;
+      }
       const g = new THREE.Group();
       g.add(new THREE.Mesh(new THREE.SphereGeometry(0.6, 14, 10), std(0x1a1a1a, { metalness: 0.4 })));
       const f = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4), std(0xcccccc)); f.position.y = 0.7; g.add(f);
@@ -568,6 +669,8 @@ export class GameRenderer {
       if (p.type === 'misil') {
         m.rotation.y = p.heading;
         P.emit(p.x - Math.sin(p.heading) * 0.9, p.y, p.z - Math.cos(p.heading) * 0.9, 0, 0.5, 0, 0xffaa33, 0.25);
+      } else if (p.type === 'charco') {
+        m.rotation.y += 0.2;
       } else {
         const blink = p.fuse - p.t < 0.6 ? Math.sin(this.time * 40) > 0 : Math.sin(this.time * 12) > 0;
         m.children[0].material.emissive?.setHex(blink ? 0xff2020 : 0x000000);
@@ -586,6 +689,12 @@ export class GameRenderer {
       m.position.set(e.x, 1, e.z); m.scale.setScalar(0.5 + e.r * f); m.material.opacity = 1 - f;
       if (!m.userData.burst) { m.userData.burst = 1; for (let i = 0; i < 40; i++) P.emit(e.x, 1, e.z, (Math.random() - 0.5) * 18, Math.random() * 10, (Math.random() - 0.5) * 18, Math.random() < 0.5 ? 0xff4400 : 0xffcc00, 0.8); }
     });
+    if (this.snow) {
+      const a = this.snow.geometry.attributes.position, arr = a.array;
+      for (let i = 0; i < arr.length; i += 3) { arr[i + 1] -= dt * 4; arr[i] += Math.sin(this.time + i) * dt * 0.6; if (arr[i + 1] < 0) arr[i + 1] += 60; }
+      a.needsUpdate = true;
+    }
+    if (this.bigStar) this.bigStar.rotation.y += dt;
     if (this.volcanoTop && Math.random() < 0.4) {
       const v = this.volcanoTop;
       P.emit(v.x + (Math.random() - 0.5) * 20, v.y, v.z + (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 6, 10 + Math.random() * 8, (Math.random() - 0.5) * 6, 0xff5500, 3);
@@ -657,19 +766,31 @@ export class KartPreview {
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.4));
     const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 5, 4); this.scene.add(d);
     this.cam = new THREE.PerspectiveCamera(35, 1, 0.1, 50);
-    this.cam.position.set(4.2, 2.8, 5.2); this.cam.lookAt(0, 0.9, 0);
-    this.mesh = null; this.t = 0;
+    this.cam.position.set(4.4, 3.0, 5.6); this.cam.lookAt(0, 1.0, 0);
+    this.mesh = null; this.t = 0; this.key = ''; this.happy = 0;
   }
-  set(ch) {
+  set(build) {
+    const key = JSON.stringify(build);
+    if (key === this.key) return;
+    this.key = key;
     if (this.mesh) this.scene.remove(this.mesh);
-    this.mesh = makeKartMesh(ch); this.scene.add(this.mesh);
+    this.mesh = makeKartMesh(build); this.scene.add(this.mesh);
+    this.mesh.userData.face?.set('feliz'); this.happy = 1.2;
   }
   draw(dt) {
     const c = this.r.domElement;
     const w = c.clientWidth, h = c.clientHeight;
+    if (!w || !h) return;
     if (c.width !== Math.floor(w * this.r.getPixelRatio())) { this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     this.t += dt;
-    if (this.mesh) this.mesh.rotation.y = this.t * 0.8;
+    if (this.mesh) {
+      this.mesh.rotation.y = this.t * 0.8;
+      const u = this.mesh.userData;
+      this.happy -= dt; if (this.happy < 0 && this.happy > -dt * 2) u.face.set('normal');
+      u.blinkT -= dt;
+      if (u.blinkT < 0) { u.face.blink(true); if (u.blinkT < -0.12) { u.face.blink(false); u.blinkT = 2 + Math.random() * 3; } }
+      for (const wh of u.wheels) wh.userData.spin.rotation.x += dt * 2;
+    }
     this.r.render(this.scene, this.cam);
   }
 }

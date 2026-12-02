@@ -3,8 +3,8 @@ import { wrapAngle } from './track.js';
 
 export function aiControl(k, race, dt, rng = Math.random) {
   const tr = race.track;
-  const ctrl = { steer: 0, throttle: 1, brake: 0, drift: false, item: false };
-  if (race.phase === 'countdown') return { steer: 0, throttle: 0, brake: 0, drift: false, item: false };
+  const ctrl = { steer: 0, throttle: 1, brake: 0, drift: false, item: false, itemBack: false };
+  if (race.phase === 'countdown') return { steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false };
 
   // desvío lateral que cambia de vez en cuando
   k.aiOffT -= dt;
@@ -26,6 +26,8 @@ export function aiControl(k, race, dt, rng = Math.random) {
   const want = Math.atan2(tx - k.x, tz - k.z);
   const diff = wrapAngle(want - k.heading);
   ctrl.steer = Math.max(-1, Math.min(1, -diff * 2.4));
+  // con tinta en la cara la IA conduce peor
+  if (k.ink > 0) ctrl.steer = Math.max(-1, Math.min(1, ctrl.steer + Math.sin(race.time * 3.1 + k.id) * 0.45));
 
   if (Math.abs(diff) > 1.1 && k.speed > 12) { ctrl.brake = 1; ctrl.throttle = 0; }
 
@@ -68,12 +70,16 @@ export function aiControl(k, race, dt, rng = Math.random) {
     if (k.aiItemHold <= 0) {
       const behind = race.karts.some((o) => o !== k && o.progress < k.progress && k.progress - o.progress < 18);
       const ahead = race.karts.some((o) => o !== k && o.progress > k.progress && o.progress - k.progress < 40);
+      const anyAhead = race.karts.some((o) => o !== k && o.progress > k.progress && !o.finished);
       const it = k.item;
-      let use = false;
-      if (it === 'aceite' || it === 'bomba') use = behind || ahead || k.aiItemHold < -6;
-      else if (it === 'misil') use = ahead || k.aiItemHold < -4;
+      let use = false, back = false;
+      if (it === 'aceite') { use = behind || ahead || k.aiItemHold < -6; back = !ahead || behind; }
+      else if (it === 'bomba') { use = behind || ahead || k.aiItemHold < -6; back = behind && !ahead; }
+      else if (it === 'misil') { use = ahead || behind || k.aiItemHold < -4; back = !ahead && behind; }
+      else if (it === 'tinta' || it === 'rayo') use = anyAhead || k.aiItemHold < -5;
+      else if (it === 'cometa') use = !k.onRamp && !k.airborne;
       else use = true;
-      if (use) { ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }
+      if (use) { if (back) ctrl.itemBack = true; else ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }
     }
   }
   return ctrl;

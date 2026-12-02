@@ -2,12 +2,12 @@
 export const SCHEMES = {
   // 1 jugador: vale cualquier tecla
   solo: { left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
-    drift: ['Space', 'ShiftLeft', 'ShiftRight', 'KeyK'], item: ['KeyX', 'KeyE', 'KeyJ', 'KeyQ'] },
+    drift: ['Space', 'ShiftLeft', 'ShiftRight', 'KeyK'], item: ['KeyE', 'KeyJ'], itemBack: ['KeyX', 'KeyQ', 'KeyL'] },
   // jugador 1 en pantalla dividida: lado izquierdo del teclado
-  p1: { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], drift: ['Space', 'ShiftLeft'], item: ['KeyE', 'KeyQ'] },
+  p1: { left: ['KeyA'], right: ['KeyD'], up: ['KeyW'], down: ['KeyS'], drift: ['Space', 'ShiftLeft'], item: ['KeyE'], itemBack: ['KeyQ'] },
   // jugador 2 en pantalla dividida: lado derecho del teclado
   p2: { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
-    drift: ['ShiftRight', 'ControlRight', 'Period'], item: ['Enter', 'NumpadEnter', 'Slash'] },
+    drift: ['ShiftRight', 'ControlRight', 'Period'], item: ['Enter', 'NumpadEnter'], itemBack: ['Slash', 'NumpadSubtract'] },
 };
 const GAME_KEYS = new Set(Object.values(SCHEMES).flatMap((s) => Object.values(s).flat()));
 
@@ -46,7 +46,8 @@ export class Input {
     let drift = any(S.drift);
     // un toque muy rápido (pulsar y soltar entre dos fotogramas) también cuenta
     let item = any(S.item) || S.item.some((c) => this.taps.has(c));
-    S.item.forEach((c) => this.taps.delete(c));
+    let itemBack = any(S.itemBack) || S.itemBack.some((c) => this.taps.has(c));
+    S.item.forEach((c) => this.taps.delete(c)); S.itemBack.forEach((c) => this.taps.delete(c));
     const p = this.pads()[padIndex];
     if (p) {
       const b = (i) => !!(p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.4));
@@ -56,9 +57,11 @@ export class Input {
       if (b(0) || b(7)) throttle = 1;
       if (b(1) || b(6)) brake = 1;
       if (b(5)) drift = true;
-      if (b(4) || b(2)) item = true;
+      if (b(2)) item = true;          // X (Xbox) / □ : hacia delante
+      if (b(3) || b(4)) itemBack = true; // Y / △ o LB: hacia atrás
     }
-    return { steer, throttle, brake, drift, item };
+    if (item) itemBack = false;
+    return { steer, throttle, brake, drift, item, itemBack };
   }
 
   /** Teclas/botones pulsados desde la última llamada (para menús y pausa). */

@@ -9,14 +9,67 @@ export const TRICK_WINDOW = 0.45; // último 45 % de la rampa (o justo al despeg
 
 export function clampDt(dt) { return Math.max(0, Math.min(dt, MAX_DT)); }
 
-export const NO_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0, drift: false, item: false });
+export const NO_INPUT = Object.freeze({ steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false });
+export const STAR_SPEED = 1.36;
+
+// ---- turbo de salida ----
+// Acelerar durante la cuenta atrás: si empiezas a pisar al encenderse la 2ª luz (cuenta en 0.3..2.0) y
+// mantienes hasta la salida → turbo. Si pisas desde el «3» (demasiado pronto) → el motor se ahoga.
+export const START_WINDOW = [0.3, 2.0], START_EARLY = 2.6;
+export function startCheck(k, throttle, countdown) {
+  if (throttle > 0) { if (k.startPress == null) k.startPress = countdown; }
+  else k.startPress = null;
+}
+/** Se llama al dar la salida. Devuelve 'startBoost', 'startFail' o null. */
+export function applyStart(k) {
+  const p = k.startPress; k.startPress = null;
+  if (p == null) return null;
+  if (p > START_EARLY) { k.spin = 0.8; k.speed = 0; return 'startFail'; }
+  if (p >= START_WINDOW[0] && p <= START_WINDOW[1]) { k.boost = Math.max(k.boost, 1.3); k.speed = Math.max(k.speed, 12); return 'startBoost'; }
+  return null;
+}
+export const DRAFT_DIST = 15, DRAFT_LAT = 2.1, DRAFT_TIME = 1.3, DRAFT_MIN_SPEED = 18, DRAFT_COOLDOWN = 3;
+
+/**
+ * Rebufo: ir muy pegado detrás de otro kart carga un mini turbo (kart.draft de 0 a DRAFT_TIME).
+ * Devuelve true en el instante en que se dispara.
+ */
+export function updateDraft(kart, karts, dt) {
+  if (kart.draftCd > 0) { kart.draftCd -= dt; kart.draft = 0; return false; }
+  if (kart.spin > 0 || kart.airborne || kart.speed < DRAFT_MIN_SPEED || kart.star > 0) { kart.draft = Math.max(0, (kart.draft || 0) - dt * 2); return false; }
+  const fx = Math.sin(kart.heading), fz = Math.cos(kart.heading);
+  let behind = false;
+  for (const o of karts) {
+    if (o === kart || o.y > 1.5) continue;
+    const dx = o.x - kart.x, dz = o.z - kart.z;
+    const along = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+    if (along > 2 && along < DRAFT_DIST && lat < DRAFT_LAT && Math.cos(o.heading - kart.heading) > 0.8) { behind = true; break; }
+  }
+  if (!behind) { kart.draft = Math.max(0, (kart.draft || 0) - dt * 1.5); return false; }
+  kart.draft = (kart.draft || 0) + dt;
+  if (kart.draft >= DRAFT_TIME) {
+    kart.draft = 0; kart.draftCd = DRAFT_COOLDOWN;
+    kart.boost = Math.max(kart.boost, 0.8 * (kart.stats.turbo || 1));
+    kart.events.push('draft');
+    return true;
+  }
+  return false;
+}
+
+/** Piloto automático de la cometa: va por el centro de la pista sin salirse. */
+export function starControl(kart, track) {
+  const look = Math.round((10 + Math.max(0, kart.speed) * 0.45) / track.step);
+  const a = track.samples[(Math.max(0, kart.hint) + look) % track.N];
+  const diff = wrapAngle(Math.atan2(a.x - kart.x, a.z - kart.z) - kart.heading);
+  return { steer: Math.max(-1, Math.min(1, -diff * 2.4)), throttle: 1, brake: 0, drift: false, item: false, itemBack: false };
+}
 
 export function makeKart(id, stats, x, z, heading) {
   return {
     id, stats, x, z, y: 0, vy: 0, heading, speed: 0,
     drift: { dir: 0, charge: 0 }, boost: 0, spin: 0, shrink: 0, shield: 0,
     topMul: 1, hint: -1, s: 0, lateral: 0, onRamp: false, airborne: false,
-    offroad: false, wallHit: 0, events: [], coins: 0,
+    offroad: false, wallHit: 0, events: [], coins: 0, star: 0, ink: 0,
     prevDriftBtn: false, driftLock: false, rampRel: 0, airT: 0, trick: 0, trickFail: false, trickAnim: 0,
     // visuales
     slide: 0, tilt: 0,
@@ -44,10 +97,17 @@ export function stepKart(kart, ctrl, track, dtIn) {
   if (kart.shrink > 0) kart.shrink -= dt;
   if (kart.shield > 0) kart.shield -= dt;
   if (kart.wallHit > 0) kart.wallHit -= dt;
+  if (kart.bumpGrace > 0) kart.bumpGrace -= dt;
+  if (kart.ink > 0) kart.ink -= dt;
+  if (kart.star > 0) {
+    kart.star -= dt; kart.spin = 0;
+    if (track.samples) ctrl = starControl(kart, track);
+  }
 
   // --- velocidad longitudinal ---
   let top = st.top * kart.topMul * (kart.shrink > 0 ? 0.72 : 1) * (1 + COIN_BONUS * Math.min(MAX_COINS, kart.coins || 0));
-  if (kart.offroad && kart.boost <= 0) top *= 0.55;
+  if (kart.star > 0) { top *= STAR_SPEED; kart.speed = Math.min(top, kart.speed + 40 * dt); }
+  else if (kart.offroad && kart.boost <= 0) top *= st.offroad ?? 0.55;
   if (kart.boost > 0) {
     top *= 1.32;
     kart.boost -= dt;
@@ -81,7 +141,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
     kart.driftLock = true;
   }
   // tocar la tierra del borde cancela el derrape (sin mini-turbo)
-  if (d.dir !== 0 && kart.offroad && kart.boost <= 0) {
+  if (d.dir !== 0 && kart.offroad && kart.boost <= 0 && !(kart.bumpGrace > 0)) {
     d.dir = 0; d.charge = 0; kart.driftLock = true; kart.events.push('driftCancel');
   }
   if (d.dir === 0) {
@@ -91,13 +151,14 @@ export function stepKart(kart, ctrl, track, dtIn) {
       kart.events.push('driftStart');
     }
   } else {
-    if (!ctrl.drift || kart.speed < 8) {
-      if (d.charge >= DRIFT_LV2) { kart.boost = Math.max(kart.boost, 1.1); kart.events.push('miniturbo2'); }
-      else if (d.charge >= DRIFT_LV1) { kart.boost = Math.max(kart.boost, 0.6); kart.events.push('miniturbo1'); }
+    // tras un choque con otro kart el derrape aguanta aunque baje algo la velocidad
+    if (!ctrl.drift || kart.speed < (kart.bumpGrace > 0 ? 3 : 8)) {
+      if (d.charge >= DRIFT_LV2) { kart.boost = Math.max(kart.boost, 1.1 * (st.turbo || 1)); kart.events.push('miniturbo2'); }
+      else if (d.charge >= DRIFT_LV1) { kart.boost = Math.max(kart.boost, 0.6 * (st.turbo || 1)); kart.events.push('miniturbo1'); }
       d.dir = 0; d.charge = 0;
     } else {
       const same = ctrl.steer * d.dir; // -1..1
-      d.charge += dt * (0.8 + 0.6 * Math.max(0, same));
+      d.charge += dt * (0.8 + 0.6 * Math.max(0, same)) * (st.drift || 1);
     }
   }
 
@@ -173,7 +234,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
       kart.y += kart.vy * dt;
       if (kart.y <= 0) {
         if (kart.airborne) kart.events.push('land');
-        if (kart.trick) { kart.boost = Math.max(kart.boost, 1.0); kart.events.push('trickBoost'); }
+        if (kart.trick) { kart.boost = Math.max(kart.boost, 1.0 * (st.turbo || 1)); kart.events.push('trickBoost'); }
         kart.y = 0; kart.vy = 0; kart.airborne = false; kart.trick = 0; kart.trickFail = false;
       }
     }
@@ -182,9 +243,9 @@ export function stepKart(kart, ctrl, track, dtIn) {
   // placas de turbo
   if (abs < track.half && kart.y < 0.5) {
     for (const b of track.boostPads) {
-      if (mod(n.s - b, track.length) < track.padLen) {
+      if (mod(n.s - b.s, track.length) < track.padLen && (!b.w || Math.abs(n.lateral - b.lat) < b.w / 2 + 0.6)) {
         if (kart.boost < 0.9) kart.events.push('pad');
-        kart.boost = Math.max(kart.boost, 1.0);
+        kart.boost = Math.max(kart.boost, 1.0 * (st.turbo || 1));
       }
     }
   }

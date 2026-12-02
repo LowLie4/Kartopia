@@ -7,7 +7,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // Eventos del anfitrión que interesan a los invitados (sonidos, mensajes y efectos sobre su kart)
-export const NET_EVENTS = new Set(['beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin']);
+export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin']);
+const PROJ_TYPES = ['misil', 'bomba', 'charco'];
 
 /** Instantánea del anfitrión → invitados. */
 export function encodeSnap(race, events) {
@@ -16,10 +17,10 @@ export function encodeSnap(race, events) {
     k: race.karts.map((k) => [k.id, r2(k.x), r2(k.z), r2(k.y), r3(k.heading), r2(k.speed), r2(k.slide), r2(k.tilt),
       k.drift.dir, r2(k.drift.charge), r2(k.boost), r2(k.spin), r2(k.shrink), r2(k.shield),
       k.item ? ITEM_IDS.indexOf(k.item) : -1, r2(k.roulette), k.lap, r1(k.progress), k.place,
-      k.finished ? 1 : 0, r2(k.finishTime), k.offroad ? 1 : 0, r2(k._steer || 0), k.airborne ? 1 : 0, k.coins || 0, r2(k.trickAnim || 0)]),
+      k.finished ? 1 : 0, r2(k.finishTime), k.offroad ? 1 : 0, r2(k._steer || 0), k.airborne ? 1 : 0, k.coins || 0, r2(k.trickAnim || 0), r2(k.star || 0), r2(k.ink || 0)]),
     b: race.boxes.map((b) => (b.active ? 1 : 0)).join(''),
     c: (race.coins || []).map((c) => (c.active ? 1 : 0)).join(''),
-    p: race.projectiles.map((p) => [p.id, p.type === 'misil' ? 0 : 1, r2(p.x), r2(p.y), r2(p.z), r3(p.heading || 0), r2(p.t), p.fuse || 0]),
+    p: race.projectiles.map((p) => [p.id, Math.max(0, PROJ_TYPES.indexOf(p.type)), r2(p.x), r2(p.y), r2(p.z), r3(p.heading || 0), r2(p.t), p.fuse || 0, p.target ?? -1]),
     h: race.hazards.map((h) => [h.id, r2(h.x), r2(h.z)]),
     e: race.effects.map((e) => [e.id, e.type, r2(e.x || 0), r2(e.z || 0), r2(e.t), e.life, e.r || 0]),
     ev: events,
@@ -46,6 +47,7 @@ export function applyHostFields(k, a, keepItem) {
   if (!keepItem) k.item = a[14] >= 0 ? ITEM_IDS[a[14]] : null;
   k.roulette = a[15]; k.lap = a[16]; k.progress = a[17]; k.place = a[18];
   k.finished = !!a[19]; k.finishTime = a[20]; k.coins = a[24] || 0;
+  k.star = a[26] || 0; k.ink = a[27] || 0;
 }
 
 /** Estado visual completo de un kart ajeno, interpolado entre dos instantáneas. */
@@ -59,17 +61,70 @@ export function applyInterpolated(k, a, b, f) {
   k.offroad = !!b[21]; k._steer = b[22]; k.airborne = !!b[23]; k.trickAnim = b[25] || 0;
 }
 
+/**
+ * Reloj remoto estimado: offset = reloj_remoto - reloj_local.
+ * `best` sigue al paquete con menos latencia (se relaja despacio por si el reloj deriva) y
+ * `used` se acerca a `best` como mucho un 5 % del tiempo transcurrido, para que el tiempo de
+ * render nunca dé saltos (los saltos se veían como tirones de los karts ajenos).
+ */
+export class RemoteClock {
+  constructor() { this.best = null; this.used = null; this.lastRecv = 0; this.lastUse = null; }
+  observe(remoteT, now) {
+    const sample = remoteT - now;
+    if (this.best == null) { this.best = sample; this.used = sample; }
+    else this.best = Math.max(sample, this.best - (now - this.lastRecv) * 0.02);
+    this.lastRecv = now;
+  }
+  offset(now) {
+    if (this.used == null) return 0;
+    const el = this.lastUse == null ? 0 : Math.max(0, now - this.lastUse);
+    this.lastUse = now;
+    const d = this.best - this.used;
+    if (Math.abs(d) > 0.5) this.used = this.best; // salto enorme (pestaña dormida…): recolocar
+    else this.used += Math.max(-0.05 * el, Math.min(0.05 * el, d));
+    return this.used;
+  }
+}
+
+/** Interpola dos poses de kart (formato encodePose). */
+export function lerpPose(a, b, f) {
+  const out = b.slice();
+  for (const i of [0, 1, 2, 4, 5, 6]) out[i] = a[i] + (b[i] - a[i]) * f;
+  out[3] = wrapAngle(a[3] + wrapAngle(b[3] - a[3]) * f);
+  return out;
+}
+
+/** Poses que envía un invitado, para que el anfitrión las muestre suaves (con ~0,1 s de retraso). */
+export class PoseBuffer {
+  constructor(delay = 0.1) { this.list = []; this.clock = new RemoteClock(); this.delay = delay; }
+  push(pose, ts, now) {
+    if (!Number.isFinite(ts)) ts = now;
+    this.clock.observe(ts, now);
+    this.list.push([ts, pose]);
+    if (this.list.length > 30) this.list.shift();
+  }
+  sample(now) {
+    const L = this.list;
+    if (!L.length) return null;
+    const target = now + this.clock.offset(now) - this.delay;
+    for (let i = L.length - 1; i > 0; i--) {
+      if (L[i - 1][0] <= target) {
+        const [ta, a] = L[i - 1], [tb, b] = L[i];
+        if (target >= tb) return b;
+        return lerpPose(a, b, tb > ta ? (target - ta) / (tb - ta) : 1);
+      }
+    }
+    return L[0][1];
+  }
+}
+
 /** Búfer de instantáneas con reloj estimado del anfitrión. */
 export class SnapBuffer {
-  constructor(delay = 0.1) { this.snaps = []; this.offset = null; this.delay = delay; this.lastRecv = 0; }
+  constructor(delay = 0.1) { this.snaps = []; this.clock = new RemoteClock(); this.delay = delay; }
   push(snap, now) {
     snap.byId = new Map(snap.k.map((a) => [a[0], a]));
     snap.recv = now;
-    const sample = snap.tm - now;
-    // el máximo corresponde al paquete con menos latencia; se relaja poco a poco por si el reloj deriva
-    if (this.offset == null) this.offset = sample;
-    else this.offset = Math.max(sample, this.offset - (now - this.lastRecv) * 0.02);
-    this.lastRecv = now;
+    this.clock.observe(snap.tm, now);
     this.snaps.push(snap);
     if (this.snaps.length > 40) this.snaps.shift();
   }
@@ -78,7 +133,7 @@ export class SnapBuffer {
   sample(now) {
     const s = this.snaps;
     if (!s.length) return null;
-    const target = now + this.offset - this.delay;
+    const target = now + this.clock.offset(now) - this.delay;
     for (let i = s.length - 1; i > 0; i--) {
       if (s[i - 1].tm <= target) {
         const a = s[i - 1], b = s[i];

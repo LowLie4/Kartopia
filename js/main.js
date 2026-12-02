@@ -1,14 +1,18 @@
 // Kartopía — bucle principal, menús y HUD (1 jugador o 2 en pantalla dividida).
-import { TRACKS, TRACK_ORDER, buildTrack } from './track.js';
-import { createRace, updateRace, standings, CUP_POINTS, ITEM_INFO, ITEM_IDS } from './race.js';
+import { TRACKS, TRACK_ORDER, CUPS, buildTrack, wrapAngle } from './track.js';
+import { createRace, updateRace, standings, CUP_POINTS, ITEM_INFO, ITEM_IDS, DIRECTIONAL, STAR_TIME, INK_TIME } from './race.js';
 import { aiControl, rubberBand } from './ai.js';
-import { CHARACTERS, statBars } from './characters.js';
+import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
+import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
 import { GameRenderer, KartPreview } from './render.js';
 import { GameAudio } from './audio.js';
 import { Input } from './input.js';
 import { Net, netAvailable } from './net.js';
-import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, SnapBuffer, NET_EVENTS } from './online.js';
-import { stepKart, MAX_COINS } from './physics.js';
+import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, SnapBuffer, PoseBuffer, NET_EVENTS } from './online.js';
+import { account } from './account.js';
+import { SHOP_TABS, priceOf, fixBuild, randomOwnedBuild, raceReward } from './shop.js';
+import { updateDraft, stepKart, MAX_COINS, DRAFT_TIME, startCheck, applyStart } from './physics.js';
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const $ = (id) => document.getElementById(id);
 const audio = new GameAudio();
@@ -16,22 +20,102 @@ const input = new Input();
 const gfx = new GameRenderer($('game'));
 const preview = new KartPreview($('preview'));
 const lpreview = new KartPreview($('lpreview'));
+const spreview = new KartPreview($('spreview'));
 
 const DIFFS = [
   { id: 'facil', name: 'Fácil', skill: [0.84, 0.9] },
   { id: 'normal', name: 'Normal', skill: [0.91, 0.96] },
   { id: 'dificil', name: 'Difícil', skill: [0.97, 1.02] },
 ];
-const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)' }, { id: 'carrera', name: 'Carrera rápida' }];
+const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)' }, { id: 'carrera', name: 'Carrera rápida' }];
+/** Empieza una copa (si el modo es una copa) o una carrera suelta. */
+function beginMode(mode, trackId) {
+  const cup = CUPS.find((c) => c.id === mode);
+  if (cup) { S.cup = { points: new Map(), idx: 0, tracks: cup.tracks, name: cup.name }; startRace(cup.tracks[0]); }
+  else { S.cup = null; startRace(trackId); }
+}
 const PCOLORS = ['#ffd23f', '#22d3ee'];
 const PNAMES = ['J1', 'J2'];
 
 const S = {
-  screen: 'title', mode: 'copa', diff: 1, players: 1, chars: [0, 1], picking: 0, trackId: 'playa',
+  screen: 'title', mode: 'copa', diff: 1, players: 1, builds: [loadBuild(0), loadBuild(1)], picking: 0, gtab: 'c', trackId: 'playa',
   cup: null, race: null, track: null, paused: false, resultsShown: false, humanIds: [0],
   online: null, // { net, role:'host'|'client', code, lobby, myPid, myId, ... }
 };
 const MAX_ONLINE = 5;
+
+// ---------------- garaje (personaje + kart + ruedas + pintura) ----------------
+function loadBuild(p) {
+  let b = null;
+  try { const v = JSON.parse(localStorage.getItem('kartopia.build.' + p)); if (v) b = normBuild(v); } catch { /* sin almacenamiento */ }
+  return b || signatureBuild(p); // las piezas no desbloqueadas se corrigen al cargar la cuenta (fixOwnedBuilds)
+}
+function owns(key) { return account.owns(key); }
+function saveBuild(p, b) { try { localStorage.setItem('kartopia.build.' + p, JSON.stringify(b)); } catch { /* sin almacenamiento */ } }
+
+/** Imagen de la cara de un personaje (para listas y marcadores). */
+function faceImg(ci, size = 22) {
+  const im = document.createElement('img'); im.className = 'face'; im.src = portrait(ci) || ''; im.alt = '';
+  im.width = size; im.height = size; im.style.width = im.style.height = size + 'px';
+  return im;
+}
+
+const GTABS = [['c', 'Personaje'], ['k', 'Kart'], ['w', 'Ruedas'], ['p', 'Color']];
+/**
+ * Selector de combinación con pestañas. state = {tab}; onChange(build) se llama con la nueva combinación.
+ */
+function renderGarage(tabsEl, gridEl, build, state, onChange, locked = false) {
+  tabsEl.innerHTML = ''; gridEl.innerHTML = '';
+  for (const [id, name] of GTABS) {
+    const t = document.createElement('div'); t.className = 'gtab' + (state.tab === id ? ' sel' : ''); t.textContent = name;
+    t.onclick = () => { click(); state.tab = id; renderGarage(tabsEl, gridEl, build, state, onChange, locked); };
+    tabsEl.appendChild(t);
+  }
+  const dice = document.createElement('div'); dice.className = 'gtab dice' + (locked ? ' off' : ''); dice.textContent = '🎲 Aleatorio'; dice.title = 'Combinación aleatoria';
+  dice.onclick = () => { if (locked) return; click(); onChange(randomOwnedBuild(owns)); };
+  tabsEl.appendChild(dice);
+  const card = (selected, onPick, key) => {
+    const own = owns(key);
+    const d = document.createElement('div'); d.className = 'gcard' + (selected ? ' sel' : '') + (locked && !selected ? ' taken' : '') + (own ? '' : ' locked');
+    if (!own) { const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = priceOf(key); d.appendChild(pr); }
+    d.onclick = () => { if (locked) return; click(); if (own) onPick(); else buyInGarage(d, gridEl, key, onPick); };
+    gridEl.appendChild(d); return d;
+  };
+  const sub = (d, txt) => { const sm = document.createElement('small'); sm.textContent = txt; d.appendChild(sm); };
+  const label = (d, txt) => { const b = document.createElement('b'); b.textContent = txt; d.appendChild(b); };
+  const img = (d, src) => { const im = document.createElement('img'); im.src = src; im.alt = ''; d.appendChild(im); };
+  gridEl.className = 'ggrid' + (state.tab === 'p' ? ' paints' : '');
+  if (state.tab === 'c') CHARACTERS.forEach((c, i) => {
+    const d = card(build.c === i, () => onChange({ ...build, c: i }), 'c:' + i);
+    img(d, portrait(i)); label(d, c.name); sub(d, c.weight);
+  });
+  if (state.tab === 'k') KARTS.forEach((k, i) => {
+    const d = card(build.k === i, () => onChange({ ...build, k: i }), 'k:' + i);
+    img(d, kartThumb(i)); label(d, k.name); sub(d, k.desc);
+  });
+  if (state.tab === 'w') WHEELS.forEach((w, i) => {
+    const d = card(build.w === i, () => onChange({ ...build, w: i }), 'w:' + i);
+    img(d, wheelThumb(i)); label(d, w.name); sub(d, w.desc);
+  });
+  if (state.tab === 'p') PAINTS.forEach((pt, i) => {
+    const d = card(build.p === i, () => onChange({ ...build, p: i }), 'p:' + i);
+    const sw = document.createElement('div'); sw.className = 'swatch';
+    sw.style.background = pt.c == null ? `conic-gradient(${hex(CHARACTERS[build.c].body)} 0 50%, ${hex(CHARACTERS[build.c].head)} 0)` : hex(pt.c);
+    d.appendChild(sw); label(d, pt.name);
+  });
+}
+/** Comprar desde el garaje: primer clic pide confirmación, el segundo compra. */
+function buyInGarage(d, gridEl, key, onPick) {
+  for (const o of gridEl.querySelectorAll('.confirm, .cant')) if (o !== d) o.classList.remove('confirm', 'cant');
+  if (account.coins < priceOf(key)) { d.classList.add('cant'); audio.sfx('driftCancel'); setTimeout(() => d.classList.remove('cant'), 1400); return; }
+  if (!d.classList.contains('confirm')) { d.classList.add('confirm'); return; }
+  d.classList.remove('confirm');
+  account.buy(key).then(() => { audio.sfx('coin'); onPick(); }).catch((e) => { d.classList.add('cant'); d.title = e.message; flashToast(e.message); });
+}
+function flashToast(text) {
+  const f = $('toast');
+  f.textContent = text; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+}
 const tracksBuilt = {};
 const getTrack = (id) => (tracksBuilt[id] ||= buildTrack(TRACKS[id]));
 
@@ -65,27 +149,12 @@ function buildSetup() {
   const pk = $('picker'); pk.innerHTML = '';
   pk.style.display = S.players === 2 ? '' : 'none';
   if (S.players === 2) {
-    opt(pk, 'Elige Jugador 1 (WASD)', S.picking === 0, () => { S.picking = 0; buildSetup(); });
-    opt(pk, 'Elige Jugador 2 (flechas)', S.picking === 1, () => { S.picking = 1; buildSetup(); }, 'p2sel');
+    opt(pk, 'Kart del Jugador 1 (WASD)', S.picking === 0, () => { S.picking = 0; buildSetup(); });
+    opt(pk, 'Kart del Jugador 2 (flechas)', S.picking === 1, () => { S.picking = 1; buildSetup(); }, 'p2sel');
   }
-  const chars = $('chars'); chars.innerHTML = '';
-  CHARACTERS.forEach((c, i) => {
-    const d = document.createElement('div');
-    const mine = S.chars[S.picking] === i;
-    const other = S.players === 2 && S.chars[1 - S.picking] === i;
-    d.className = 'char' + (S.chars[0] === i ? ' sel' : '') + (S.players === 2 && S.chars[1] === i ? ' sel2' : '') + (other ? ' taken' : '');
-    const sw = document.createElement('div'); sw.className = 'sw'; sw.style.background = `linear-gradient(135deg, ${hex(c.head)}, ${hex(c.body)})`;
-    d.appendChild(sw); d.appendChild(document.createTextNode(c.name));
-    for (let p = 0; p < S.players; p++) if (S.chars[p] === i) {
-      const b = document.createElement('span'); b.className = 'badge b' + (p + 1); b.textContent = PNAMES[p]; d.appendChild(b);
-    }
-    d.onclick = () => {
-      if (other) return;
-      click(); S.chars[S.picking] = i;
-      if (S.players === 2 && S.picking === 0 && !mine) S.picking = 1; // pasa a elegir el J2
-      buildSetup();
-    };
-    chars.appendChild(d);
+  const gstate = { get tab() { return S.gtab; }, set tab(v) { S.gtab = v; } };
+  renderGarage($('gtabs'), $('ggrid'), S.builds[S.picking], gstate, (b) => {
+    S.builds[S.picking] = normBuild(b); saveBuild(S.picking, S.builds[S.picking]); buildSetup();
   });
   $('trackSec').style.display = S.mode === 'carrera' ? '' : 'none';
   const tr = $('tracks'); tr.innerHTML = '';
@@ -96,17 +165,17 @@ function buildSetup() {
     d.appendChild(cv); d.appendChild(document.createTextNode(t.def.name));
     d.onclick = () => { click(); S.trackId = id; buildSetup(); }; tr.appendChild(d);
   });
-  const c = CHARACTERS[S.chars[S.picking]];
-  $('cname').textContent = (S.players === 2 ? `${PNAMES[S.picking]} · ` : '') + c.name;
+  const b = S.builds[S.picking];
+  $('cname').textContent = (S.players === 2 ? `${PNAMES[S.picking]} · ` : '') + CHARACTERS[b.c].name + ' · ' + KARTS[b.k].name;
   $('cname').style.color = S.players === 2 ? PCOLORS[S.picking] : '';
-  $('cdesc').textContent = c.desc;
-  preview.set(c);
-  renderStats($('stats'), c);
+  $('cdesc').textContent = `${CHARACTERS[b.c].desc} (${CHARACTERS[b.c].weight}) · ruedas ${WHEELS[b.w].name.toLowerCase()}`;
+  preview.set(b);
+  renderStats($('stats'), b);
   $('ctrlHelp').innerHTML = S.players === 2
-    ? '<b style="color:#ffd23f">J1:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espacio</kbd> derrape · <kbd>E</kbd> objeto<br>' +
-      '<b style="color:#22d3ee">J2:</b> flechas · <kbd>Shift dcho.</kbd> o <kbd>Ctrl dcho.</kbd> derrape · <kbd>Enter</kbd> o <kbd>-</kbd> objeto<br>' +
+    ? '<b style="color:#ffd23f">J1:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espacio</kbd> derrape · <kbd>E</kbd> objeto adelante · <kbd>Q</kbd> atrás<br>' +
+      '<b style="color:#22d3ee">J2:</b> flechas · <kbd>Shift dcho.</kbd> o <kbd>Ctrl dcho.</kbd> derrape · <kbd>Enter</kbd> objeto adelante · <kbd>-</kbd> atrás<br>' +
       'Mandos: el 1.º es del J1 y el 2.º del J2'
-    : 'Flechas o <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espacio</kbd> derrape (mantén en la curva) · <kbd>X</kbd> objeto';
+    : 'Flechas o <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espacio</kbd> derrape (mantén en la curva) · <kbd>E</kbd> lanzar objeto adelante · <kbd>X</kbd> atrás';
 }
 
 function drawTrackThumb(cv, t, opts = {}) {
@@ -132,8 +201,7 @@ $('btnPlay').onclick = () => { click(); buildSetup(); show('setup'); };
 $('btnBack').onclick = () => { click(); show('title'); };
 $('btnStart').onclick = () => {
   click();
-  if (S.mode === 'copa') { S.cup = { points: new Map(), idx: 0 }; startRace(TRACK_ORDER[0]); }
-  else { S.cup = null; startRace(S.trackId); }
+  beginMode(S.mode, S.trackId);
 };
 $('btnResume').onclick = () => { click(); setPaused(false); };
 $('btnRestart').onclick = () => { click(); setPaused(false); startRace(S.track.def.id); };
@@ -153,52 +221,60 @@ function quitToMenu() {
 
 // ---------------- carrera ----------------
 let racersDef = null;
+/** Corredores de la IA: personajes distintos a los humanos si es posible, cada uno con su kart típico. */
+function aiRacers(humanBuilds, count, firstId, diff) {
+  const [lo, hi] = DIFFS[diff].skill;
+  const usedC = new Set(humanBuilds.map((b) => b.c));
+  const pool = CHARACTERS.map((_, i) => i).filter((i) => !usedC.has(i)).sort(() => Math.random() - 0.5);
+  while (pool.length < count) pool.push(Math.floor(Math.random() * CHARACTERS.length));
+  return pool.slice(0, count).map((ci, i) => {
+    const build = signatureBuild(ci);
+    return { id: firstId + i, name: CHARACTERS[ci].name, build, char: CHARACTERS[ci], stats: buildStats(build), color: paintColor(build),
+      isPlayer: false, skill: lo + (hi - lo) * (i / Math.max(1, count - 1)) };
+  });
+}
+function racerFromBuild(base, buildIn) {
+  const build = normBuild(buildIn);
+  return { ...base, build, char: CHARACTERS[build.c], stats: buildStats(build), color: paintColor(build) };
+}
+const GRID_SIZE = 8;
+
 function makeRacers() {
   if (S.cup && S.cup.racers) return S.cup.racers;
   if (S.online) return makeOnlineRacers();
-  const [lo, hi] = DIFFS[S.diff].skill;
   const n = S.players;
-  const humanChars = S.chars.slice(0, n);
-  const humans = humanChars.map((ci, p) => {
-    const c = CHARACTERS[ci];
-    return { id: p, name: c.name, char: c, stats: c.stats, isPlayer: true, skill: 1, pnum: p };
-  });
-  const others = CHARACTERS.filter((_, i) => !humanChars.includes(i));
-  const ais = others.map((c, i) => ({ id: n + i, name: c.name, char: c, stats: c.stats, isPlayer: false,
-    skill: lo + (hi - lo) * (i / Math.max(1, others.length - 1)) }));
+  const humans = S.builds.slice(0, n).map((b, p) => racerFromBuild({ id: p, name: CHARACTERS[b.c].name, isPlayer: true, skill: 1, pnum: p }, b));
+  const ais = aiRacers(humans.map((h) => h.build), GRID_SIZE - n, n, S.diff);
   // los humanos salen al final de la parrilla en la primera carrera
-  const grid = [...ais.sort(() => Math.random() - 0.5), ...humans];
+  const grid = [...ais, ...humans];
   if (S.cup) S.cup.racers = grid;
   return grid;
 }
 
 function makeOnlineRacers() {
   const L = S.online.lobby;
-  const [lo, hi] = DIFFS[L.diff].skill;
-  const humans = L.players.map((pl, i) => {
-    const c = CHARACTERS[pl.char];
-    return { id: i, name: pl.name, char: c, stats: c.stats, isPlayer: true, skill: 1,
-      pid: pl.pid, remote: pl.pid !== 'host', label: pl.pid !== 'host' ? pl.name : undefined };
-  });
-  const used = L.players.map((p) => p.char);
-  const others = CHARACTERS.map((c, i) => [c, i]).filter(([, i]) => !used.includes(i));
-  const ais = others.map(([c], i) => ({ id: humans.length + i, name: c.name, char: c, stats: c.stats, isPlayer: false,
-    skill: lo + (hi - lo) * (i / Math.max(1, others.length - 1)) }));
-  const grid = [...ais.sort(() => Math.random() - 0.5), ...humans];
+  const humans = L.players.map((pl, i) => racerFromBuild({ id: i, name: pl.name, isPlayer: true, skill: 1,
+    pid: pl.pid, remote: pl.pid !== 'host', label: pl.pid !== 'host' ? pl.name : undefined }, pl.build));
+  const ais = aiRacers(humans.map((h) => h.build), Math.max(0, GRID_SIZE - humans.length), humans.length, L.diff);
+  const grid = [...ais, ...humans];
   if (S.cup) S.cup.racers = grid;
   return grid;
 }
 
-function renderStats(el, c) {
-  const b = statBars(c.stats);
+function renderStats(el, build) {
+  const P = buildPoints(build);
   el.innerHTML = '';
-  for (const [k, label] of [['velocidad', 'Velocidad'], ['aceleracion', 'Aceleración'], ['manejo', 'Manejo']]) {
+  for (const [k, label] of STAT_KEYS) {
     const row = document.createElement('div'); row.className = 'stat';
     const sp = document.createElement('span'); sp.textContent = label; row.appendChild(sp);
     const bar = document.createElement('div'); bar.className = 'bar';
-    for (let i = 1; i <= 5; i++) { const e = document.createElement('i'); if (i <= b[k]) e.className = 'on'; bar.appendChild(e); }
+    for (let i = 1; i <= STAT_MAX; i++) { const e = document.createElement('i'); if (i <= P[k]) e.className = 'on'; bar.appendChild(e); }
     row.appendChild(bar); el.appendChild(row);
   }
+  const tb = KARTS[normBuild(build).k].turbo;
+  if (tb) { const n = document.createElement('div'); n.className = 'statnote'; n.textContent = `🚀 Turbos un ${Math.round((tb - 1) * 100)} % más largos`; el.appendChild(n); }
+  const dr = CHARACTERS[normBuild(build).c].drift;
+  if (dr) { const n = document.createElement('div'); n.className = 'statnote'; n.textContent = `🌀 Carga el derrape un ${Math.round((dr - 1) * 100)} % más rápido`; el.appendChild(n); }
 }
 
 function buildHUD(n) {
@@ -208,18 +284,21 @@ function buildHUD(n) {
     const d = document.createElement('div');
     d.className = 'phud' + (n > 1 ? ` half p${p}` : '');
     d.innerHTML = '<div class="lap"></div><div class="tag"></div><div class="time"></div><div class="itembox"></div><div class="itemname"></div>' +
-      '<canvas class="minimap" width="400" height="400"></canvas><div class="coins"></div><div class="speed"></div><div class="pos"></div><div class="msg"></div><div class="rank"></div>';
+      '<canvas class="minimap" width="400" height="400"></canvas><div class="coins"></div><div class="speed"></div><div class="pos"></div><div class="msg"></div><div class="rank"></div><div class="ink"><i></i><i></i><i></i><i></i><i></i></div>' +
+      '<div class="warn"><b class="arrow">▲</b><span>🚀 ¡MISIL!</span><small></small></div><div class="draftbar"><i></i></div><div class="spec"></div>' +
+      '<div class="laptime"></div><div class="feed"></div><div class="speedfx"></div><div class="startq">Acelera cuando se encienda la 2ª luz → ¡turbo de salida! (antes, se ahoga el motor)</div>';
     wrap.appendChild(d);
     const q = (c) => d.querySelector('.' + c);
     const h = { el: d, lap: q('lap'), tag: q('tag'), time: q('time'), item: q('itembox'), itemname: q('itemname'), mm: q('minimap'),
-      speed: q('speed'), pos: q('pos'), msg: q('msg'), rank: q('rank'), rankKey: '', coins: q('coins'), lastCoins: -1, msgT: 0, lastIcon: '' };
+      speed: q('speed'), pos: q('pos'), msg: q('msg'), rank: q('rank'), ink: q('ink'), warn: q('warn'), warnArrow: q('arrow'), warnDist: q('warn').querySelector('small'),
+      draft: q('draftbar'), laptime: q('laptime'), feed: q('feed'), speedfx: q('speedfx'), startq: q('startq'), lapStart: 0, lastLap: 0, bestLap: 0, shownPos: -1, draftFill: q('draftbar').querySelector('i'), spec: q('spec'), warnBeep: 0, rankKey: '', coins: q('coins'), lastCoins: -1, msgT: 0, lastIcon: '' };
     if (n > 1) { h.tag.textContent = `JUGADOR ${p + 1}`; h.tag.style.background = PCOLORS[p]; h.tag.style.color = '#14102a'; }
     else h.tag.style.display = 'none';
     S.hud.push(h);
   }
   $('help').textContent = n > 1
-    ? 'J1: WASD · Espacio derrape · E objeto   |   J2: flechas · Shift dcho. derrape · Enter objeto   |   Esc pausa · M silencio'
-    : 'Flechas/WASD conducir · Espacio derrapar · X usar objeto · Esc pausa · M silencio';
+    ? 'J1: WASD · Espacio derrape · E objeto ▲ · Q objeto ▼   |   J2: flechas · Shift dcho. derrape · Enter objeto ▲ · - objeto ▼   |   Esc pausa · M silencio'
+    : 'Flechas/WASD conducir · Espacio derrapar · E lanzar objeto adelante · X atrás · Esc pausa · M silencio';
 }
 
 function startRace(trackId) {
@@ -234,9 +313,9 @@ function startRace(trackId) {
   S.humanIds = S.online ? [0] : racers.filter((r) => r.isPlayer).map((r) => r.id).sort((a, b) => a - b);
   S.race = createRace(track, racers);
   if (S.online) {
-    S.online.poses = new Map(); S.online.uses = new Set(); S.online.evBuf = []; S.online.lastSnap = 0;
+    S.online.poses = new Map(); S.online.uses = new Map(); S.online.evBuf = []; S.online.lastSnap = 0;
     S.online.seen = new Map(racers.filter((r) => r.remote).map((r) => [r.pid, performance.now() + 4000]));
-    S.online.net.broadcast({ t: 'start', trackId, racers: racers.map((r) => ({ id: r.id, name: r.name, ci: CHARACTERS.indexOf(r.char),
+    S.online.net.broadcast({ t: 'start', trackId, racers: racers.map((r) => ({ id: r.id, name: r.name, build: r.build,
       isPlayer: r.isPlayer, pid: r.pid, skill: r.skill })) });
   }
   gfx.setViews(S.humanIds);
@@ -273,8 +352,29 @@ function flashMsg(text, t = 1.4, who) {
 
 const controls = new Map();
 const IDLE = { steer: 0, throttle: 0, brake: 0, drift: false, item: false };
+/** Guarda la pose anterior de cada kart para dibujarlo entre dos pasos de física (sin tirones). */
+function savePrev(karts) {
+  for (const k of karts) { const p = k._p || (k._p = [0, 0, 0, 0, 0]); p[0] = k.x; p[1] = k.y; p[2] = k.z; p[3] = k.heading; p[4] = k.slide; }
+}
+/** Dibuja la escena con los karts interpolados (alpha = fracción del siguiente paso ya transcurrida). */
+function drawInterpolated(race, dt, alpha) {
+  const saved = [];
+  for (const k of race.karts) {
+    const p = k._p; if (!p) continue;
+    saved.push([k, k.x, k.y, k.z, k.heading, k.slide]);
+    const f = alpha - 1; // dibujamos entre el paso anterior (f=-1) y el actual (f=0)
+    k.x += (k.x - p[0]) * f; k.y += (k.y - p[1]) * f; k.z += (k.z - p[2]) * f;
+    k.heading = wrapAngle(k.heading + wrapAngle(k.heading - p[3]) * f); k.slide += (k.slide - p[4]) * f;
+  }
+  gfx.update(race, dt);
+  updateHUD(dt);
+  gfx.render();
+  for (const [k, x, y, z, h, sl] of saved) { k.x = x; k.y = y; k.z = z; k.heading = h; k.slide = sl; }
+}
+
 function stepGame(dt) {
   const race = S.race;
+  savePrev(race.karts);
   const humans = race.karts.filter((k) => k.isPlayer);
   const leader = humans.reduce((a, b) => (b.progress > a.progress ? b : a), humans[0]);
   const scheme = S.humanIds.length > 1 ? ['p1', 'p2'] : ['solo']; // en online cada uno juega en su PC: todas las teclas
@@ -282,13 +382,14 @@ function stepGame(dt) {
   for (const k of race.karts) {
     const hi = humanIdx(k.id);
     if (k.remote) {
-      const pose = O.poses.get(k.id);
+      const pose = O.poses.get(k.id)?.sample(performance.now() / 1000);
       if (pose) applyPose(k, pose, race.track);
-      controls.set(k.id, { steer: 0, throttle: 0, brake: 0, drift: false, item: O.uses.delete(k.id) });
+      const u = O.uses.get(k.id); O.uses.delete(k.id);
+      controls.set(k.id, { steer: 0, throttle: 0, brake: 0, drift: false, item: u === false, itemBack: u === true });
       continue;
     }
     if (hi >= 0 && !k.finished) {
-      controls.set(k.id, race.phase === 'countdown' ? IDLE : input.read(scheme[hi], hi));
+      controls.set(k.id, input.read(scheme[hi], hi)); // en la cuenta atrás sirve para el turbo de salida
       k.topMul = 1;
     } else {
       controls.set(k.id, aiControl(k, race, dt));
@@ -313,22 +414,33 @@ function handleEvents(race) {
       const me = S.online.me;
       if (e.type === 'hit') { me.spin = 1.15; me.speed *= 0.3; me.boost = 0; me.drift.dir = 0; me.drift.charge = 0; }
       if (e.type === 'use' && e.item === 'turbo') me.boost = Math.max(me.boost, 1.5);
+      if (e.type === 'use' && e.item === 'cometa') { me.star = STAR_TIME; me.spin = 0; me.boost = Math.max(me.boost, 0.6); }
+      if (e.type === 'inked') { me.ink = INK_TIME; me.speed *= 0.85; }
       if (e.type === 'shrunk') me.speed *= 0.6;
     }
     switch (e.type) {
       case 'beep': audio.sfx('beep'); setLights(4 - e.n); break;
       case 'go': audio.sfx('go'); setLights(4); flashMsg('¡YA!', 1); setTimeout(() => setLights(-1), 900); break;
-      case 'lap': if (mine) { if (e.lap === race.laps) { audio.sfx('finalLap'); flashMsg('¡VUELTA FINAL!', 1.8, hi); } else { audio.sfx('lap'); flashMsg(`VUELTA ${e.lap}`, 1.2, hi); } } break;
-      case 'finish': if (mine) { audio.sfx('finish'); flashMsg(`¡META! ${ord(e.place)}`, 3, hi); } break;
+      case 'lap': if (mine) lapDone(race, hi); if (mine && e.lap === race.laps) audio.tempo = 1.12;
+        if (mine) { if (e.lap === race.laps) { audio.sfx('finalLap'); flashMsg('¡VUELTA FINAL!', 1.8, hi); } else { audio.sfx('lap'); flashMsg(`VUELTA ${e.lap}`, 1.2, hi); } } break;
+      case 'finish': if (mine) { lapDone(race, hi); raceRecord(race, hi); }
+        { const fk = race.karts.find((x) => x.id === e.kart); if (fk && (fk.isPlayer || fk.pid)) feed(`🏁 <b>${escapeHtml(fk.name)}</b> llega ${ord(e.place)}`); }
+        if (mine) voiceOf(e.kart, 'win', 0); if (mine) { audio.sfx('finish'); flashMsg(`¡META! ${ord(e.place)}`, 3, hi); } break;
       case 'boom': audio.sfx('boom');
         for (const id of S.humanIds) { const h = race.karts.find((k) => k.id === id), k = race.karts.find((x) => x.id === e.kart); if (!k || Math.hypot(h.x - k.x, h.z - k.z) < 40) gfx.addShake(id, 0.6); }
         break;
       case 'shrunk': if (mine) { flashMsg('¡ENCOGIDO!', 1.2, hi); audio.sfx('shrunk'); } break;
+      case 'startBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡SALIDA TURBO!', 1, hi); } break;
+      case 'startFail': if (mine) { audio.sfx('driftCancel'); flashMsg('¡MOTOR AHOGADO!', 1, hi); } break;
+      case 'draft': if (mine) { audio.sfx('draft'); flashMsg('¡REBUFO!', 0.7, hi); } break;
+      case 'inked': if (mine) { audio.sfx('ink'); flashMsg('¡TINTA!', 1, hi); } break;
       case 'use':
-        if (mine) audio.sfx(e.item === 'turbo' ? 'turbo' : 'use');
+        if (mine) audio.sfx(e.item === 'turbo' ? 'turbo' : e.item === 'cometa' ? 'star' : 'use');
+        if (mine && e.item === 'cometa') flashMsg('¡COMETA!', 1, hi);
+        if (mine && e.item === 'monedas') flashMsg('+3 🪙', 0.9, hi);
         if (e.item === 'rayo') { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); audio.sfx('shrunk'); }
         break;
-      case 'hit': if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); if (e.lost) flashMsg(`−${e.lost} 🪙`, 0.9, hi); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
+      case 'hit': voiceOf(e.kart, 'ouch', 25); hitFeed(race, e); if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); if (e.lost) flashMsg(`−${e.lost} 🪙`, 0.9, hi); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
       case 'coin': if (mine) audio.sfx('coin'); break;
       case 'trick': if (mine) audio.sfx('trick'); break;
       case 'trickBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡TRUCO!', 0.8, hi); } break;
@@ -348,11 +460,41 @@ function setLights(n) {
   [...L.children].forEach((el, i) => { el.className = n === 4 ? 'g' : i < n ? 'r' : ''; });
 }
 
+/**
+ * Online: cuando ya has cruzado la meta, la cámara sigue a otro jugador humano que siga corriendo
+ * (los bots no). ← → (o A D) cambia de jugador.
+ */
+function updateSpectate(keys) {
+  const race = S.race, v = gfx.views[0];
+  S.specTarget = null;
+  if (!S.online || !race || !v) return;
+  const me = race.karts.find((k) => k.id === S.humanIds[0]);
+  const others = race.karts.filter((k) => k !== me && k.pid && !k.finished);
+  if (!me || !me.finished || race.phase === 'finished' || !others.length) {
+    if (me && v.id !== me.id) { v.id = me.id; v.camInit = false; v.camHeading = me.heading; }
+    return;
+  }
+  S.specIdx = S.specIdx || 0;
+  if (keys.has('ArrowRight') || keys.has('KeyD')) S.specIdx++;
+  if (keys.has('ArrowLeft') || keys.has('KeyA')) S.specIdx--;
+  others.sort((a, b) => a.place - b.place);
+  const t = others[((S.specIdx % others.length) + others.length) % others.length];
+  if (v.id !== t.id) { v.id = t.id; v.camInit = false; v.camHeading = t.heading; }
+  S.specTarget = t;
+}
+
 function updateHUD(dt) {
   const race = S.race;
   S.hud.forEach((h, i) => {
     const p = race.karts.find((k) => k.id === S.humanIds[i]);
-    h.pos.innerHTML = `${p.place + 1}<small>º/${race.karts.length}</small>`;
+    if (h.shownPos !== p.place) {
+      h.pos.innerHTML = `${p.place + 1}<small>º/${race.karts.length}</small>`;
+      if (h.shownPos >= 0) { h.pos.classList.remove('up', 'down'); void h.pos.offsetWidth; h.pos.classList.add(p.place < h.shownPos ? 'up' : 'down'); }
+      h.shownPos = p.place;
+    }
+    h.startq.classList.toggle('on', race.phase === 'countdown' && !p.finished);
+    h.speedfx.classList.toggle('on', (p.boost > 0.25 || p.star > 0) && p.speed > 20);
+    h.laptime.textContent = h.lastLap ? `Última ${fmtTime(h.lastLap)} · Mejor ${fmtTime(h.bestLap)}` : '';
     h.lap.textContent = `VUELTA ${Math.min(race.laps, Math.max(1, p.lap + 1))}/${race.laps}`;
     h.time.textContent = fmtTime(p.finished ? p.finishTime : race.raceTime);
     h.speed.textContent = `${Math.round(Math.abs(p.speed) * 3.6)} km/h`;
@@ -366,7 +508,34 @@ function updateHUD(dt) {
     if (p.roulette > 0) icon = ITEM_INFO[ITEM_IDS[(Math.floor(race.time * 14) + i * 3) % ITEM_IDS.length]].icon;
     else if (p.item) { icon = ITEM_INFO[p.item].icon; name = ITEM_INFO[p.item].name; }
     if (icon !== h.lastIcon) { h.item.textContent = icon; if (p.roulette > 0) audio.sfx('roulette'); h.lastIcon = icon; }
+    if (name && DIRECTIONAL.has(p.item)) name += S.humanIds.length > 1 ? (i === 0 ? '  ·  E ▲  Q ▼' : '  ·  Enter ▲  - ▼') : '  ·  E ▲  X ▼';
     h.itemname.textContent = name;
+    h.ink.style.opacity = Math.max(0, Math.min(1, (p.ink || 0) / 1.2)) * 0.82;
+    // aviso de misil que viene a por ti (para que dé tiempo a sacar el escudo)
+    let mis = null, md = Infinity;
+    if (!p.finished) for (const pr of race.projectiles) {
+      if (pr.type !== 'misil' || pr.target !== p.id) continue;
+      const d = Math.hypot(pr.x - p.x, pr.z - p.z); if (d < md) { md = d; mis = pr; }
+    }
+    h.warn.classList.toggle('on', !!mis);
+    if (mis) {
+      const ang = Math.atan2(mis.x - p.x, mis.z - p.z) - p.heading; // 0 = delante
+      h.warnArrow.style.transform = `rotate(${-ang}rad)`;
+      h.warnDist.textContent = `${Math.round(md)} m`;
+      h.warn.classList.toggle('close', md < 25);
+      h.warnBeep -= dt;
+      if (h.warnBeep <= 0) { audio.sfx('warn'); h.warnBeep = Math.max(0.14, Math.min(0.7, md / 90)); }
+    }
+    // carga del rebufo
+    const dr = Math.min(1, (p.draft || 0) / DRAFT_TIME);
+    h.draft.classList.toggle('on', dr > 0.05 && !p.finished);
+    h.draftFill.style.width = `${dr * 100}%`;
+    // espectador (online, cuando ya has llegado)
+    const spec = i === 0 ? S.specTarget : null;
+    h.spec.classList.toggle('on', !!spec);
+    if (spec) h.spec.innerHTML = `👁 Viendo a <b>${escapeHtml(spec.name)}</b> · ${spec.place + 1}º · vuelta ${Math.min(race.laps, Math.max(1, spec.lap + 1))}/${race.laps}<br><small>← → cambiar de jugador</small>`;
+    if (race.phase === 'racing' && h.lastPlace != null && p.place < h.lastPlace && race.time - (h.voiceT || 0) > 2.5) { h.voiceT = race.time; voiceOf(p.id, 'yay', 0); }
+    h.lastPlace = p.place;
     if (h.msgT > 0) { h.msgT -= dt; if (h.msgT <= 0) h.msg.style.opacity = 0; }
     updateRank(h, race, p);
     // mini-mapa
@@ -377,7 +546,7 @@ function updateHUD(dt) {
       const [x, y] = S.mmTf(k.x, k.z);
       const me = k.id === p.id, hum = humanIdx(k.id);
       g.beginPath(); g.arc(x, y, me ? 15 : hum >= 0 ? 12 : 9, 0, Math.PI * 2);
-      g.fillStyle = hex(k.char.body); g.fill();
+      g.fillStyle = hex(k.color ?? k.char.body); g.fill();
       g.lineWidth = me ? 6 : hum >= 0 ? 5 : 3;
       g.strokeStyle = hum >= 0 ? (S.humanIds.length > 1 ? PCOLORS[hum] : '#fff36b') : '#fff'; g.stroke();
     }
@@ -385,6 +554,47 @@ function updateHUD(dt) {
 }
 
 /** Clasificación compacta arriba a la izquierda (solo se redibuja cuando cambia). */
+// ---- registro de golpes, tiempos por vuelta y récords ----
+const HIT_ICON = { misil: '🚀', bomba: '💣', aceite: '🛢️', cometa: '☄️', aplastado: '🦶' };
+function feed(html) {
+  for (const h of S.hud || []) {
+    const d = document.createElement('div'); d.innerHTML = html; h.feed.appendChild(d);
+    while (h.feed.children.length > 4) h.feed.firstChild.remove();
+    setTimeout(() => d.remove(), 4500);
+  }
+}
+function hitFeed(race, e) {
+  const v = race.karts.find((k) => k.id === e.kart), a = race.karts.find((k) => k.id === e.by);
+  if (!v || !a || a === v || !HIT_ICON[e.cause]) return;
+  const hum = (k) => humanIdx(k.id) >= 0 || !!k.pid;
+  if (!hum(v) && !hum(a)) return; // entre bots no interesa
+  feed(`<b>${escapeHtml(a.name)}</b> ${HIT_ICON[e.cause]} ${escapeHtml(v.name)}`);
+}
+function recKey(track, what) { return `kartopia.rec.${track.def.id}.${what}`; }
+function getRec(k) { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } }
+function setRec(k, v) { try { localStorage.setItem(k, String(v)); } catch { /* sin almacenamiento */ } }
+function lapDone(race, hi) {
+  const h = S.hud[hi]; if (!h) return;
+  const t = race.raceTime - h.lapStart; h.lapStart = race.raceTime;
+  if (t < 5) return;
+  h.lastLap = t; h.bestLap = h.bestLap ? Math.min(h.bestLap, t) : t;
+  const rk = recKey(race.track, 'lap'), old = getRec(rk);
+  if (!old || t < old) { setRec(rk, t); if (old) { feed(`⭐ ¡Récord de vuelta! <b>${fmtTime(t)}</b>`); audio.sfx('trick'); } }
+}
+function raceRecord(race, hi) {
+  const k = race.karts.find((x) => x.id === S.humanIds[hi]); if (!k) return;
+  const rk = recKey(race.track, 'race'), old = getRec(rk);
+  if (!old || k.finishTime < old) { setRec(rk, k.finishTime); if (old) feed(`🏆 ¡Nuevo récord del circuito! <b>${fmtTime(k.finishTime)}</b>`); }
+}
+
+/** Voz del personaje de un kart (solo si está cerca de un jugador local, salvo maxDist = 0). */
+function voiceOf(id, mood, maxDist = 0) {
+  const race = S.race; if (!race) return;
+  const k = race.karts.find((x) => x.id === id); if (!k) return;
+  if (maxDist > 0 && !S.humanIds.some((hid) => { const h = race.karts.find((x) => x.id === hid); return h && Math.hypot(h.x - k.x, h.z - k.z) < maxDist; })) return;
+  audio.voice(CHARACTERS[k.build ? k.build.c : 0].voice, mood);
+}
+
 function updateRank(h, race, me) {
   const rows = [...race.karts].sort((a, b) => a.place - b.place);
   const key = rows.map((k) => k.id + (k.finished ? 'f' : '')).join(',');
@@ -395,7 +605,7 @@ function updateRank(h, race, me) {
     const hum = k.id === me.id ? 'me' : (k.isPlayer || k.pid || humanIdx(k.id) >= 0) ? 'hum' : '';
     r.className = [hum, k.finished ? 'fin' : ''].join(' ');
     const n = document.createElement('span'); n.className = 'n'; n.textContent = i + 1;
-    const dot = document.createElement('i'); dot.style.background = hex(k.char.body);
+    const dot = faceImg(k.build ? k.build.c : 0, 16);
     const nm = document.createElement('span'); nm.textContent = String(k.name || '').slice(0, 12);
     r.append(n, dot, nm); h.rank.appendChild(r);
   });
@@ -411,8 +621,8 @@ function nameOf(k) {
 
 /** Filas de resultados (también se envían a los invitados). */
 function resultRows(order, cup) {
-  return order.map((k, i) => ({ id: k.id, name: k.name, human: !!(k.isPlayer || k.pid), color: k.char.body,
-    time: k.finished ? fmtTime(k.finishTime) : '—', plus: cup ? CUP_POINTS[i] : null, total: cup ? cup.points.get(k.id) : null }));
+  return order.map((k, i) => ({ id: k.id, name: k.name, human: !!(k.isPlayer || k.pid), color: k.color ?? k.char.body, ci: k.build ? k.build.c : 0,
+    time: k.finished ? (k.estimated ? '≈ ' : '') + fmtTime(k.finishTime) : '—', est: !!k.estimated, plus: cup ? CUP_POINTS[i] : null, total: cup ? cup.points.get(k.id) : null }));
 }
 
 function rowName(r) {
@@ -422,25 +632,46 @@ function rowName(r) {
   return `${r.name} (${S.humanIds.length > 1 ? 'J' + (hi + 1) : 'tú'})`;
 }
 
-function renderResults(rows, isCup) {
+function renderResults(rows, isCup, lastCup = false) {
+  giveRaceReward(rows, isCup && lastCup);
   const t = $('resTable');
   t.innerHTML = '';
   const head = t.insertRow(); ['#', 'Piloto', 'Tiempo', ...(isCup ? ['+Pts', 'Total'] : [])].forEach((h) => { const th = document.createElement('th'); th.textContent = h; head.appendChild(th); });
   rows.forEach((k, i) => {
     const r = t.insertRow(); if (humanIdx(k.id) >= 0) r.className = 'me';
     r.insertCell().textContent = ord(i + 1);
-    const c = r.insertCell(); const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = hex(k.color);
-    c.appendChild(dot); c.appendChild(document.createTextNode(rowName(k)));
+    const c = r.insertCell(); c.appendChild(faceImg(k.ci ?? 0, 26)); c.appendChild(document.createTextNode(rowName(k)));
     if (S.online && k.human && humanIdx(k.id) < 0) { const tg = document.createElement('span'); tg.className = 'ptag'; tg.textContent = 'jugador'; c.appendChild(tg); }
     r.insertCell().textContent = k.time;
     if (isCup) { r.insertCell().textContent = '+' + k.plus; r.insertCell().textContent = k.total; }
   });
+  $('resEst').style.display = rows.some((k) => k.est) ? '' : 'none';
   const places = S.humanIds.map((id) => rows.findIndex((k) => k.id === id) + 1);
   if (places.length === 1) $('resTitle').textContent = places[0] === 1 ? '¡HAS GANADO!' : `HAS QUEDADO ${ord(places[0])}`;
   else {
     const w = places.indexOf(Math.min(...places));
     $('resTitle').textContent = `¡GANA EL JUGADOR ${w + 1}!  (J1 ${ord(places[0])} · J2 ${ord(places[1])})`;
   }
+}
+
+/** Monedas ganadas en la carrera (una vez por carrera) y se suman al monedero. */
+function giveRaceReward(rows, lastCup) {
+  const box = $('resCoins');
+  if (!S.race || S.rewardFor === S.race) return;
+  S.rewardFor = S.race;
+  const places = S.humanIds.map((id) => rows.findIndex((r) => r.id === id)).filter((p) => p >= 0);
+  if (!places.length) { box.style.display = 'none'; return; }
+  const place = Math.min(...places), meId = rows[place].id;
+  const me = S.race.karts.find((k) => k.id === meId);
+  let cupPlace = null;
+  if (lastCup) cupPlace = [...rows].sort((a, b) => (b.total || 0) - (a.total || 0)).findIndex((r) => r.id === meId);
+  const rw = raceReward({ place, coins: me ? me.coins | 0 : 0, diff: S.online ? 1 : S.diff, online: !!S.online, cupPlace });
+  box.innerHTML = `<span class="tot">+${rw.total} 🪙</span>` + rw.parts.map(([t, n]) => `<small>${escapeHtml(t)}: ${n >= 0 ? '+' : ''}${n}</small>`).join('') + '<small class="st">Guardando…</small>';
+  box.style.display = '';
+  const st = box.querySelector('.st');
+  account.award(rw.total)
+    .then((c) => { st.textContent = `Ahora tienes ${c} 🪙` + (account.loggedIn ? ' (guardado en tu cuenta)' : ''); })
+    .catch((e) => { st.textContent = e.message; st.style.color = '#ff9b9b'; });
 }
 
 function resButtons(list, note) {
@@ -457,15 +688,16 @@ function showResults() {
   const cup = S.cup;
   if (cup) order.forEach((k, i) => cup.points.set(k.id, (cup.points.get(k.id) || 0) + CUP_POINTS[i]));
   const rows = resultRows(order, cup);
-  renderResults(rows, !!cup);
+  const lastCup = !!cup && cup.idx + 1 >= cup.tracks.length;
+  renderResults(rows, !!cup, lastCup);
   const list = [];
   if (cup) {
     cup.idx++;
-    if (cup.idx < TRACK_ORDER.length) list.push([`Siguiente: ${TRACKS[TRACK_ORDER[cup.idx]].name}`, '', () => startRace(TRACK_ORDER[cup.idx])]);
+    if (cup.idx < cup.tracks.length) list.push([`Siguiente: ${TRACKS[cup.tracks[cup.idx]].name}`, '', () => startRace(cup.tracks[cup.idx])]);
     else list.push(['Ver podio', '', showPodium]);
   } else list.push(['Repetir', '', () => startRace(S.track.def.id)]);
   if (S.online) {
-    S.online.net.broadcast({ t: 'res', rows, cup: !!cup });
+    S.online.net.broadcast({ t: 'res', rows, cup: !!cup, last: lastCup });
     list.push(['Volver a la sala', 'alt', backToLobby]);
     list.push(['Cerrar sala', 'ghost', leaveOnline]);
   } else list.push(['Menú', 'ghost', quitToMenu]);
@@ -476,7 +708,7 @@ function showResults() {
 function podiumRows() {
   const cup = S.cup;
   return [...racersDef].sort((a, b) => (cup.points.get(b.id) || 0) - (cup.points.get(a.id) || 0) || a.id - b.id)
-    .map((r) => ({ id: r.id, name: r.name, human: !!(r.isPlayer || r.pid), color: r.char.body, pts: cup.points.get(r.id) || 0 }));
+    .map((r) => ({ id: r.id, name: r.name, human: !!(r.isPlayer || r.pid), color: r.color, ci: r.build ? r.build.c : 0, pts: cup.points.get(r.id) || 0 }));
 }
 
 function renderPodium(ranked) {
@@ -485,9 +717,12 @@ function renderPodium(ranked) {
     const r = ranked[idx]; const d = document.createElement('div'); d.className = cls;
     d.textContent = ord(idx + 1);
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = rowName(r); d.appendChild(nm);
-    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = hex(r.color); dot.style.marginTop = '8px'; d.appendChild(dot);
+    const fi = faceImg(r.ci ?? 0, 96); fi.src = portraitHappy(r.ci ?? 0) || fi.src; fi.classList.add('podface');
+    if (idx === 0) fi.classList.add('champ');
+    d.prepend(fi);
     pod.appendChild(d);
   }
+  setTimeout(() => audio.voice(CHARACTERS[ranked[0].ci ?? 0].voice, 'win'), 350);
   const places = S.humanIds.map((id) => ranked.findIndex((r) => r.id === id) + 1);
   if (places.length === 1) $('podTitle').textContent = places[0] === 1 ? '¡CAMPEÓN DE LA COPA!' : `COPA TERMINADA · ${ord(places[0])}`;
   else $('podTitle').textContent = `COPA TERMINADA · J1 ${ord(places[0])} · J2 ${ord(places[1])}`;
@@ -495,8 +730,7 @@ function renderPodium(ranked) {
   ranked.forEach((r, i) => {
     const row = t.insertRow(); if (humanIdx(r.id) >= 0) row.className = 'me';
     row.insertCell().textContent = ord(i + 1);
-    const c = row.insertCell(); const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = hex(r.color);
-    c.appendChild(dot); c.appendChild(document.createTextNode(rowName(r)));
+    const c = row.insertCell(); c.appendChild(faceImg(r.ci ?? 0, 26)); c.appendChild(document.createTextNode(rowName(r)));
     row.insertCell().textContent = r.pts + ' pts';
   });
   $('hud').classList.remove('on'); audio.stopMusic(); audio.engine(0, false, false);
@@ -544,7 +778,7 @@ async function createRoom() {
   try {
     const code = await net.host();
     S.online = { net, role: 'host', code, myPid: 'host',
-      lobby: { players: [{ pid: 'host', name, char: S.chars[0] }], mode: S.mode, trackId: S.trackId, diff: S.diff } };
+      lobby: { players: [{ pid: 'host', name, build: S.builds[0] }], mode: S.mode, trackId: S.trackId, diff: S.diff } };
     net.on('msg', hostOnMsg);
     net.on('leave', hostOnLeave);
     net.on('error', (e) => console.warn('red', e));
@@ -567,7 +801,7 @@ async function joinRoom() {
     S.online = { net, role: 'client', code, myPid: net.id, lobby: null };
     net.on('msg', (_, m) => clientOnMsg(m));
     net.on('hostLeft', () => { if (S.online && S.online.net === net) { leaveOnline(); ostatus('El anfitrión ha cerrado la sala.', true); show('online'); } });
-    net.toHost({ t: 'hello', name, char: S.chars[0] });
+    net.toHost({ t: 'hello', name, build: S.builds[0] });
     ostatus('Conectado. Esperando la sala…');
   } catch (e) {
     const why = e.message === 'timeout'
@@ -603,11 +837,6 @@ function broadcastLobby() {
   if (S.screen === 'lobby') showLobby();
 }
 
-function freeChar(want, exceptPid) {
-  const used = S.online.lobby.players.filter((p) => p.pid !== exceptPid).map((p) => p.char);
-  if (!used.includes(want)) return want;
-  return CHARACTERS.findIndex((_, i) => !used.includes(i));
-}
 
 function hostOnMsg(pid, m) {
   const O = S.online; if (!O || !m) return;
@@ -616,22 +845,25 @@ function hostOnMsg(pid, m) {
     if (S.race || S.screen === 'results' || S.screen === 'podiumScr') { O.net.send(pid, { t: 'deny', reason: 'La partida ya ha empezado. Entra cuando volváis a la sala.' }); O.net.kick(pid); return; }
     if (L.players.length >= MAX_ONLINE) { O.net.send(pid, { t: 'deny', reason: `La sala está llena (máximo ${MAX_ONLINE}).` }); O.net.kick(pid); return; }
     L.players = L.players.filter((p) => p.pid !== pid);
-    L.players.push({ pid, name: cleanName(String(m.name || '')), char: freeChar(Number(m.char) || 0, pid), ready: false });
+    L.players.push({ pid, name: cleanName(String(m.name || '')), build: normBuild(m.build), ready: false });
     audio.sfx('gotItem');
     broadcastLobby();
-  } else if (m.t === 'char') {
+  } else if (m.t === 'build') {
     const pl = L.players.find((p) => p.pid === pid);
-    const c = Number(m.char);
-    if (pl && !pl.ready && c >= 0 && c < CHARACTERS.length && freeChar(c, pid) === c) { pl.char = c; broadcastLobby(); }
+    if (pl && !pl.ready) { pl.build = normBuild(m.build); broadcastLobby(); }
   } else if (m.t === 'ready') {
     const pl = L.players.find((p) => p.pid === pid);
     if (pl && !S.race) { pl.ready = !!m.v; audio.sfx(pl.ready ? 'gotItem' : 'click'); broadcastLobby(); }
   } else if (m.t === 'p') {
     const k = S.race?.karts.find((x) => x.pid === pid && x.remote);
-    if (k && Array.isArray(m.k) && m.k.length >= 14 && m.k.every(Number.isFinite)) { O.poses.set(k.id, m.k); O.seen.set(pid, performance.now()); }
+    if (k && Array.isArray(m.k) && m.k.length >= 14 && m.k.every(Number.isFinite)) {
+      if (!O.poses.has(k.id)) O.poses.set(k.id, new PoseBuffer(0.1));
+      O.poses.get(k.id).push(m.k, Number(m.ts), performance.now() / 1000);
+      O.seen.set(pid, performance.now());
+    }
   } else if (m.t === 'use') {
     const k = S.race?.karts.find((x) => x.pid === pid && x.remote);
-    if (k) O.uses.add(k.id);
+    if (k) O.uses.set(k.id, !!m.back);
   }
 }
 
@@ -676,9 +908,8 @@ function clientStartRace(m) {
   const O = S.online;
   const track = getTrack(m.trackId);
   const racers = m.racers.map((r) => {
-    const c = CHARACTERS[r.ci] || CHARACTERS[0];
-    return { id: r.id, name: r.name, char: c, stats: c.stats, isPlayer: r.isPlayer, pid: r.pid, skill: r.skill,
-      label: r.pid && r.pid !== O.myPid ? r.name : undefined };
+    return racerFromBuild({ id: r.id, name: r.name, isPlayer: r.isPlayer, pid: r.pid, skill: r.skill,
+      label: r.pid && r.pid !== O.myPid ? r.name : undefined }, r.build);
   });
   const mine = racers.find((r) => r.pid === O.myPid);
   if (!mine) return;
@@ -711,7 +942,7 @@ function clientOnSnap(snap) {
   race.hazards = snap.h.map(([id, x, z]) => ({ id, x, z }));
   race.effects = snap.e.map(([id, type, x, z, t, life, r]) => ({ id, type, x, z, t, life, r }));
   O.projRecv = performance.now() / 1000;
-  race.projectiles = snap.p.map(([id, ty, x, y, z, heading, t, fuse]) => ({ id, type: ty === 0 ? 'misil' : 'bomba', x, y, z, heading, t, fuse, x0: x, z0: z }));
+  race.projectiles = snap.p.map(([id, ty, x, y, z, heading, t, fuse, target]) => ({ id, type: ['misil', 'bomba', 'charco'][ty] || 'bomba', x, y, z, heading, t, fuse, target: target ?? -1, x0: x, z0: z }));
   const mineArr = snap.byId.get(O.myId);
   if (mineArr) applyHostFields(O.me, mineArr, O.useLock > 0);
   // eventos: sonidos, mensajes y efectos sobre mi kart
@@ -723,21 +954,28 @@ function clientStep(dt) {
   const O = S.online, race = S.race, me = O.me;
   race.time += dt;
   if (O.useLock > 0) O.useLock -= dt;
+  if (race.phase === 'countdown') { startCheck(me, input.read('solo', 0).throttle, race.countdown); O.startDone = false; }
+  else if (!O.startDone) {
+    O.startDone = true;
+    const r = applyStart(me);
+    if (r) handleEvents({ ...race, events: [{ type: r, kart: me.id }] });
+  }
   if (race.phase === 'racing' || race.phase === 'ending' || race.phase === 'finished') {
     let ctrl = me.finished ? aiControl(me, race, dt) : input.read('solo', 0);
     me.topMul = me.finished ? 0.95 : 1;
     me._steer = ctrl.steer;
-    const wantItem = ctrl.item;
+    const wantItem = !!(ctrl.item || ctrl.itemBack), wantBack = !ctrl.item && !!ctrl.itemBack;
     stepKart(me, ctrl, race.track, dt);
+    if (race.phase === 'racing') updateDraft(me, race.karts, dt);
     // usar objeto: lo decide el anfitrión
-    if (wantItem && !O.prevItem && me.item && O.useLock <= 0 && me.spin <= 0) { O.net.toHost({ t: 'use' }); O.useLock = 0.6; me.item = null; }
+    if (wantItem && !O.prevItem && me.item && O.useLock <= 0 && me.spin <= 0) { O.net.toHost({ t: 'use', back: wantBack }); O.useLock = 0.6; me.item = null; }
     O.prevItem = wantItem;
     // choques con los demás karts (sus posiciones mandan)
     for (const o of race.karts) {
       if (o === me || Math.abs(o.y - me.y) > 1.2) continue;
       const dx = me.x - o.x, dz = me.z - o.z, d = Math.hypot(dx, dz);
       if (d > 0 && d < 1.8) {
-        me.x += dx / d * (1.8 - d); me.z += dz / d * (1.8 - d); me.speed *= 0.97;
+        me.x += dx / d * (1.8 - d); me.z += dz / d * (1.8 - d); me.speed *= 0.97; me.bumpGrace = 0.5;
         if (race.time - O.bumpCd > 0.3) { me.events.push('bump'); O.bumpCd = race.time; }
       }
     }
@@ -751,10 +989,10 @@ function clientFrame(now, dt) {
   const O = S.online, race = S.race;
   acc += dt;
   let n = 0;
-  while (acc >= STEP && n < 6) { clientStep(STEP); acc -= STEP; n++; }
+  while (acc >= STEP && n < 6) { savePrev([O.me]); clientStep(STEP); acc -= STEP; n++; }
   if (n >= 6) acc = 0;
   // pose propia al anfitrión (30 por segundo)
-  if (now - O.lastPose > 1000 / 30) { O.lastPose = now; O.net.toHost({ t: 'p', k: encodePose(O.me) }); }
+  if (now - O.lastPose > 1000 / 30) { O.lastPose = now; O.net.toHost({ t: 'p', k: encodePose(O.me), ts: now / 1000 }); }
   // karts ajenos interpolados
   const smp = O.buf.sample(now / 1000);
   if (smp) {
@@ -762,21 +1000,19 @@ function clientFrame(now, dt) {
     for (const k of race.karts) {
       if (k === O.me) continue;
       const A = a.byId.get(k.id), B = b.byId.get(k.id);
-      if (A && B) applyInterpolated(k, A, B, f);
+      if (A && B) { applyInterpolated(k, A, B, f); k._p = null; }
     }
   }
   // proyectiles: avance estimado desde el último paquete
   const age = Math.min(0.12, now / 1000 - (O.projRecv || 0));
   for (const p of race.projectiles) if (p.type === 'misil') { p.x = p.x0 + Math.sin(p.heading) * 44 * age; p.z = p.z0 + Math.cos(p.heading) * 44 * age; }
   audio.engine(O.me.speed, O.me.boost > 0, S.screen === 'none');
-  gfx.update(race, dt);
-  updateHUD(dt);
-  gfx.render();
+  drawInterpolated(race, dt, acc / STEP);
 }
 
 function clientShowResults(m) {
   if (!S.online) return;
-  renderResults(m.rows, m.cup);
+  renderResults(m.rows, m.cup, !!m.last);
   resButtons([['Salir de la sala', 'ghost', leaveOnline]], 'Esperando al anfitrión…');
   show('results');
 }
@@ -794,10 +1030,11 @@ function showLobby() {
   const pl = $('lplayers'); pl.innerHTML = '';
   L.players.forEach((p) => {
     const row = document.createElement('div'); row.className = 'lp';
-    const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = hex(CHARACTERS[p.char].body);
-    row.appendChild(dot);
+    const pb = normBuild(p.build);
+    row.appendChild(faceImg(pb.c, 30));
+    const sw = document.createElement('span'); sw.className = 'dot'; sw.style.background = hex(paintColor(pb)); sw.title = 'Color del kart';
     const nm = document.createElement('b'); nm.textContent = p.name; row.appendChild(nm);
-    row.appendChild(document.createTextNode(' · ' + CHARACTERS[p.char].name));
+    row.appendChild(document.createTextNode(` · ${CHARACTERS[pb.c].name} · ${KARTS[pb.k].name} `)); row.appendChild(sw);
     if (p.pid === 'host') { const t = document.createElement('span'); t.className = 'ptag'; t.textContent = 'anfitrión'; row.appendChild(t); }
     else {
       const t = document.createElement('span'); t.className = 'ptag ' + (p.ready ? 'ok' : 'wait'); t.textContent = p.ready ? '✓ listo' : 'eligiendo…'; row.appendChild(t);
@@ -807,27 +1044,19 @@ function showLobby() {
     pl.appendChild(row);
   });
   const me = L.players.find((p) => p.pid === O.myPid);
-  const lc = $('lchars'); lc.innerHTML = '';
-  CHARACTERS.forEach((c, i) => {
-    const d = document.createElement('div');
-    const taken = L.players.some((p) => p.char === i && p.pid !== O.myPid);
-    const locked = me && me.ready;
-    d.className = 'char' + (me && me.char === i ? ' sel' : '') + (taken || (locked && me.char !== i) ? ' taken' : '');
-    const sw = document.createElement('div'); sw.className = 'sw'; sw.style.background = `linear-gradient(135deg, ${hex(c.head)}, ${hex(c.body)})`;
-    d.appendChild(sw); d.appendChild(document.createTextNode(c.name));
-    d.onclick = () => {
-      if (taken || locked) return;
-      click(); S.chars[0] = i;
-      if (O.role === 'host') { const h = L.players.find((p) => p.pid === 'host'); h.char = i; broadcastLobby(); showLobby(); }
-      else O.net.toHost({ t: 'char', char: i });
-    };
-    lc.appendChild(d);
-  });
-  // detalles del personaje elegido
-  const mc = CHARACTERS[me ? me.char : S.chars[0]];
-  if (lpreview.cur !== mc) { lpreview.set(mc); lpreview.cur = mc; }
-  $('lcname').textContent = mc.name; $('lcdesc').textContent = mc.desc;
-  renderStats($('lstats'), mc);
+  const locked = !!(me && me.ready);
+  const myBuild = normBuild(me ? me.build : S.builds[0]);
+  O.gstate ||= { tab: 'c' };
+  renderGarage($('ltabs'), $('lgrid'), myBuild, O.gstate, (nb) => {
+    const b2 = normBuild(nb); S.builds[0] = b2; saveBuild(0, b2);
+    if (O.role === 'host') { const h = L.players.find((p) => p.pid === 'host'); h.build = b2; broadcastLobby(); showLobby(); }
+    else { if (me) me.build = b2; O.net.toHost({ t: 'build', build: b2 }); showLobby(); }
+  }, locked);
+  // detalles de la combinación elegida
+  lpreview.set(myBuild);
+  $('lcname').textContent = `${CHARACTERS[myBuild.c].name} · ${KARTS[myBuild.k].name}`;
+  $('lcdesc').textContent = `${CHARACTERS[myBuild.c].desc} (${CHARACTERS[myBuild.c].weight})`;
+  renderStats($('lstats'), myBuild);
   const isHost = O.role === 'host';
   $('lhost').style.display = isHost ? '' : 'none';
   $('lwait').style.display = isHost ? 'none' : '';
@@ -866,8 +1095,7 @@ function hostStart() {
   const L = O.lobby;
   if (L.players.some((p) => p.pid !== 'host' && !p.ready)) return;
   S.diff = L.diff;
-  if (L.mode === 'copa') { S.cup = { points: new Map(), idx: 0 }; startRace(TRACK_ORDER[0]); }
-  else { S.cup = null; startRace(L.trackId); }
+  beginMode(L.mode, L.trackId);
 }
 
 $('btnOnline').onclick = () => { click(); openOnline(); };
@@ -900,7 +1128,7 @@ function frame(now) {
   if (keys.has('KeyM')) audio.setMuted(!audio.muted);
   if (S.race && S.online?.role === 'client') {
     if ((keys.has('Escape') || keys.has('KeyP') || keys.has('Pad9')) && (S.screen === 'none' || S.screen === 'pause')) setPaused(!S.paused);
-    if (S.screen !== 'podiumScr' && S.screen !== 'results') clientFrame(now, dt);
+    if (S.screen !== 'podiumScr' && S.screen !== 'results') { updateSpectate(keys); clientFrame(now, dt); }
   } else if (S.race) {
     if ((keys.has('Escape') || keys.has('KeyP') || keys.has('Pad9')) && S.screen !== 'results' && S.screen !== 'podiumScr') setPaused(!S.paused);
     if ((!S.paused || S.online) && S.screen !== 'podiumScr') {
@@ -911,25 +1139,166 @@ function frame(now) {
       const hs = S.race.karts.filter((k) => k.isPlayer);
       const fast = hs.reduce((a, b) => (Math.abs(b.speed) > Math.abs(a.speed) ? b : a), hs[0]);
       audio.engine(fast.speed, fast.boost > 0, S.screen === 'none');
-      gfx.update(S.race, dt);
-      updateHUD(dt);
       hostSendSnapshot(now);
+      updateSpectate(keys);
+      drawInterpolated(S.race, dt, acc / STEP);
       if (S.race.phase === 'finished' && !S.resultsShown) {
         S.resultsShown = true;
         setTimeout(() => { if (S.race && S.race.phase === 'finished') showResults(); }, 600);
       }
-    }
-    gfx.render();
+    } else gfx.render();
   } else if (S.screen === 'setup') {
     preview.draw(dt);
   } else if (S.screen === 'lobby') {
     lpreview.draw(dt);
+  } else if (S.screen === 'shop') {
+    spreview.draw(dt);
   }
 }
 requestAnimationFrame(frame);
 
+// ================= CUENTA Y TIENDA =================
+let lastCoins = account.coins;
+function updateAcct() {
+  const chip = $('acctChip');
+  chip.querySelector('.who').textContent = account.label;
+  for (const w of [chip.querySelector('.wallet'), $('shopWallet')]) {
+    w.textContent = account.coins;
+    if (account.coins !== lastCoins) { w.classList.remove('bump'); void w.offsetWidth; w.classList.add('bump'); }
+  }
+  lastCoins = account.coins;
+}
+account.onChange(() => {
+  // al cambiar de cuenta, lo que no tengas desbloqueado vuelve a una pieza tuya
+  fixOwnedBuilds();
+  updateAcct();
+  if (S.screen === 'shop') renderShop();
+  if (S.screen === 'account') renderAccount();
+});
+
+let acMode = 'login';
+function renderAccount(msg = '', ok = false) {
+  const inn = account.loggedIn;
+  $('acOut').style.display = inn ? 'none' : '';
+  $('acIn').style.display = inn ? '' : 'none';
+  $('acMsg').textContent = msg; $('acMsg').className = 'note ' + (ok ? 'ok' : 'err');
+  if (inn) {
+    $('acUser').textContent = '👤 ' + account.user.name;
+    $('acCoins').textContent = '🪙 ' + account.coins;
+    const n = SHOP_TABS.reduce((a, t) => a + t.list.filter((_, i) => owns(`${t.t}:${i}`)).length, 0);
+    const all = SHOP_TABS.reduce((a, t) => a + t.list.length, 0);
+    $('acOwned').textContent = `Tienes ${n} de ${all} piezas desbloqueadas. Tu progreso se guarda en la nube: entra con este usuario desde cualquier PC.`;
+    return;
+  }
+  for (const t of document.querySelectorAll('.actabs .gtab')) t.classList.toggle('sel', t.dataset.m === acMode);
+  $('btnAcGo').textContent = acMode === 'login' ? 'Entrar' : 'Crear cuenta';
+  $('acPass').autocomplete = acMode === 'login' ? 'current-password' : 'new-password';
+  const off = !account.cloud;
+  $('acInfo').innerHTML = off
+    ? 'Las cuentas online aún no están configuradas en esta web (mira «Cuentas y tienda» en el README). Mientras tanto juegas como <b>invitado</b>: tus monedas y desbloqueos se guardan en este navegador.'
+    : 'Con una cuenta, tus monedas y lo que desbloquees se guardan en la nube. Sin cuenta juegas como <b>invitado</b> y se guarda solo en este navegador (son monederos separados).';
+  for (const el of [$('acName'), $('acPass'), $('btnAcGo')]) el.disabled = off;
+}
+for (const t of document.querySelectorAll('.actabs .gtab')) t.onclick = () => { click(); acMode = t.dataset.m; renderAccount(); };
+async function accountGo() {
+  const name = $('acName').value, pass = $('acPass').value;
+  $('btnAcGo').disabled = true; renderAccount(acMode === 'login' ? 'Entrando…' : 'Creando cuenta…', true);
+  try {
+    if (acMode === 'login') await account.login(name, pass); else await account.signup(name, pass);
+    $('acPass').value = '';
+    renderAccount(acMode === 'login' ? '¡Hola de nuevo!' : '¡Cuenta creada! Empiezas con 300 🪙', true);
+  } catch (e) { renderAccount(e.message); }
+  $('btnAcGo').disabled = !account.cloud;
+}
+$('btnAcGo').onclick = () => { click(); accountGo(); };
+$('acPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') accountGo(); });
+$('acctChip').onclick = () => { click(); renderAccount(); show('account'); };
+$('btnAcBack').onclick = () => { click(); show('title'); };
+$('btnAcOut').onclick = () => { click(); account.logout(); renderAccount('Sesión cerrada. Ahora juegas como invitado.', true); };
+$('btnAcShop').onclick = () => { click(); openShop(); };
+
+const SH = { tab: 0, sel: null };
+function itemThumb(t, i) {
+  if (t === 'c') return portrait(i);
+  if (t === 'k') return kartThumb(i);
+  if (t === 'w') return wheelThumb(i);
+  return null;
+}
+function openShop() { SH.sel = null; renderShop(); show('shop'); }
+function renderShop() {
+  updateAcct();
+  const tabsEl = $('shopTabs'), grid = $('shopGrid');
+  tabsEl.innerHTML = ''; grid.innerHTML = '';
+  SHOP_TABS.forEach((tb, ti) => {
+    const locked = tb.list.filter((_, i) => !owns(`${tb.t}:${i}`)).length;
+    const d = document.createElement('div'); d.className = 'gtab' + (SH.tab === ti ? ' sel' : '');
+    d.textContent = tb.name + (locked ? ` (${locked})` : ' ✓');
+    d.onclick = () => { click(); SH.tab = ti; SH.sel = null; renderShop(); };
+    tabsEl.appendChild(d);
+  });
+  const tb = SHOP_TABS[SH.tab];
+  grid.className = 'ggrid' + (tb.t === 'p' ? ' paints' : '');
+  // por defecto, el primero que no tengas
+  if (SH.sel == null || !SH.sel.startsWith(tb.t + ':')) {
+    const i = tb.list.findIndex((_, j) => !owns(`${tb.t}:${j}`));
+    SH.sel = `${tb.t}:${Math.max(0, i)}`;
+  }
+  const base = S.builds[0];
+  tb.list.forEach((it, i) => {
+    const key = `${tb.t}:${i}`, own = owns(key);
+    const d = document.createElement('div');
+    d.className = 'gcard' + (SH.sel === key ? ' sel' : '') + (own ? ' owned' : ' locked');
+    const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = own ? '✓' : priceOf(key); d.appendChild(pr);
+    const src = itemThumb(tb.t, i);
+    if (src) { const im = document.createElement('img'); im.src = src; im.alt = ''; d.appendChild(im); }
+    else {
+      const sw = document.createElement('div'); sw.className = 'swatch';
+      sw.style.background = it.c == null ? `conic-gradient(${hex(CHARACTERS[base.c].body)} 0 50%, ${hex(CHARACTERS[base.c].head)} 0)` : hex(it.c);
+      d.appendChild(sw);
+    }
+    const b = document.createElement('b'); b.textContent = it.name; d.appendChild(b);
+    d.onclick = () => { click(); SH.sel = key; renderShop(); };
+    grid.appendChild(d);
+  });
+  // detalle: se prueba sobre tu kart actual
+  const [t, si] = SH.sel.split(':'); const idx = +si, it = tb.list[idx];
+  const tryB = { ...base, [t]: idx };
+  $('shopName').textContent = it.name;
+  $('shopDesc').textContent = t === 'c' ? `${it.desc} (${it.weight})` : t === 'p' ? 'Color de la carrocería' : it.desc;
+  spreview.set(tryB);
+  renderStats($('shopStats'), tryB);
+  const own = owns(SH.sel), price = priceOf(SH.sel), equipped = base[t] === idx;
+  const btn = $('btnBuy');
+  btn.disabled = (own && equipped) || (!own && account.coins < price);
+  btn.textContent = own ? (equipped ? 'Equipado' : 'Equipar') : `Comprar · 🪙 ${price}`;
+  $('shopMsg').className = 'note err';
+  $('shopMsg').textContent = !own && account.coins < price ? `Te faltan ${price - account.coins} 🪙. ¡A correr!` : '';
+}
+$('btnBuy').onclick = async () => {
+  click();
+  const key = SH.sel, [t, si] = key.split(':');
+  const equip = () => { S.builds[0] = normBuild({ ...S.builds[0], [t]: +si }); saveBuild(0, S.builds[0]); };
+  if (owns(key)) { equip(); renderShop(); return; }
+  $('btnBuy').disabled = true;
+  try {
+    await account.buy(key);
+    audio.sfx('coin'); equip(); renderShop();
+    $('shopMsg').className = 'note ok'; $('shopMsg').textContent = '¡Desbloqueado y equipado!';
+  } catch (e) { renderShop(); $('shopMsg').className = 'note err'; $('shopMsg').textContent = e.message; }
+};
+$('btnShop').onclick = () => { click(); openShop(); };
+$('btnShopBack').onclick = () => { click(); show('title'); };
+
+/** Cambia en memoria (sin guardar) las piezas que esta cuenta no tiene, para que tu elección vuelva al entrar con tu cuenta. */
+function fixOwnedBuilds() {
+  S.builds = S.builds.map((b, p) => fixBuild(normBuild(loadBuildRaw(p) || b), owns));
+}
+function loadBuildRaw(p) { try { const v = JSON.parse(localStorage.getItem('kartopia.build.' + p)); return v ? normBuild(v) : null; } catch { return null; } }
+fixOwnedBuilds(); updateAcct();
+account.init().then(() => { fixOwnedBuilds(); updateAcct(); });
+
 // ganchos de depuración para pruebas automáticas
-window.__kart = { S, startRace, show, getTrack, buildSetup, openOnline };
+window.__kart = { S, gfx, startRace, show, getTrack, buildSetup, openOnline, account };
 
 // enlace de invitación: ?sala=CODIGO
 const salaParam = new URLSearchParams(location.search).get('sala');
