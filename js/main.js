@@ -15,6 +15,7 @@ const audio = new GameAudio();
 const input = new Input();
 const gfx = new GameRenderer($('game'));
 const preview = new KartPreview($('preview'));
+const lpreview = new KartPreview($('lpreview'));
 
 const DIFFS = [
   { id: 'facil', name: 'Fácil', skill: [0.84, 0.9] },
@@ -100,15 +101,7 @@ function buildSetup() {
   $('cname').style.color = S.players === 2 ? PCOLORS[S.picking] : '';
   $('cdesc').textContent = c.desc;
   preview.set(c);
-  const b = statBars(c.stats);
-  $('stats').innerHTML = '';
-  for (const [k, label] of [['velocidad', 'Velocidad'], ['aceleracion', 'Aceleración'], ['manejo', 'Manejo']]) {
-    const row = document.createElement('div'); row.className = 'stat';
-    const sp = document.createElement('span'); sp.textContent = label; row.appendChild(sp);
-    const bar = document.createElement('div'); bar.className = 'bar';
-    for (let i = 1; i <= 5; i++) { const e = document.createElement('i'); if (i <= b[k]) e.className = 'on'; bar.appendChild(e); }
-    row.appendChild(bar); $('stats').appendChild(row);
-  }
+  renderStats($('stats'), c);
   $('ctrlHelp').innerHTML = S.players === 2
     ? '<b style="color:#ffd23f">J1:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espacio</kbd> derrape · <kbd>E</kbd> objeto<br>' +
       '<b style="color:#22d3ee">J2:</b> flechas · <kbd>Shift dcho.</kbd> o <kbd>Ctrl dcho.</kbd> derrape · <kbd>Enter</kbd> o <kbd>-</kbd> objeto<br>' +
@@ -196,6 +189,18 @@ function makeOnlineRacers() {
   return grid;
 }
 
+function renderStats(el, c) {
+  const b = statBars(c.stats);
+  el.innerHTML = '';
+  for (const [k, label] of [['velocidad', 'Velocidad'], ['aceleracion', 'Aceleración'], ['manejo', 'Manejo']]) {
+    const row = document.createElement('div'); row.className = 'stat';
+    const sp = document.createElement('span'); sp.textContent = label; row.appendChild(sp);
+    const bar = document.createElement('div'); bar.className = 'bar';
+    for (let i = 1; i <= 5; i++) { const e = document.createElement('i'); if (i <= b[k]) e.className = 'on'; bar.appendChild(e); }
+    row.appendChild(bar); el.appendChild(row);
+  }
+}
+
 function buildHUD(n) {
   const wrap = $('phuds'); wrap.innerHTML = '';
   S.hud = [];
@@ -203,11 +208,11 @@ function buildHUD(n) {
     const d = document.createElement('div');
     d.className = 'phud' + (n > 1 ? ` half p${p}` : '');
     d.innerHTML = '<div class="lap"></div><div class="tag"></div><div class="time"></div><div class="itembox"></div><div class="itemname"></div>' +
-      '<canvas class="minimap" width="400" height="400"></canvas><div class="speed"></div><div class="pos"></div><div class="msg"></div>';
+      '<canvas class="minimap" width="400" height="400"></canvas><div class="speed"></div><div class="pos"></div><div class="msg"></div><div class="rank"></div>';
     wrap.appendChild(d);
     const q = (c) => d.querySelector('.' + c);
     const h = { el: d, lap: q('lap'), tag: q('tag'), time: q('time'), item: q('itembox'), itemname: q('itemname'), mm: q('minimap'),
-      speed: q('speed'), pos: q('pos'), msg: q('msg'), msgT: 0, lastIcon: '' };
+      speed: q('speed'), pos: q('pos'), msg: q('msg'), rank: q('rank'), rankKey: '', msgT: 0, lastIcon: '' };
     if (n > 1) { h.tag.textContent = `JUGADOR ${p + 1}`; h.tag.style.background = PCOLORS[p]; h.tag.style.color = '#14102a'; }
     else h.tag.style.display = 'none';
     S.hud.push(h);
@@ -353,6 +358,7 @@ function updateHUD(dt) {
     if (icon !== h.lastIcon) { h.item.textContent = icon; if (p.roulette > 0) audio.sfx('roulette'); h.lastIcon = icon; }
     h.itemname.textContent = name;
     if (h.msgT > 0) { h.msgT -= dt; if (h.msgT <= 0) h.msg.style.opacity = 0; }
+    updateRank(h, race, p);
     // mini-mapa
     const g = h.mm.getContext('2d');
     g.clearRect(0, 0, 400, 400); g.drawImage(S.mmBase, 0, 0);
@@ -365,6 +371,23 @@ function updateHUD(dt) {
       g.lineWidth = me ? 6 : hum >= 0 ? 5 : 3;
       g.strokeStyle = hum >= 0 ? (S.humanIds.length > 1 ? PCOLORS[hum] : '#fff36b') : '#fff'; g.stroke();
     }
+  });
+}
+
+/** Clasificación compacta arriba a la izquierda (solo se redibuja cuando cambia). */
+function updateRank(h, race, me) {
+  const rows = [...race.karts].sort((a, b) => a.place - b.place);
+  const key = rows.map((k) => k.id + (k.finished ? 'f' : '')).join(',');
+  if (key === h.rankKey) return;
+  h.rankKey = key; h.rank.innerHTML = '';
+  rows.forEach((k, i) => {
+    const r = document.createElement('div');
+    const hum = k.id === me.id ? 'me' : (k.isPlayer || k.pid || humanIdx(k.id) >= 0) ? 'hum' : '';
+    r.className = [hum, k.finished ? 'fin' : ''].join(' ');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = i + 1;
+    const dot = document.createElement('i'); dot.style.background = hex(k.char.body);
+    const nm = document.createElement('span'); nm.textContent = String(k.name || '').slice(0, 12);
+    r.append(n, dot, nm); h.rank.appendChild(r);
   });
 }
 
@@ -557,8 +580,10 @@ function backToLobby() {
   if (!S.online) return;
   S.race = null; S.cup = null; audio.stopMusic(); audio.engine(0, false, false);
   $('hud').classList.remove('on'); input.enabled = false;
+  S.online.lobby.players.forEach((p) => { p.ready = false; });
   S.online.net.broadcast({ t: 'toLobby' });
-  showLobby();
+  show('lobby');
+  broadcastLobby();
 }
 
 // ---- anfitrión ----
@@ -581,13 +606,16 @@ function hostOnMsg(pid, m) {
     if (S.race || S.screen === 'results' || S.screen === 'podiumScr') { O.net.send(pid, { t: 'deny', reason: 'La partida ya ha empezado. Entra cuando volváis a la sala.' }); O.net.kick(pid); return; }
     if (L.players.length >= MAX_ONLINE) { O.net.send(pid, { t: 'deny', reason: `La sala está llena (máximo ${MAX_ONLINE}).` }); O.net.kick(pid); return; }
     L.players = L.players.filter((p) => p.pid !== pid);
-    L.players.push({ pid, name: cleanName(String(m.name || '')), char: freeChar(Number(m.char) || 0, pid) });
+    L.players.push({ pid, name: cleanName(String(m.name || '')), char: freeChar(Number(m.char) || 0, pid), ready: false });
     audio.sfx('gotItem');
     broadcastLobby();
   } else if (m.t === 'char') {
     const pl = L.players.find((p) => p.pid === pid);
     const c = Number(m.char);
-    if (pl && c >= 0 && c < CHARACTERS.length && freeChar(c, pid) === c) { pl.char = c; broadcastLobby(); }
+    if (pl && !pl.ready && c >= 0 && c < CHARACTERS.length && freeChar(c, pid) === c) { pl.char = c; broadcastLobby(); }
+  } else if (m.t === 'ready') {
+    const pl = L.players.find((p) => p.pid === pid);
+    if (pl && !S.race) { pl.ready = !!m.v; audio.sfx(pl.ready ? 'gotItem' : 'click'); broadcastLobby(); }
   } else if (m.t === 'p') {
     const k = S.race?.karts.find((x) => x.pid === pid && x.remote);
     if (k && Array.isArray(m.k) && m.k.length >= 14 && m.k.every(Number.isFinite)) { O.poses.set(k.id, m.k); O.seen.set(pid, performance.now()); }
@@ -760,6 +788,10 @@ function showLobby() {
     const nm = document.createElement('b'); nm.textContent = p.name; row.appendChild(nm);
     row.appendChild(document.createTextNode(' · ' + CHARACTERS[p.char].name));
     if (p.pid === 'host') { const t = document.createElement('span'); t.className = 'ptag'; t.textContent = 'anfitrión'; row.appendChild(t); }
+    else {
+      const t = document.createElement('span'); t.className = 'ptag ' + (p.ready ? 'ok' : 'wait'); t.textContent = p.ready ? '✓ listo' : 'eligiendo…'; row.appendChild(t);
+      if (p.ready) row.classList.add('rdy');
+    }
     if (p.pid === O.myPid) { const t = document.createElement('span'); t.className = 'ptag me'; t.textContent = 'tú'; row.appendChild(t); }
     pl.appendChild(row);
   });
@@ -768,21 +800,38 @@ function showLobby() {
   CHARACTERS.forEach((c, i) => {
     const d = document.createElement('div');
     const taken = L.players.some((p) => p.char === i && p.pid !== O.myPid);
-    d.className = 'char' + (me && me.char === i ? ' sel' : '') + (taken ? ' taken' : '');
+    const locked = me && me.ready;
+    d.className = 'char' + (me && me.char === i ? ' sel' : '') + (taken || (locked && me.char !== i) ? ' taken' : '');
     const sw = document.createElement('div'); sw.className = 'sw'; sw.style.background = `linear-gradient(135deg, ${hex(c.head)}, ${hex(c.body)})`;
     d.appendChild(sw); d.appendChild(document.createTextNode(c.name));
     d.onclick = () => {
-      if (taken) return;
+      if (taken || locked) return;
       click(); S.chars[0] = i;
       if (O.role === 'host') { const h = L.players.find((p) => p.pid === 'host'); h.char = i; broadcastLobby(); showLobby(); }
       else O.net.toHost({ t: 'char', char: i });
     };
     lc.appendChild(d);
   });
+  // detalles del personaje elegido
+  const mc = CHARACTERS[me ? me.char : S.chars[0]];
+  if (lpreview.cur !== mc) { lpreview.set(mc); lpreview.cur = mc; }
+  $('lcname').textContent = mc.name; $('lcdesc').textContent = mc.desc;
+  renderStats($('lstats'), mc);
   const isHost = O.role === 'host';
   $('lhost').style.display = isHost ? '' : 'none';
   $('lwait').style.display = isHost ? 'none' : '';
   $('btnGo').style.display = isHost ? '' : 'none';
+  $('btnReady').style.display = isHost ? 'none' : '';
+  const guests = L.players.filter((p) => p.pid !== 'host');
+  const nReady = guests.filter((p) => p.ready).length;
+  if (isHost) {
+    const all = nReady === guests.length;
+    $('btnGo').disabled = !all;
+    $('btnGo').textContent = all ? '¡EMPEZAR!' : `LISTOS ${nReady}/${guests.length}`;
+  } else {
+    $('btnReady').textContent = me && me.ready ? 'CANCELAR LISTO' : '¡LISTO!';
+    $('btnReady').className = 'btn' + (me && me.ready ? ' ghost' : '');
+  }
   $('lsummary').textContent = `${MODES.find((m) => m.id === L.mode).name} · ${L.mode === 'carrera' ? TRACKS[L.trackId].name + ' · ' : ''}${DIFFS[L.diff].name}`;
   if (isHost) {
     const md = $('lmodes'); md.innerHTML = '';
@@ -804,6 +853,7 @@ function showLobby() {
 function hostStart() {
   const O = S.online; if (!O || O.role !== 'host') return;
   const L = O.lobby;
+  if (L.players.some((p) => p.pid !== 'host' && !p.ready)) return;
   S.diff = L.diff;
   if (L.mode === 'copa') { S.cup = { points: new Map(), idx: 0 }; startRace(TRACK_ORDER[0]); }
   else { S.cup = null; startRace(L.trackId); }
@@ -816,6 +866,11 @@ $('ocode').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom(
 $('btnOBack').onclick = () => { click(); show('title'); };
 $('btnLeave').onclick = () => { click(); leaveOnline(); };
 $('btnGo').onclick = () => { click(); hostStart(); };
+$('btnReady').onclick = () => {
+  const O = S.online; if (!O || O.role !== 'client' || !O.lobby) return;
+  const me = O.lobby.players.find((p) => p.pid === O.myPid); if (!me) return;
+  click(); me.ready = !me.ready; O.net.toHost({ t: 'ready', v: me.ready }); showLobby();
+};
 $('btnCopy').onclick = async () => {
   click();
   const link = $('llink').value;
@@ -856,6 +911,8 @@ function frame(now) {
     gfx.render();
   } else if (S.screen === 'setup') {
     preview.draw(dt);
+  } else if (S.screen === 'lobby') {
+    lpreview.draw(dt);
   }
 }
 requestAnimationFrame(frame);

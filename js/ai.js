@@ -33,7 +33,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
   let maxCurv = 0;
   for (let j = 0; j <= look + 10; j += 3) maxCurv = Math.max(maxCurv, Math.abs(tr.samples[(i + j) % tr.N].curv));
   const need = (maxCurv / 15) * k.speed;
-  const avail = k.stats.handling * (k.drift.dir ? 1.2 : 1 - 0.5 * Math.min(1, k.speed / 28));
+  const avail = k.stats.handling * (k.drift.dir ? 0.88 : 1 - 0.5 * Math.min(1, k.speed / 28));
   const nearEdge = Math.abs(k.lateral) > tr.half - 1.5;
   if (need > avail * (nearEdge ? 0.85 : 1.1)) {
     ctrl.throttle = 0;

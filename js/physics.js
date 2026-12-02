@@ -88,9 +88,13 @@ export function stepKart(kart, ctrl, track, dtIn) {
   const spdF = Math.min(1, Math.abs(kart.speed) / 7) * Math.sign(kart.speed || 1);
   let turn;
   // Giro normal limitado a alta velocidad (≈50 % a tope): las curvas cerradas piden derrape.
-  // Derrapando se gira más: hacia dentro ≈1.3×, neutro ≈0.75×, abriendo ≈0.17× del manejo base.
-  if (d.dir !== 0) turn = st.handling * 1.15 * (0.65 * d.dir + 0.5 * ctrl.steer);
-  else turn = st.handling * ctrl.steer * (1 - 0.5 * Math.min(1, Math.abs(kart.speed) / 28));
+  // Derrapando: hacia dentro ≈0.9×, neutro ≈0.47×, contravolante ≈0.05× (casi recto) del manejo base.
+  // El volante solo se nota de forma gradual (driftSteer) para que el derrape sea controlable.
+  if (d.dir !== 0) {
+    kart.driftSteer = (kart.driftSteer || 0) + (ctrl.steer - (kart.driftSteer || 0)) * Math.min(1, 6 * dt);
+    turn = st.handling * (0.47 * d.dir + 0.42 * kart.driftSteer);
+  } else kart.driftSteer = ctrl.steer;
+  if (d.dir === 0) turn = st.handling * ctrl.steer * (1 - 0.5 * Math.min(1, Math.abs(kart.speed) / 28));
   if (kart.airborne) turn *= 0.35;
   kart.heading = wrapAngle(kart.heading - turn * spdF * dt);
   kart.slide += ((d.dir ? d.dir * 0.42 : 0) - kart.slide) * Math.min(1, 8 * dt);

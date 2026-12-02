@@ -100,6 +100,20 @@
   #ocode { text-transform:uppercase; letter-spacing:4px; font-family:'Bungee'; }
   .lbl { font-weight:900; color:var(--yellow); margin:14px 0 6px; display:block; font-family:'Bungee'; font-size:14px; }
   #lobby .wrap { display:grid; grid-template-columns: 1.2fr 1fr; gap:20px; width:min(1100px, 94vw); max-height:92vh; }
+  .phud .rank { position:absolute; left:20px; top:58px; padding:5px 8px; border-radius:10px; background:#0c0a2259; font:800 12px/1.3 'Nunito',sans-serif; min-width:120px; }
+  .phud .rank div { display:flex; align-items:center; gap:6px; white-space:nowrap; opacity:.85; }
+  .phud .rank .n { width:14px; text-align:right; font-family:'Bungee'; font-weight:400; font-size:11px; opacity:.8; }
+  .phud .rank i { width:8px; height:8px; border-radius:50%; flex:none; }
+  .phud .rank .hum { opacity:1; color:#fff36b; } .phud .rank .me { opacity:1; color:#fff36b; text-shadow:0 0 6px #fff36b88; }
+  .phud .rank .fin::after { content:'🏁'; font-size:10px; }
+  .phud.half .rank { top:62px; font-size:10px; min-width:100px; padding:3px 6px; } .phud.half .rank i { width:6px; height:6px; }
+  .lp.rdy { box-shadow: inset 3px 0 0 #4ade80; }
+  .ptag.ok { background:#4ade80; color:#0b2a14; } .ptag.wait { background:#ffffff18; color:#cfc8ff; }
+  .btn:disabled { filter:grayscale(.8); opacity:.55; cursor:not-allowed; transform:none !important; }
+  #lcharInfo { display:flex; gap:12px; align-items:center; margin-top:10px; padding:8px; border-radius:12px; background:#ffffff0c; }
+  #lpreview { width:170px; height:130px; flex:none; }
+  #lcname { font-family:'Bungee'; font-size:18px; } #lcdesc { font-weight:800; color:#cfc8ff; font-size:13px; margin-bottom:4px; }
+  #lstats .stat span { width:88px; font-size:12px; } #lstats .bar i { width:16px; }
   .lp { padding:8px 10px; border-radius:10px; background:#ffffff10; margin-bottom:6px; font-weight:800; }
   #lcode { color:var(--cyan); letter-spacing:3px; }
   .note { color:#cfc8ff; font-weight:800; margin-top:10px; font-size:14px; }
@@ -188,6 +202,10 @@
       <div id="lplayers"></div>
       <h3 style="margin-top:12px">Tu personaje</h3>
       <div class="chars" id="lchars"></div>
+      <div id="lcharInfo">
+        <canvas id="lpreview"></canvas>
+        <div><div id="lcname"></div><div id="lcdesc"></div><div id="lstats"></div></div>
+      </div>
     </div>
     <div class="panel sec" style="display:flex;flex-direction:column">
       <div id="lhost">
@@ -195,12 +213,13 @@
         <h3>Dificultad de la IA</h3><div class="opts" id="ldiffs"></div>
         <div id="ltrackSec"><h3>Circuito</h3><div class="tracks" id="ltracks"></div></div>
       </div>
-      <div id="lwait"><h3>Esperando al anfitrión…</h3><div class="note">Elige tu personaje. La carrera empezará cuando el anfitrión pulse «Empezar».</div></div>
+      <div id="lwait"><h3>Esperando al anfitrión…</h3><div class="note">Elige tu personaje y pulsa «¡LISTO!». La carrera empezará cuando todos estéis listos y el anfitrión pulse «Empezar».</div></div>
       <div class="note" id="lsummary"></div>
       <div class="note">Los huecos hasta 8 corredores los rellena la IA. Controles: flechas/WASD, Espacio derrape, X objeto.</div>
       <div class="row" style="margin-top:auto">
         <button class="btn ghost" id="btnLeave">Salir</button>
         <button class="btn" id="btnGo">¡EMPEZAR!</button>
+        <button class="btn" id="btnReady">¡LISTO!</button>
       </div>
     </div>
   </div>
