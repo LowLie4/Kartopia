@@ -5,7 +5,7 @@ export const TRACKS = {
   playa: {
     id: 'playa',
     name: 'Bahía Soleada',
-    width: 18,
+    width: 21,
     theme: 'playa',
     control: [[0, 0], [70, -20], [140, -10], [190, 40], [200, 110], [160, 160], [100, 150], [60, 110],
       [10, 120], [-40, 170], [-110, 160], [-150, 100], [-130, 30], [-70, -5]],
@@ -16,7 +16,7 @@ export const TRACKS = {
   volcan: {
     id: 'volcan',
     name: 'Cráter Ardiente',
-    width: 16,
+    width: 19,
     theme: 'volcan',
     control: [[0, 0], [60, -30], [120, -20], [150, 30], [120, 80], [150, 130], [110, 190], [40, 180],
       [0, 130], [-30, 180], [-100, 170], [-130, 110], [-90, 60], [-120, 10], [-70, -20]],
@@ -27,7 +27,7 @@ export const TRACKS = {
   ciudad: {
     id: 'ciudad',
     name: 'Neón Nocturno',
-    width: 17,
+    width: 20,
     theme: 'ciudad',
     control: [[0, 0], [80, 0], [120, 10], [130, 60], [130, 120], [90, 140], [40, 130], [20, 170],
       [-40, 180], [-90, 160], [-100, 100], [-60, 70], [-100, 30], [-80, -5]],
@@ -36,6 +36,9 @@ export const TRACKS = {
     itemRows: [0.06, 0.42, 0.72],
   },
 };
+
+/** Escala de los circuitos (los puntos de control se definen a escala 1). */
+export const TRACK_SCALE = 1.25;
 
 export const TRACK_ORDER = ['playa', 'volcan', 'ciudad'];
 
@@ -52,7 +55,7 @@ export function wrapAngle(a) {
 }
 
 export function buildTrack(def) {
-  const cp = def.control;
+  const cp = def.control.map(([x, z]) => [x * TRACK_SCALE, z * TRACK_SCALE]);
   const n = cp.length;
   const dense = [];
   for (let i = 0; i < n; i++) {
@@ -99,6 +102,7 @@ export function buildTrack(def) {
     itemRows: def.itemRows.map(toS),
     rampLen: 7, rampHeight: 1.4, padLen: 7,
   };
+  track.coins = placeCoins(track);
   track.nearest = (x, z, hint) => nearest(track, x, z, hint);
   track.sampleAt = (s) => samples[Math.floor(mod(s, length) / step) % N];
   return track;
@@ -140,4 +144,19 @@ export function minSelfDistance(track, gapSamples = 80) {
     }
   }
   return m;
+}
+
+/** Filas de monedas a lo largo del circuito, lejos de rampas, turbos, cajas y la salida. Deterministas. */
+function placeCoins(track) {
+  const L = track.length, out = [];
+  const busy = [...track.ramps, ...track.boostPads, ...track.itemRows];
+  const near = (s) => s < 25 || s > L - 15 || busy.some((b) => Math.abs(mod(s - b + L / 2, L) - L / 2) < 16);
+  const lanes = [-0.22, 0.12, -0.05, 0.25, -0.15, 0.05];
+  let row = 0;
+  for (let s0 = 30; s0 < L - 20; s0 += 42) {
+    if (near(s0) || near(s0 + 9)) continue;
+    const lat = lanes[row++ % lanes.length] * track.width;
+    for (let j = 0; j < 4; j++) out.push({ s: s0 + j * 3, lat });
+  }
+  return out;
 }

@@ -4,6 +4,8 @@ import { wrapAngle, mod } from './track.js';
 export const MAX_DT = 1 / 30;
 export const GRAVITY = 28;
 export const DRIFT_LV1 = 0.9, DRIFT_LV2 = 2.0;
+export const MAX_COINS = 10, COIN_BONUS = 0.005; // +0,5 % de velocidad punta por moneda (máx. +5 %)
+export const TRICK_WINDOW = 0.45; // último 45 % de la rampa (o justo al despegar) para el truco
 
 export function clampDt(dt) { return Math.max(0, Math.min(dt, MAX_DT)); }
 
@@ -14,7 +16,8 @@ export function makeKart(id, stats, x, z, heading) {
     id, stats, x, z, y: 0, vy: 0, heading, speed: 0,
     drift: { dir: 0, charge: 0 }, boost: 0, spin: 0, shrink: 0, shield: 0,
     topMul: 1, hint: -1, s: 0, lateral: 0, onRamp: false, airborne: false,
-    offroad: false, wallHit: 0, events: [],
+    offroad: false, wallHit: 0, events: [], coins: 0,
+    prevDriftBtn: false, driftLock: false, rampRel: 0, airT: 0, trick: 0, trickFail: false, trickAnim: 0,
     // visuales
     slide: 0, tilt: 0,
   };
@@ -43,7 +46,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   if (kart.wallHit > 0) kart.wallHit -= dt;
 
   // --- velocidad longitudinal ---
-  let top = st.top * kart.topMul * (kart.shrink > 0 ? 0.72 : 1);
+  let top = st.top * kart.topMul * (kart.shrink > 0 ? 0.72 : 1) * (1 + COIN_BONUS * Math.min(MAX_COINS, kart.coins || 0));
   if (kart.offroad && kart.boost <= 0) top *= 0.55;
   if (kart.boost > 0) {
     top *= 1.32;
@@ -67,8 +70,22 @@ export function stepKart(kart, ctrl, track, dtIn) {
 
   // --- derrape ---
   const d = kart.drift;
+  const pressed = ctrl.drift && !kart.prevDriftBtn;
+  kart.prevDriftBtn = !!ctrl.drift;
+  if (!ctrl.drift) kart.driftLock = false;
+  // truco en rampa: pulsar derrape al final de la rampa (o justo al despegar) → turbo al aterrizar
+  if (pressed && (kart.onRamp || (kart.airborne && kart.airT < 0.18))) {
+    const inWindow = kart.airborne || kart.rampRel >= 1 - TRICK_WINDOW;
+    if (inWindow && !kart.trickFail && !kart.trick) { kart.trick = 1; kart.trickAnim = 0.55; kart.events.push('trick'); }
+    else if (!inWindow) kart.trickFail = true; // demasiado pronto: sin truco en este salto
+    kart.driftLock = true;
+  }
+  // tocar la tierra del borde cancela el derrape (sin mini-turbo)
+  if (d.dir !== 0 && kart.offroad && kart.boost <= 0) {
+    d.dir = 0; d.charge = 0; kart.driftLock = true; kart.events.push('driftCancel');
+  }
   if (d.dir === 0) {
-    if (ctrl.drift && grounded && Math.abs(ctrl.steer) > 0.25 && kart.speed > 10) {
+    if (ctrl.drift && !kart.driftLock && grounded && !kart.onRamp && !kart.offroad && Math.abs(ctrl.steer) > 0.25 && kart.speed > 10) {
       d.dir = Math.sign(ctrl.steer); d.charge = 0;
       if (!kart.airborne) kart.vy = 3.2; // saltito
       kart.events.push('driftStart');
@@ -97,6 +114,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   if (d.dir === 0) turn = st.handling * ctrl.steer * (1 - 0.5 * Math.min(1, Math.abs(kart.speed) / 28));
   if (kart.airborne) turn *= 0.35;
   kart.heading = wrapAngle(kart.heading - turn * spdF * dt);
+  if (kart.trickAnim > 0) kart.trickAnim = Math.max(0, kart.trickAnim - dt);
   kart.slide += ((d.dir ? d.dir * 0.42 : 0) - kart.slide) * Math.min(1, 8 * dt);
   kart.tilt += ((-ctrl.steer * Math.min(1, kart.speed / 20) * 0.08) - kart.tilt) * Math.min(1, 6 * dt);
 
@@ -137,23 +155,26 @@ export function stepKart(kart, ctrl, track, dtIn) {
       const rel = mod(n.s - r, track.length);
       if (rel < track.rampLen) {
         const h = track.rampHeight * rel / track.rampLen;
-        if (kart.y <= h + 0.3) { inRamp = true; kart.y = h; kart.vy = 0; }
+        if (kart.y <= h + 0.3) { inRamp = true; kart.y = h; kart.vy = 0; kart.rampRel = rel / track.rampLen; }
       }
     }
   }
   if (kart.onRamp && !inRamp && kart.speed > 5) {
     kart.vy = 4 + kart.speed * 0.22;
-    kart.airborne = true;
+    kart.airborne = true; kart.airT = 0;
     kart.events.push('jump');
   }
+  if (inRamp && !kart.onRamp && !kart.airborne) { kart.trick = 0; kart.trickFail = false; }
   kart.onRamp = inRamp;
+  if (kart.airborne) kart.airT += dt;
   if (!inRamp) {
     if (kart.y > 0 || kart.vy > 0) {
       kart.vy -= GRAVITY * dt;
       kart.y += kart.vy * dt;
       if (kart.y <= 0) {
         if (kart.airborne) kart.events.push('land');
-        kart.y = 0; kart.vy = 0; kart.airborne = false;
+        if (kart.trick) { kart.boost = Math.max(kart.boost, 1.0); kart.events.push('trickBoost'); }
+        kart.y = 0; kart.vy = 0; kart.airborne = false; kart.trick = 0; kart.trickFail = false;
       }
     }
   }

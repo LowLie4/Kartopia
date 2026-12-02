@@ -66,6 +66,11 @@
     background:#0008; border:4px solid #fff; display:flex; align-items:center; justify-content:center; font-size:54px; box-shadow:0 0 0 4px #ff2f86; }
   .phud .itemname { position:absolute; left:50%; top:116px; transform:translateX(-50%); font-weight:900; font-size:14px; text-shadow:0 2px 3px #000; white-space:nowrap; }
   .phud .minimap { position:absolute; left:18px; bottom:18px; width:200px; height:200px; }
+  .phud .coins { position:absolute; right:30px; bottom:150px; font-family:'Bungee'; font-size:22px; color:#ffd23f; -webkit-text-stroke:1px #5a3a00; paint-order:stroke fill; transition:transform .1s; }
+  .phud .coins.max { color:#fff36b; text-shadow:0 0 10px #ffc81e; }
+  .phud .coins.pop { animation: coinpop .25s ease-out; }
+  @keyframes coinpop { 0% { transform:scale(1.35); } 100% { transform:scale(1); } }
+  .phud.half .coins { bottom:100px; font-size:16px; }
   .phud .speed { position:absolute; right:30px; bottom:122px; font-family:'Bungee'; font-size:22px; opacity:.85; -webkit-text-stroke:1px #3a0d5c; paint-order: stroke fill; }
   .phud .msg { position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); font-family:'Bungee'; font-size:54px; text-align:center;
     color:#fff; -webkit-text-stroke:3px #3a0d5c; paint-order:stroke fill; text-shadow:0 5px 0 #3a0d5c; opacity:0; transition: opacity .2s; white-space:nowrap; }

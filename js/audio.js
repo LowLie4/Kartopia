@@ -79,6 +79,9 @@ export class GameAudio {
       case 'lap': [523, 659, 784].forEach((f, i) => this.tone(f, 0.18, 'square', 0.18, 0, i * 0.1)); break;
       case 'finalLap': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.2, 'square', 0.2, 0, i * 0.12)); break;
       case 'finish': [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.3, 'square', 0.2, 0, i * 0.14)); break;
+      case 'coin': this.tone(1320, 0.06, 'square', 0.12); this.tone(1980, 0.12, 'square', 0.12, 0, 0.05); break;
+      case 'trick': this.tone(600, 0.18, 'triangle', 0.22, 2.2); this.noiseBurst(0.15, 0.15, 3000, 'highpass'); break;
+      case 'driftCancel': this.noiseBurst(0.2, 0.22, 500); break;
       case 'click': this.tone(700, 0.05, 'triangle', 0.15); break;
     }
   }

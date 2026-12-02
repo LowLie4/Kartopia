@@ -110,7 +110,7 @@ test('cup points', () => { assert.deepEqual(CUP_POINTS, [10, 8, 6, 5, 4, 3, 2, 1
 for (const id of Object.keys(TRACKS)) {
   test(`AI finishes a 3-lap race on ${id}`, () => {
     const t = tracks[id];
-    const racers = Array.from({ length: 8 }, (_, i) => ({ id: i, name: 'k' + i, stats: STATS, skill: 0.92 + i * 0.01, isPlayer: i === 0 }));
+    const racers = Array.from({ length: 8 }, (_, i) => ({ id: i, name: 'k' + i, stats: STATS, skill: 0.92 + i * 0.01, isPlayer: true }));
     const r = rng(3);
     const race = createRace(t, racers, r);
     const controls = new Map();
@@ -165,4 +165,48 @@ test('projectiles and hazards get unique ids', () => {
   const ids = [...race.projectiles, ...race.hazards].map((o) => o.id);
   assert.equal(ids.length, 2);
   assert.equal(new Set(ids).size, 2);
+});
+
+test('coins: pick-up raises top speed slightly and hits drop 3', () => {
+  const racers = [{ id: 0, name: 'a', stats: STATS, isPlayer: true }];
+  const race = createRace(tr, racers);
+  assert.ok(race.coins.length >= 20);
+  const k = race.karts[0];
+  const c = race.coins[0];
+  k.x = c.x; k.z = c.z; race.phase = 'racing';
+  updateRace(race, 1 / 60, new Map());
+  assert.equal(k.coins, 1); assert.equal(c.active, false);
+  const a = kartAt(100, 0, 0), b = kartAt(100, 0, 0); b.coins = 10;
+  for (let i = 0; i < 600; i++) { stepKart(a, ctl({ throttle: 1 }), tr, 1 / 60); stepKart(b, ctl({ throttle: 1 }), tr, 1 / 60); }
+  assert.ok(b.speed > a.speed * 1.03 && b.speed < a.speed * 1.08, `${a.speed} vs ${b.speed}`);
+  b.coins = 5; race.karts[0].coins = 5; hitKart(race, race.karts[0], 'test');
+  assert.equal(race.karts[0].coins, 2);
+});
+
+test('drift is cancelled on the dirt and needs a new press', () => {
+  const k = kartAt(60, 0, 25);
+  stepKart(k, ctl({ throttle: 1, steer: 1, drift: true }), tr, 1 / 60);
+  assert.notEqual(k.drift.dir, 0);
+  k.offroad = true;
+  stepKart(k, ctl({ throttle: 1, steer: 1, drift: true }), tr, 1 / 60);
+  assert.equal(k.drift.dir, 0);
+  const p = tr.sampleAt(k.s); k.x = p.x; k.z = p.z; k.offroad = false;
+  for (let i = 0; i < 5; i++) stepKart(k, ctl({ throttle: 1, steer: 1, drift: true }), tr, 1 / 60);
+  assert.equal(k.drift.dir, 0, 'holding the button must not restart the drift');
+});
+
+test('ramp trick: late press boosts on landing, early press does not', () => {
+  const run = (pressAt) => {
+    const k = kartAt(tr.ramps[0] - 20, 0, 26);
+    let boosted = false;
+    for (let i = 0; i < 240; i++) {
+      const press = k.onRamp && k.rampRel >= pressAt;
+      stepKart(k, ctl({ throttle: 1, drift: press }), tr, 1 / 60);
+      if (k.events.includes('trickBoost')) boosted = true;
+      k.events.length = 0;
+    }
+    return boosted;
+  };
+  assert.equal(run(0.7), true);
+  assert.equal(run(0.0), false);
 });

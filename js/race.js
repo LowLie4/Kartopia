@@ -1,5 +1,5 @@
 // Carrera: vueltas, posiciones, cajas de objetos, proyectiles, colisiones. Lógica pura.
-import { stepKart, makeKart, clampDt, NO_INPUT } from './physics.js';
+import { stepKart, makeKart, clampDt, NO_INPUT, MAX_COINS } from './physics.js';
 import { mod, wrapAngle } from './track.js';
 
 export const LAPS = 3;
@@ -64,8 +64,12 @@ export function createRace(track, racers, rng = Math.random) {
       boxes.push({ x: p.x + p.nx * f * track.width, z: p.z + p.nz * f * track.width, active: true, t: 0 });
     }
   }
+  const coins = (track.coins || []).map((c) => {
+    const p = track.sampleAt(c.s);
+    return { x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, active: true, t: 0 };
+  });
   return {
-    track, karts, boxes, projectiles: [], hazards: [], effects: [],
+    track, karts, boxes, coins, projectiles: [], hazards: [], effects: [],
     time: 0, raceTime: 0, phase: 'countdown', countdown: 3.999, endTimer: -1,
     events: [], rng, laps: LAPS, finishCount: 0, nextId: 1,
   };
@@ -82,12 +86,15 @@ export function standings(race) {
 function emit(race, type, kart, extra) { race.events.push({ type, kart: kart?.id ?? -1, ...extra }); }
 
 export const HIT_IMMUNITY = 1.3;
+export const COINS_LOST_ON_HIT = 3, COIN_RESPAWN = 10;
 export function hitKart(race, k, cause) {
   if (k.spin > 0 || race.time - (k.lastHit ?? -99) < HIT_IMMUNITY) return false;
   if (k.shield > 0) { k.shield = 0; k.lastHit = race.time - HIT_IMMUNITY + 0.3; emit(race, 'block', k); return false; }
   k.lastHit = race.time;
   k.spin = 1.15; k.speed *= 0.3; k.boost = 0; k.drift.dir = 0; k.drift.charge = 0;
-  emit(race, 'hit', k, { cause });
+  const lost = Math.min(COINS_LOST_ON_HIT, k.coins || 0);
+  k.coins = (k.coins || 0) - lost;
+  emit(race, 'hit', k, { cause, lost });
   return true;
 }
 
@@ -142,6 +149,19 @@ function updateItems(race, dt) {
           k.roulette = 1.2;
           k.pendingItem = rollItem(order.indexOf(k), karts.length, race.rng);
         }
+        break;
+      }
+    }
+  }
+  // monedas
+  for (const c of race.coins) {
+    if (!c.active) { c.t -= dt; if (c.t <= 0) c.active = true; continue; }
+    for (const k of karts) {
+      if (k.y > 2.5 || k.spin > 0) continue;
+      if ((k.x - c.x) ** 2 + (k.z - c.z) ** 2 < 1.9 ** 2) {
+        c.active = false; c.t = COIN_RESPAWN;
+        if ((k.coins || 0) < MAX_COINS) k.coins = (k.coins || 0) + 1;
+        emit(race, 'coin', k, { n: k.coins });
         break;
       }
     }

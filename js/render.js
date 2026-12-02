@@ -1,13 +1,16 @@
 // Render 3D con Three.js: pista, decorado, karts, objetos, partículas y cámara.
 import * as THREE from 'three';
-import { DRIFT_LV1, DRIFT_LV2 } from './physics.js';
+import { DRIFT_LV1, DRIFT_LV2, TRICK_WINDOW } from './physics.js';
+
+/** Tamaño de los karts en carrera (la vista previa los muestra a tamaño completo). */
+export const KART_SCALE = 0.85;
 
 const THEMES = {
-  playa: { sky: 0x8fd3ff, fog: [0x9fdcff, 140, 520], ground: 0xe8d39a, shoulder: 0xcdb36d, wallA: '#ffffff', wallB: '#2f7bff',
+  playa: { sky: 0x8fd3ff, fog: [0x9fdcff, 160, 620], ground: 0xe8d39a, shoulder: 0xcdb36d, wallA: '#ffffff', wallB: '#2f7bff',
     hemi: [0xffffff, 0xd8c79a, 1.0], sun: [0xfff1d6, 2.2], outer: 0x1aa7d8 },
-  volcan: { sky: 0x2a1020, fog: [0x3a1424, 100, 420], ground: 0x3b2a27, shoulder: 0x5a3b30, wallA: '#1a1a1a', wallB: '#ff7a1a',
+  volcan: { sky: 0x2a1020, fog: [0x3a1424, 110, 480], ground: 0x3b2a27, shoulder: 0x5a3b30, wallA: '#1a1a1a', wallB: '#ff7a1a',
     hemi: [0xffc0a0, 0x502020, 1.3], sun: [0xffb08a, 2.3], outer: 0xff4a10 },
-  ciudad: { sky: 0x070b22, fog: [0x0b1030, 110, 430], ground: 0x1d2027, shoulder: 0x2d3a2c, wallA: '#ff2fb4', wallB: '#22e1ff',
+  ciudad: { sky: 0x070b22, fog: [0x0b1030, 120, 500], ground: 0x1d2027, shoulder: 0x2d3a2c, wallA: '#ff2fb4', wallB: '#22e1ff',
     hemi: [0x8aa0ff, 0x1a1020, 0.7], sun: [0xb8c4ff, 0.9], outer: 0x11131a },
 };
 
@@ -198,7 +201,7 @@ function makeLabel(text) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   // tamaño fijo en pantalla, así no tapa nada aunque el kart esté pegado a la cámara
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: true, transparent: true, sizeAttenuation: false }));
-  sp.scale.set(0.12, 0.03, 1); sp.position.y = 3.0; sp.renderOrder = 10;
+  sp.scale.set(0.12, 0.03, 1); sp.position.y = 2.6; sp.renderOrder = 10;
   return sp;
 }
 
@@ -350,11 +353,15 @@ export class GameRenderer {
     // rampas
     const rampMat = new THREE.MeshStandardMaterial({ map: tex.ramp, roughness: 0.6, side: THREE.DoubleSide });
     const sideMat = std(0x1c3fa8, { side: THREE.DoubleSide });
+    const trickMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
     for (const r of track.ramps) {
       const k0 = Math.round(r / track.step), k1 = k0 + Math.round(track.rampLen / track.step);
       const hAt = (k) => track.rampHeight * Math.min(1, (k - k0) * track.step / track.rampLen);
       const top = strip(track, k0, k1, (p, k) => [off(p, H - 1, hAt(k) + 0.05), off(p, -(H - 1), hAt(k) + 0.05)], 2, rampMat);
       top.castShadow = true; top.receiveShadow = true; scene.add(top);
+      // zona de truco (final de la rampa): pulsar derrape aquí da turbo al aterrizar
+      const kt = k0 + Math.round(track.rampLen * (1 - TRICK_WINDOW) / track.step);
+      scene.add(strip(track, kt, k1, (p, k) => [off(p, H - 1.2, hAt(k) + 0.09), off(p, -(H - 1.2), hAt(k) + 0.09)], 1, trickMat));
       for (const s of [1, -1]) scene.add(strip(track, k0, k1, (p, k) => [off(p, s * (H - 1), 0), off(p, s * (H - 1), hAt(k) + 0.05)], 2, sideMat));
       const pe = samples[k1 % N];
       const face = new THREE.Mesh(new THREE.PlaneGeometry((H - 1) * 2, track.rampHeight), sideMat);
@@ -365,6 +372,15 @@ export class GameRenderer {
     this.crystalGeo = new THREE.OctahedronGeometry(0.9, 0);
     this.crystalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x7a3cff, emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 });
     this.crystals = [];
+
+    // monedas (una sola malla instanciada)
+    const coinGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.14, 20); coinGeo.rotateX(Math.PI / 2);
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0xffc81e, emissive: 0x7a4a00, emissiveIntensity: 0.5, metalness: 0.7, roughness: 0.3 });
+    const nCoins = Math.max(1, (track.coins || []).length);
+    this.coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, nCoins);
+    this.coinMesh.castShadow = true; this.coinMesh.count = (track.coins || []).length;
+    scene.add(this.coinMesh);
+    this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._sv = new THREE.Vector3(); this._e = new THREE.Euler();
 
     this.buildScenery(track, T, cx, cz);
 
@@ -398,7 +414,7 @@ export class GameRenderer {
     };
     const theme = track.def.theme;
     if (theme === 'playa') {
-      const palms = pick(110, 4);
+      const palms = pick(170, 4);
       const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 7, 7); trunkGeo.translate(0, 3.5, 0);
       inst(trunkGeo, std(0x8b5a2b), palms, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.set((rng() - 0.5) * 0.3, rng() * 6, (rng() - 0.5) * 0.3); o.scale.setScalar(0.8 + rng() * 0.5); });
       const leafGeo = new THREE.ConeGeometry(0.7, 4, 4); leafGeo.rotateZ(Math.PI / 2); leafGeo.translate(2, 0, 0); leafGeo.scale(1, 0.25, 1);
@@ -406,7 +422,7 @@ export class GameRenderer {
       palms.forEach(([x, z]) => { for (let i = 0; i < 6; i++) leaves.push([x, z, i]); });
       inst(leafGeo, std(0x2f9e44), leaves, (o, [x, z, i]) => { o.position.set(x, 6.8, z); o.rotation.set(0, i * 1.05 + x, -0.45); o.scale.setScalar(1); });
       // sombrillas
-      const umb = pick(25, 3);
+      const umb = pick(38, 3);
       const umbGeo = new THREE.ConeGeometry(1.8, 0.8, 8); umbGeo.translate(0, 2.6, 0);
       const um = inst(umbGeo, std(0xffffff), umb, (o, [x, z], i, c) => { o.position.set(x, 0, z); c.set([0xff4d6d, 0x4dabff, 0xffd43b, 0x69db7c][i % 4]); c.__set = true; });
       inst(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 5).translate(0, 1.3, 0), std(0xeeeeee), umb, (o, [x, z]) => { o.position.set(x, 0, z); });
@@ -422,18 +438,18 @@ export class GameRenderer {
       const glow = new THREE.Mesh(new THREE.CircleGeometry(18, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff6a00, fog: false }));
       glow.position.set(vx, 88, vz); scene.add(glow);
       this.volcanoTop = new THREE.Vector3(vx, 90, vz);
-      const rocks = pick(140, 3);
+      const rocks = pick(210, 3);
       inst(new THREE.DodecahedronGeometry(1.6, 0), std(0x4a3a36, { roughness: 1, flatShading: true }), rocks,
         (o, [x, z]) => { o.position.set(x, 0.4, z); o.rotation.set(rng() * 3, rng() * 3, rng() * 3); o.scale.set(0.6 + rng() * 2, 0.5 + rng() * 2.2, 0.6 + rng() * 2); });
-      const pools = pick(18, 8);
+      const pools = pick(26, 8);
       inst(new THREE.CircleGeometry(4, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5a1a }), pools,
         (o, [x, z]) => { o.position.set(x, 0.03, z); o.scale.setScalar(0.6 + rng() * 1.2); }).castShadow = false;
-      const pillars = pick(30, 6);
+      const pillars = pick(45, 6);
       inst(new THREE.CylinderGeometry(1.2, 2.5, 14, 6).translate(0, 7, 0), std(0x2d2220, { flatShading: true }), pillars,
         (o, [x, z]) => { o.position.set(x, 0, z); o.scale.set(1, 0.6 + rng() * 1.4, 1); o.rotation.y = rng() * 3; });
     } else {
       // edificios
-      const blds = pick(160, 7, 70);
+      const blds = pick(240, 7, 70);
       const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
       const winTex = textures().windows;
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: winTex, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 0.9, roughness: 0.8 });
@@ -483,6 +499,16 @@ export class GameRenderer {
       m.rotation.set(this.time * 0.7, this.time * 1.6 + i, 0);
     });
     this.crystalMat.emissive.setHSL((this.time * 0.15) % 1, 0.9, 0.45);
+    if (this.coinMesh && race.coins) {
+      race.coins.forEach((c, i) => {
+        if (i >= this.coinMesh.count) return;
+        this._e.set(0, this.time * 3 + i * 0.4, 0); this._q.setFromEuler(this._e);
+        this._v.set(c.x, 1.0 + Math.sin(this.time * 3 + i) * 0.12, c.z);
+        this._sv.setScalar(c.active ? 1 : 0.0001);
+        this._m4.compose(this._v, this._q, this._sv); this.coinMesh.setMatrixAt(i, this._m4);
+      });
+      this.coinMesh.instanceMatrix.needsUpdate = true;
+    }
     if (this.padTex) this.padTex.offset.y = -this.time * 1.5;
 
     for (const k of race.karts) {
@@ -490,9 +516,11 @@ export class GameRenderer {
       const u = m.userData;
       m.position.set(k.x, k.y, k.z);
       m.rotation.y = k.heading;
-      u.vis.rotation.y = k.slide;
-      u.vis.rotation.z = k.tilt + (k.airborne ? Math.sin(this.time * 8) * 0.03 : 0);
-      const sc = k.shrink > 0 ? 0.5 : 1;
+      // el morro apunta hacia el interior de la curva (derrapando a la derecha mira a la derecha)
+      u.vis.rotation.y = -k.slide;
+      const trick = k.trickAnim > 0 ? (1 - k.trickAnim / 0.55) * Math.PI * 2 : 0; // giro completo al hacer el truco
+      u.vis.rotation.z = k.tilt + trick + (k.airborne ? Math.sin(this.time * 8) * 0.03 : 0);
+      const sc = (k.shrink > 0 ? 0.5 : 1) * KART_SCALE;
       u.vis.scale.lerp(new THREE.Vector3(sc, sc, sc), Math.min(1, dt * 8));
       u.shield.visible = k.shield > 0;
       u.shield.material.opacity = 0.18 + Math.sin(this.time * 6) * 0.06;
@@ -502,7 +530,8 @@ export class GameRenderer {
         const w = u.wheels[i];
         w.children[0].rotation.x += k.speed * dt / 0.4;
         w.children[1].rotation.x = w.children[0].rotation.x; w.children[2].rotation.x = w.children[0].rotation.x;
-        if (i < 2) w.rotation.y = -(k.drift.dir ? k.drift.dir * 0.3 : 0) - (k._steer || 0) * 0.35;
+        // derrapando, las ruedas delanteras contravolantean respecto a la carrocería
+        if (i < 2) w.rotation.y = k.drift.dir ? k.drift.dir * 0.28 - (k._steer || 0) * 0.15 : -(k._steer || 0) * 0.35;
       }
       u.driver.position.y = 0.95 + Math.abs(Math.sin(this.time * 14 + k.id)) * Math.min(0.04, Math.abs(k.speed) * 0.002);
       // partículas

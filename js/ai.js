@@ -48,6 +48,12 @@ export function aiControl(k, race, dt, rng = Math.random) {
   else if (k.drift.dir !== 0) ctrl.drift = (sharp > 0.12 && Math.sign(-curv) === k.drift.dir) || (Math.abs(diff) > 0.25 && Math.sign(-diff) === k.drift.dir);
   else ctrl.drift = sharp > 0.28 && k.speed > 14 && Math.abs(diff) < 0.7 && rng() < 0.5 + k.skill * 0.4;
 
+  // truco en rampa: los buenos pilotos lo clavan más a menudo
+  if (k.onRamp) {
+    if (k.aiTrickRoll === undefined) k.aiTrickRoll = rng() < 0.35 + k.skill * 0.45;
+    ctrl.drift = k.aiTrickRoll && k.rampRel > 0.7;
+  } else if (!k.airborne) k.aiTrickRoll = undefined;
+
   // atascado: marcha atrás
   if (race.phase !== 'countdown' && k.speed < 2 && k.spin <= 0) k.aiStuck += dt; else k.aiStuck = 0;
   if (k.aiStuck > 1.2) { k.aiReverse = 1.0; k.aiStuck = 0; }

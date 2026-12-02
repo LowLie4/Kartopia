@@ -8,7 +8,7 @@ import { GameAudio } from './audio.js';
 import { Input } from './input.js';
 import { Net, netAvailable } from './net.js';
 import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, SnapBuffer, NET_EVENTS } from './online.js';
-import { stepKart } from './physics.js';
+import { stepKart, MAX_COINS } from './physics.js';
 
 const $ = (id) => document.getElementById(id);
 const audio = new GameAudio();
@@ -208,11 +208,11 @@ function buildHUD(n) {
     const d = document.createElement('div');
     d.className = 'phud' + (n > 1 ? ` half p${p}` : '');
     d.innerHTML = '<div class="lap"></div><div class="tag"></div><div class="time"></div><div class="itembox"></div><div class="itemname"></div>' +
-      '<canvas class="minimap" width="400" height="400"></canvas><div class="speed"></div><div class="pos"></div><div class="msg"></div><div class="rank"></div>';
+      '<canvas class="minimap" width="400" height="400"></canvas><div class="coins"></div><div class="speed"></div><div class="pos"></div><div class="msg"></div><div class="rank"></div>';
     wrap.appendChild(d);
     const q = (c) => d.querySelector('.' + c);
     const h = { el: d, lap: q('lap'), tag: q('tag'), time: q('time'), item: q('itembox'), itemname: q('itemname'), mm: q('minimap'),
-      speed: q('speed'), pos: q('pos'), msg: q('msg'), rank: q('rank'), rankKey: '', msgT: 0, lastIcon: '' };
+      speed: q('speed'), pos: q('pos'), msg: q('msg'), rank: q('rank'), rankKey: '', coins: q('coins'), lastCoins: -1, msgT: 0, lastIcon: '' };
     if (n > 1) { h.tag.textContent = `JUGADOR ${p + 1}`; h.tag.style.background = PCOLORS[p]; h.tag.style.color = '#14102a'; }
     else h.tag.style.display = 'none';
     S.hud.push(h);
@@ -328,7 +328,11 @@ function handleEvents(race) {
         if (mine) audio.sfx(e.item === 'turbo' ? 'turbo' : 'use');
         if (e.item === 'rayo') { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); audio.sfx('shrunk'); }
         break;
-      case 'hit': if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
+      case 'hit': if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); if (e.lost) flashMsg(`−${e.lost} 🪙`, 0.9, hi); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
+      case 'coin': if (mine) audio.sfx('coin'); break;
+      case 'trick': if (mine) audio.sfx('trick'); break;
+      case 'trickBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡TRUCO!', 0.8, hi); } break;
+      case 'driftCancel': if (mine) audio.sfx('driftCancel'); break;
       case 'miniturbo2': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡SÚPER TURBO!', 0.8, hi); } break;
       default:
         if (mine && ['box', 'gotItem', 'pad', 'miniturbo1', 'driftStart', 'jump', 'land', 'wall', 'bump', 'block'].includes(e.type)) audio.sfx(e.type);
@@ -352,6 +356,12 @@ function updateHUD(dt) {
     h.lap.textContent = `VUELTA ${Math.min(race.laps, Math.max(1, p.lap + 1))}/${race.laps}`;
     h.time.textContent = fmtTime(p.finished ? p.finishTime : race.raceTime);
     h.speed.textContent = `${Math.round(Math.abs(p.speed) * 3.6)} km/h`;
+    const nc = p.coins || 0;
+    if (nc !== h.lastCoins) {
+      h.coins.textContent = `🪙 ${nc}/${MAX_COINS}`; h.coins.classList.toggle('max', nc >= MAX_COINS);
+      if (h.lastCoins >= 0 && nc > h.lastCoins) { h.coins.classList.remove('pop'); void h.coins.offsetWidth; h.coins.classList.add('pop'); }
+      h.lastCoins = nc;
+    }
     let icon = '', name = '';
     if (p.roulette > 0) icon = ITEM_INFO[ITEM_IDS[(Math.floor(race.time * 14) + i * 3) % ITEM_IDS.length]].icon;
     else if (p.item) { icon = ITEM_INFO[p.item].icon; name = ITEM_INFO[p.item].name; }
@@ -697,6 +707,7 @@ function clientOnSnap(snap) {
   O.buf.push(snap, performance.now() / 1000);
   race.phase = snap.ph; race.countdown = snap.cd; race.raceTime = snap.rt;
   [...snap.b].forEach((c, i) => { if (race.boxes[i]) race.boxes[i].active = c === '1'; });
+  if (snap.c) [...snap.c].forEach((c, i) => { if (race.coins[i]) race.coins[i].active = c === '1'; });
   race.hazards = snap.h.map(([id, x, z]) => ({ id, x, z }));
   race.effects = snap.e.map(([id, type, x, z, t, life, r]) => ({ id, type, x, z, t, life, r }));
   O.projRecv = performance.now() / 1000;
