@@ -11,6 +11,7 @@ import { Net, netAvailable } from './net.js';
 import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, SnapBuffer, PoseBuffer, NET_EVENTS, PROJ_TYPES } from './online.js';
 import { account } from './account.js';
 import { MissionTracker } from './missions.js';
+import { ICONS, fillIcons } from './icons.js';
 import { SHOP_TABS, priceOf, fixBuild, randomOwnedBuild, raceReward } from './shop.js';
 import { updateDraft, stepKart, MAX_COINS, DRAFT_TIME, startCheck, applyStart } from './physics.js';
 const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -28,7 +29,8 @@ const DIFFS = [
   { id: 'normal', name: 'Normal', skill: [0.91, 0.96] },
   { id: 'dificil', name: 'Difícil', skill: [0.97, 1.02] },
 ];
-const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)' }, { id: 'copa3', name: '⚡ Copa Trueno (3 carreras)' }, { id: 'carrera', name: 'Carrera rápida' }, { id: 'crono', name: '⏱ Contrarreloj' }];
+const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)', ico: 'trophy' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)', ico: 'star' },
+  { id: 'copa3', name: 'Copa Trueno (3 carreras)', ico: 'bolt' }, { id: 'carrera', name: 'Carrera rápida', ico: 'flag' }, { id: 'crono', name: 'Contrarreloj', ico: 'stopwatch' }];
 const ONLINE_MODES = () => MODES.filter((m) => m.id !== 'crono');
 const isCrono = () => S.mode === 'crono' && !S.online;
 /** Empieza una copa (si el modo es una copa) o una carrera suelta. */
@@ -63,23 +65,25 @@ function faceImg(ci, size = 22) {
   return im;
 }
 
-const GTABS = [['c', 'Personaje'], ['k', 'Kart'], ['w', 'Ruedas'], ['p', 'Color']];
+const GTABS = [['c', 'Personaje', 'user'], ['k', 'Kart', 'kart'], ['w', 'Ruedas', 'wheel'], ['p', 'Color', 'palette']];
 /**
  * Selector de combinación con pestañas. state = {tab}; onChange(build) se llama con la nueva combinación.
  */
 function renderGarage(tabsEl, gridEl, build, state, onChange, locked = false) {
+  const keep = gridEl.dataset.tab === state.tab ? gridEl.scrollLeft : null; // al elegir, el carrusel no vuelve al principio
   tabsEl.innerHTML = ''; gridEl.innerHTML = '';
-  for (const [id, name] of GTABS) {
-    const t = document.createElement('div'); t.className = 'gtab' + (state.tab === id ? ' sel' : ''); t.textContent = name;
+  for (const [id, name, ic] of GTABS) {
+    const t = document.createElement('div'); t.className = 'gtab' + (state.tab === id ? ' sel' : ''); t.innerHTML = ICONS[ic]; t.append(name);
     t.onclick = () => { click(); state.tab = id; renderGarage(tabsEl, gridEl, build, state, onChange, locked); };
     tabsEl.appendChild(t);
   }
-  const dice = document.createElement('div'); dice.className = 'gtab dice' + (locked ? ' off' : ''); dice.textContent = '🎲 Aleatorio'; dice.title = 'Combinación aleatoria';
+  const dice = document.createElement('div'); dice.className = 'gtab dice' + (locked ? ' off' : ''); dice.innerHTML = ICONS.dice; dice.append('Aleatorio'); dice.title = 'Combinación aleatoria';
   dice.onclick = () => { if (locked) return; click(); onChange(randomOwnedBuild(owns)); };
   tabsEl.appendChild(dice);
   const card = (selected, onPick, key) => {
     const own = owns(key);
     const d = document.createElement('div'); d.className = 'gcard' + (selected ? ' sel' : '') + (locked && !selected ? ' taken' : '') + (own ? '' : ' locked');
+    d.style.setProperty('--i', gridEl.children.length);
     if (!own) { const pr = document.createElement('span'); pr.className = 'price'; pr.textContent = priceOf(key); d.appendChild(pr); }
     d.onclick = () => { if (locked) return; click(); if (own) onPick(); else buyInGarage(d, gridEl, key, onPick); };
     gridEl.appendChild(d); return d;
@@ -106,6 +110,34 @@ function renderGarage(tabsEl, gridEl, build, state, onChange, locked = false) {
     sw.style.background = pt.c == null ? `conic-gradient(${hex(CHARACTERS[build.c].body)} 0 50%, ${hex(CHARACTERS[build.c].head)} 0)` : hex(pt.c);
     d.appendChild(sw); label(d, pt.name);
   });
+  carouselAfterRender(gridEl, keep, state.tab);
+}
+/** Carrusel de 2 filas con flechas (si la rejilla está dentro de un .carousel). */
+function carouselAfterRender(grid, keep, tab) {
+  const car = grid.parentElement;
+  if (!car?.classList.contains('carousel')) return;
+  if (!car._arrows) {
+    const mk = (cls, ic, dir) => {
+      const a = document.createElement('div'); a.className = 'arr ' + cls; a.innerHTML = ICONS[ic];
+      a.onclick = () => { click(); grid.scrollBy({ left: dir * grid.clientWidth * 0.75, behavior: 'smooth' }); };
+      car.appendChild(a); return a;
+    };
+    car._arrows = [mk('l', 'chevL', -1), mk('r', 'chevR', 1)];
+    grid.addEventListener('scroll', () => updateArrows(grid), { passive: true });
+    window.addEventListener('resize', () => updateArrows(grid));
+  }
+  grid.dataset.tab = tab;
+  grid.style.scrollBehavior = 'auto';
+  if (keep != null) grid.scrollLeft = keep;
+  else { const sel = grid.querySelector('.sel'); grid.scrollLeft = sel ? Math.max(0, sel.offsetLeft - grid.clientWidth / 2 + sel.offsetWidth / 2) : 0; }
+  grid.style.scrollBehavior = '';
+  requestAnimationFrame(() => updateArrows(grid));
+}
+function updateArrows(grid) {
+  const [l, r] = grid.parentElement._arrows || [];
+  if (!l) return;
+  l.classList.toggle('off', grid.scrollLeft < 4);
+  r.classList.toggle('off', grid.scrollLeft + grid.clientWidth > grid.scrollWidth - 4);
 }
 /** Comprar desde el garaje: primer clic pide confirmación, el segundo compra. */
 function buyInGarage(d, gridEl, key, onPick) {
@@ -123,8 +155,20 @@ const tracksBuilt = {};
 const getTrack = (id) => (tracksBuilt[id] ||= buildTrack(TRACKS[id]));
 
 function show(id) {
-  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id);
+  for (const s of document.querySelectorAll('.screen')) {
+    const on = s.id === id;
+    if (on && !s.classList.contains('on')) { // al abrir: animación de entrada (solo una vez, no al cambiar de opción)
+      s.classList.add('enter'); clearTimeout(s._enterT); s._enterT = setTimeout(() => s.classList.remove('enter'), 1400);
+    }
+    s.classList.toggle('on', on);
+  }
   S.screen = id;
+  fillIcons();
+}
+/** Cambia el texto de un botón sin borrar su icono. */
+function setLabel(el, text) {
+  for (const n of [...el.childNodes]) if (n.nodeType === 3) n.remove();
+  el.appendChild(document.createTextNode(text));
 }
 function fmtTime(t) {
   const m = Math.floor(t / 60), s = t - m * 60;
@@ -136,18 +180,24 @@ function click() { audio.init(); audio.sfx('click'); }
 const humanIdx = (id) => S.humanIds.indexOf(id);
 
 // ---------------- menú ----------------
-function opt(parent, text, selected, onClick, cls = 'sel') {
-  const d = document.createElement('div'); d.className = 'opt' + (selected ? ' ' + cls : ''); d.textContent = text;
+function opt(parent, text, selected, onClick, cls = 'sel', ico = null) {
+  const d = document.createElement('div'); d.className = 'opt' + (selected ? ' ' + cls : '');
+  d.style.setProperty('--i', parent.children.length);
+  if (ico && ICONS[ico]) d.insertAdjacentHTML('beforeend', ICONS[ico]);
+  const m = /^(.*?)\s*\((.+)\)$/.exec(text); // «Copa Estrella (3 carreras)» → título + subtítulo
+  const t = document.createElement('span'); t.textContent = m ? m[1] : text;
+  if (m) { const sm = document.createElement('small'); sm.textContent = `(${m[2]})`; t.appendChild(sm); }
+  d.appendChild(t);
   d.onclick = () => { click(); onClick(); }; parent.appendChild(d); return d;
 }
 
 function buildSetup() {
   const modes = $('modes'); modes.innerHTML = '';
-  MODES.forEach((m) => opt(modes, m.name, S.mode === m.id, () => { S.mode = m.id; buildSetup(); }));
+  MODES.forEach((m) => opt(modes, m.name, S.mode === m.id, () => { S.mode = m.id; buildSetup(); }, 'sel', m.ico));
   if (isCrono()) { S.players = 1; S.picking = 0; }
   for (const id of ['players', 'diffs']) { $(id).style.display = isCrono() ? 'none' : ''; $(id).previousElementSibling.style.display = isCrono() ? 'none' : ''; }
   const pl = $('players'); pl.innerHTML = '';
-  [[1, '1 jugador'], [2, '2 jugadores · pantalla dividida']].forEach(([n, t]) => opt(pl, t, S.players === n, () => { S.players = n; S.picking = 0; buildSetup(); }));
+  [[1, '1 jugador', 'person'], [2, '2 jugadores · pantalla dividida', 'people']].forEach(([n, t, ic]) => opt(pl, t, S.players === n, () => { S.players = n; S.picking = 0; buildSetup(); }, 'sel', ic));
   const diffs = $('diffs'); diffs.innerHTML = '';
   DIFFS.forEach((m, i) => opt(diffs, m.name, S.diff === i, () => { S.diff = i; buildSetup(); }));
 
@@ -166,7 +216,7 @@ function buildSetup() {
   const tr = $('tracks'); tr.innerHTML = '';
   TRACK_ORDER.forEach((id) => {
     const t = getTrack(id);
-    const d = document.createElement('div'); d.className = 'trk' + (S.trackId === id ? ' sel' : '');
+    const d = document.createElement('div'); d.className = 'trk' + (S.trackId === id ? ' sel' : ''); d.style.setProperty('--i', tr.children.length);
     const cv = document.createElement('canvas'); cv.width = 200; cv.height = 110; drawTrackThumb(cv, t);
     d.appendChild(cv); d.appendChild(document.createTextNode(t.def.name));
     d.onclick = () => { click(); S.trackId = id; buildSetup(); }; tr.appendChild(d);
@@ -175,6 +225,7 @@ function buildSetup() {
   $('cname').textContent = (S.players === 2 ? `${PNAMES[S.picking]} · ` : '') + CHARACTERS[b.c].name + ' · ' + KARTS[b.k].name;
   $('cname').style.color = S.players === 2 ? PCOLORS[S.picking] : '';
   $('cdesc').textContent = `${CHARACTERS[b.c].desc} (${CHARACTERS[b.c].weight}) · ruedas ${WHEELS[b.w].name.toLowerCase()}`;
+  const face = portrait(b.c); if (face && $('cface').src !== face) $('cface').src = face;
   preview.set(b);
   renderStats($('stats'), b);
   $('ctrlHelp').innerHTML = S.players === 2
@@ -268,12 +319,13 @@ function makeOnlineRacers() {
   return grid;
 }
 
+const STAT_ICO = { spd: 'gauge', acc: 'bolt', han: 'steer', wgt: 'weight', off: 'mountain' };
 function renderStats(el, build) {
   const P = buildPoints(build);
   el.innerHTML = '';
   for (const [k, label] of STAT_KEYS) {
     const row = document.createElement('div'); row.className = 'stat';
-    const sp = document.createElement('span'); sp.textContent = label; row.appendChild(sp);
+    const sp = document.createElement('span'); sp.innerHTML = ICONS[STAT_ICO[k]] || ''; sp.append(label); row.appendChild(sp);
     const bar = document.createElement('div'); bar.className = 'bar';
     for (let i = 1; i <= STAT_MAX; i++) { const e = document.createElement('i'); if (i <= P[k]) e.className = 'on'; bar.appendChild(e); }
     row.appendChild(bar); el.appendChild(row);
@@ -1119,7 +1171,7 @@ function showLobby() {
   if (isHost) {
     const all = nReady === guests.length;
     $('btnGo').disabled = !all;
-    $('btnGo').textContent = all ? '¡EMPEZAR!' : `LISTOS ${nReady}/${guests.length}`;
+    setLabel($('btnGo'), all ? '¡EMPEZAR!' : `LISTOS ${nReady}/${guests.length}`);
   } else {
     $('btnReady').textContent = me && me.ready ? 'CANCELAR LISTO' : '¡LISTO!';
     $('btnReady').className = 'btn' + (me && me.ready ? ' ghost' : '');
@@ -1127,7 +1179,7 @@ function showLobby() {
   $('lsummary').textContent = `${MODES.find((m) => m.id === L.mode).name} · ${L.mode === 'carrera' ? TRACKS[L.trackId].name + ' · ' : ''}${DIFFS[L.diff].name}`;
   if (isHost) {
     const md = $('lmodes'); md.innerHTML = '';
-    ONLINE_MODES().forEach((m) => opt(md, m.name, L.mode === m.id, () => { L.mode = m.id; broadcastLobby(); }));
+    ONLINE_MODES().forEach((m) => opt(md, m.name, L.mode === m.id, () => { L.mode = m.id; broadcastLobby(); }, 'sel', m.ico));
     const df = $('ldiffs'); df.innerHTML = '';
     DIFFS.forEach((d, i) => opt(df, d.name, L.diff === i, () => { L.diff = i; broadcastLobby(); }));
     $('ltrackSec').style.display = L.mode === 'carrera' ? '' : 'none';
@@ -1506,3 +1558,7 @@ window.__kart = { S, gfx, startRace, show, getTrack, buildSetup, openOnline, acc
 // enlace de invitación: ?sala=CODIGO
 const salaParam = new URLSearchParams(location.search).get('sala');
 if (salaParam) openOnline(salaParam.toUpperCase());
+
+// iconos de los menús y animación de entrada de la pantalla de inicio
+fillIcons();
+$('title').classList.add('enter'); setTimeout(() => $('title').classList.remove('enter'), 1600);

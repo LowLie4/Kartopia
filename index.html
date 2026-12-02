@@ -4,9 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kartopía — carreras de karts 3D</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<link rel="preload" href="assets/fonts/lilita-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+  /* fuentes incluidas en el juego (licencia OFL, ver assets/fonts) */
+  @font-face { font-family:'Lilita One'; src:url(assets/fonts/lilita-one-latin-400-normal.woff2) format('woff2'); font-weight:400; font-display:swap; }
+  @font-face { font-family:'Bungee'; src:url(assets/fonts/bungee-latin-400-normal.woff2) format('woff2'); font-weight:400; font-display:swap; }
+  @font-face { font-family:'Nunito'; src:url(assets/fonts/nunito-latin-600-normal.woff2) format('woff2'); font-weight:600; font-display:swap; }
+  @font-face { font-family:'Nunito'; src:url(assets/fonts/nunito-latin-800-normal.woff2) format('woff2'); font-weight:700 800; font-display:swap; }
+  @font-face { font-family:'Nunito'; src:url(assets/fonts/nunito-latin-900-normal.woff2) format('woff2'); font-weight:900; font-display:swap; }
   :root { --pink:#ff2f86; --yellow:#ffd23f; --cyan:#22d3ee; --ink:#14102a; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; overflow:hidden; background:#0b0820; font-family:'Nunito', system-ui, sans-serif; color:#fff; user-select:none; }
@@ -237,6 +242,185 @@
   .note { color:#cfc8ff; font-weight:800; margin-top:10px; font-size:14px; }
   @media (max-width: 860px) { #lobby .wrap { grid-template-columns: 1fr; overflow:auto; } }
   @media (max-width: 860px) { #setup .wrap, #shop .wrap { grid-template-columns: 1fr; overflow:auto; } }
+  /* =================== INTERFAZ v2: fondos ilustrados, paneles azules brillantes, botones con icono =================== */
+  :root { --navy:#0d1b4f; --blue1:#2f63ee; --blue2:#1a39a8; --gold1:#ffe45c; --gold2:#ffaa1c; --title:'Lilita One', 'Bungee', sans-serif; }
+  .bgfx { background:#1a3c9a; isolation:isolate; overflow:hidden; }
+  .bgfx::before { content:''; position:absolute; inset:-5%; z-index:-2; background:var(--bg, linear-gradient(160deg,#3a7bff,#1a2c8a)) center/cover no-repeat;
+    animation: kenburns 38s ease-in-out infinite alternate; }
+  .bgfx::after { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none;
+    background: radial-gradient(120% 90% at 50% 40%, transparent 40%, #0a103a99 100%), linear-gradient(180deg, #0a103a33, transparent 30%, #0a103a66); }
+  @keyframes kenburns { from { transform:scale(1) translate(0,0); } to { transform:scale(1.08) translate(-1.5%,-1%); } }
+  #title, #setup, #account, #ranking, #missions, #shop { --bg: url(assets/bg-menu.jpg); }
+  #online, #lobby { --bg: url(assets/bg-night.jpg); }
+  #podiumScr { --bg: url(assets/bg-podium.jpg); }
+  svg.ico { width:1.35em; height:1.35em; flex:none; filter: drop-shadow(0 2px 0 #0d1b4f66); }
+
+  /* paneles */
+  .panel { background: linear-gradient(180deg, #2f5ee6ee 0%, #1d3eb4f0 45%, #142c8cf5 100%); border:3px solid #8fc0ff; border-radius:28px;
+    box-shadow: inset 0 3px 0 #ffffff55, inset 0 0 40px #6fb0ff33, 0 10px 0 #0b1650, 0 26px 60px #000a; backdrop-filter:none; }
+  .panel::-webkit-scrollbar { width:10px; } .panel::-webkit-scrollbar-thumb { background:#8fc0ff88; border-radius:8px; }
+  .panel::-webkit-scrollbar-track { background:transparent; }
+
+  /* títulos */
+  .sec h3, h2.big { font-family:var(--title); font-weight:400; color:#fff; letter-spacing:.5px;
+    -webkit-text-stroke: 1.5px var(--navy); paint-order: stroke fill; text-shadow: 0 3px 0 var(--navy), 0 5px 10px #0006; }
+  .sec h3 { font-size:26px; margin:6px 0 10px; display:flex; align-items:center; gap:8px; }
+  .sec h3 svg.ico { width:34px; height:34px; }
+  h2.big { font-size:46px; display:flex; align-items:center; justify-content:center; gap:10px; }
+
+  /* opciones (modo, jugadores, dificultad…) */
+  .opts { gap:10px; margin-bottom:14px; }
+  .opt { font-family:var(--title); font-weight:400; font-size:20px; color:#fff; display:inline-flex; align-items:center; gap:10px; line-height:1.05;
+    padding:11px 20px; border-radius:20px; position:relative; transition: transform .15s cubic-bezier(.3,1.6,.5,1), filter .15s;
+    background: linear-gradient(180deg, #3c74ff, #1f44c2 60%, #1a38a6); border:3px solid #9cc6ff99;
+    box-shadow: inset 0 2px 0 #ffffff66, 0 5px 0 #0b1650, 0 8px 14px #0005; text-shadow: 0 2px 0 var(--navy); }
+  .opt small { display:block; font-family:'Nunito'; font-weight:900; font-size:13px; opacity:.85; text-shadow:none; }
+  .opt:hover { transform: translateY(-3px) scale(1.03); filter: brightness(1.1); }
+  .opt:active { transform: translateY(2px); }
+  .opt.sel { color:#4a2600; text-shadow:0 1px 0 #fff8; border-color:#fff6c4;
+    background: linear-gradient(180deg, var(--gold1), #ffc52e 55%, var(--gold2)); box-shadow: inset 0 3px 0 #fff9, 0 5px 0 #b05a10, 0 0 22px #ffd23faa, 0 8px 16px #0005;
+    animation: selglow 1.6s ease-in-out infinite alternate; }
+  .opt.sel svg.ico { filter: drop-shadow(0 2px 0 #b05a1066); }
+  @keyframes selglow { to { box-shadow: inset 0 3px 0 #fff9, 0 5px 0 #b05a10, 0 0 34px #ffd23fdd, 0 8px 16px #0005; } }
+  .opt.sel::after { content:''; position:absolute; top:-15px; left:50%; width:24px; height:24px; transform:translateX(-50%);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath stroke='%230d1b4f' stroke-width='2.4' stroke-linejoin='round' fill='%23ffd23f' d='M16 3l3.8 7.9 8.6 1.2-6.2 6 1.5 8.6L16 22.6l-7.7 4.1 1.5-8.6-6.2-6 8.6-1.2z'/%3E%3C/svg%3E") center/contain no-repeat;
+    animation: starbob 1.2s ease-in-out infinite alternate; pointer-events:none; }
+  @keyframes starbob { from { transform:translateX(-50%) translateY(0) rotate(-12deg); } to { transform:translateX(-50%) translateY(-4px) rotate(12deg); } }
+  #players .opt.sel { color:#fff; text-shadow:0 2px 0 #7a0f3a; border-color:#ffc2da;
+    background: linear-gradient(180deg, #ff6aa8, #ff2f86 55%, #d81b6a); box-shadow: inset 0 3px 0 #fff8, 0 5px 0 #7a0f3a, 0 0 22px #ff2f86aa, 0 8px 16px #0005; animation:none; }
+  #players .opt.sel::after, .opt.p2sel::after { display:none; }
+  .opt.p2sel { background: linear-gradient(180deg, #7ef0ff, #22b8ee); color:#06324a; text-shadow:none; }
+  #modes .opt, #lmodes .opt { min-width:44%; }
+
+  /* botones grandes */
+  .btn { font-family:var(--title); font-weight:400; font-size:24px; letter-spacing:.5px; padding:14px 30px; border-radius:22px; position:relative; overflow:hidden;
+    display:inline-flex; align-items:center; justify-content:center; gap:10px; color:#4a2600; text-shadow:0 1px 0 #fff8;
+    background: linear-gradient(180deg, var(--gold1), #ffc52e 55%, var(--gold2)); border:3px solid #fff3b8;
+    box-shadow: inset 0 3px 0 #fffa, 0 7px 0 #b05a10, 0 12px 22px #0007; transition: transform .15s cubic-bezier(.3,1.6,.5,1), filter .15s; }
+  .btn:hover { transform: translateY(-3px) scale(1.04); filter:brightness(1.06); }
+  .btn:active { transform: translateY(4px); box-shadow: inset 0 3px 0 #fffa, 0 2px 0 #b05a10; }
+  .btn::after { content:''; position:absolute; top:-20%; bottom:-20%; width:40%; left:-60%; transform:skewX(-20deg);
+    background: linear-gradient(90deg, transparent, #ffffffaa, transparent); animation: shine 3.6s ease-in-out infinite; pointer-events:none; }
+  @keyframes shine { 0%, 70% { left:-60%; } 100% { left:130%; } }
+  .btn.alt, .btn.ghost, .btn.shopbtn { color:#fff; text-shadow:0 2px 0 var(--navy); }
+  .btn.alt { background: linear-gradient(180deg, #6fe6ff, #22b8ee 55%, #1590c8); border-color:#c8f6ff; box-shadow: inset 0 3px 0 #fff9, 0 7px 0 #0d5a86, 0 12px 22px #0007; }
+  .btn.ghost { background: linear-gradient(180deg, #3c74ff, #1f44c2 60%, #1a38a6); border:3px solid #9cc6ff; font-size:20px;
+    box-shadow: inset 0 3px 0 #ffffff66, 0 6px 0 #0b1650, 0 10px 18px #0006; }
+  .btn.ghost::after, .btn.alt::after { display:none; }
+  .btn.shopbtn { background: linear-gradient(180deg, #8dffa8, #2ecc71 55%, #1fa75a); border-color:#d6ffe0; box-shadow: inset 0 3px 0 #fff9, 0 7px 0 #136b3a, 0 12px 22px #0007; }
+  .btn.small { font-size:17px; padding:9px 18px; border-radius:16px; }
+  .btn:disabled { filter: grayscale(.6) brightness(.8); cursor:not-allowed; }
+  .btn.go { font-size:30px; padding:16px 34px; transform: skewX(-6deg); }
+  .btn.go:hover { transform: skewX(-6deg) translateY(-3px) scale(1.04); }
+
+  /* pestañas del garaje */
+  .gtabs { gap:8px; margin:2px 0 10px; }
+  .gtab { font-family:var(--title); font-weight:400; font-size:17px; display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:16px; color:#fff;
+    background: linear-gradient(180deg, #3c74ff, #1f44c2); border:2px solid #9cc6ff88; box-shadow: inset 0 2px 0 #ffffff55, 0 4px 0 #0b1650; text-shadow:0 2px 0 var(--navy); }
+  .gtab:hover { background: linear-gradient(180deg, #5585ff, #2a50d0); }
+  .gtab.sel { color:#4a2600; text-shadow:none; background: linear-gradient(180deg, var(--gold1), var(--gold2)); border-color:#fff3b8; box-shadow: inset 0 2px 0 #fff9, 0 4px 0 #b05a10; }
+  .gtab.dice { background: linear-gradient(180deg, #2f8dff, #1660d8); border-color:#bfe0ff; }
+  .gtab svg.ico { width:22px; height:22px; }
+
+  /* tarjetas */
+  .gcard, .trk { background: linear-gradient(180deg, #2c58d8, #1b3a9e); border:3px solid #6f9eff66; border-radius:18px;
+    box-shadow: inset 0 2px 0 #ffffff40, 0 4px 0 #0b1650; transition: transform .15s cubic-bezier(.3,1.6,.5,1), box-shadow .15s; }
+  .gcard:hover, .trk:hover { transform: translateY(-3px); background: linear-gradient(180deg, #3866ec, #2044b0); }
+  .gcard b, .trk { font-family:var(--title); font-weight:400; font-size:17px; color:#fff; text-shadow:0 2px 0 var(--navy); letter-spacing:.3px; }
+  .gcard small { color:#d4e2ff; }
+  .gcard.sel, .trk.sel { border-color:#ffe45c; background: linear-gradient(180deg, #ffd23f55, #1b3a9e 75%);
+    box-shadow: inset 0 2px 0 #fff6, 0 4px 0 #b05a10, 0 0 0 3px #ffb21c, 0 0 24px #ffd23f99; transform: translateY(-2px); }
+  .gcard img { width:72px; height:72px; filter: drop-shadow(0 4px 4px #0006); }
+  .gcard.sel img { animation: cardbob 1.1s ease-in-out infinite alternate; }
+  @keyframes cardbob { to { transform: translateY(-4px) rotate(-3deg); } }
+  .gcard .price { background: linear-gradient(180deg, #2a2050, #120c2e); border:2px solid #ffd23f; border-radius:12px; font-family:var(--title); font-weight:400; font-size:13px; padding:0 7px; }
+  .gcard.locked { background: linear-gradient(180deg, #24317a, #141d56); }
+
+  /* carrusel de personajes/karts (2 filas con flechas) */
+  .carousel { position:relative; margin:0 -4px; padding:0 30px; }
+  .carousel > .ggrid { grid-auto-flow:column; grid-template-rows: repeat(2, auto); grid-template-columns:none;
+    grid-auto-columns: calc((100% - 24px) / 4); overflow-x:auto; scroll-snap-type:x mandatory; scroll-behavior:smooth; padding:8px 2px 10px; scrollbar-width:none; }
+  .carousel > .ggrid.paints { grid-auto-columns: calc((100% - 32px) / 5); }
+  .carousel > .ggrid::-webkit-scrollbar { display:none; }
+  .carousel > .ggrid > * { scroll-snap-align:start; }
+  .carousel .arr { position:absolute; top:50%; width:34px; height:56px; margin-top:-28px; border-radius:14px; display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:2;
+    background: linear-gradient(180deg, #6fa2ff, #2a56d8); border:2px solid #cfe2ff; box-shadow: inset 0 2px 0 #fff7, 0 4px 0 #0b1650; transition: transform .12s, opacity .2s; }
+  .carousel .arr:hover { transform: scale(1.1); }
+  .carousel .arr.l { left:-4px; } .carousel .arr.r { right:-4px; }
+  .carousel .arr.off { opacity:.25; pointer-events:none; }
+  .carousel .arr svg.ico { width:22px; height:22px; }
+
+  /* circuitos */
+  .trk { padding:8px 8px 10px; }
+  .trk canvas { background: radial-gradient(#0b16508c, transparent 75%); border-radius:12px; }
+
+  /* lado derecho: cabecera con retrato, escenario del kart y estadísticas */
+  .whohead { display:flex; align-items:center; gap:12px; margin:-4px 0 4px; }
+  .whohead img { width:64px; height:64px; border-radius:50%; background: radial-gradient(#fff6c4, #ffc52e); border:4px solid #fff3b8;
+    box-shadow: 0 0 0 3px #b05a10, 0 6px 12px #0006; flex:none; animation: cardbob 1.4s ease-in-out infinite alternate; }
+  .whohead h3 { margin:0 !important; font-size:30px !important; color:#ffe45c !important; }
+  .whohead .desc { font-weight:900; color:#e3ecff; font-size:15px; margin-top:2px; text-shadow:0 2px 0 #0d1b4f88; }
+  .stage { position:relative; height:250px; margin:4px 0 6px; }
+  .stage::before { content:''; position:absolute; left:6%; right:6%; top:-6%; bottom:0;
+    background: radial-gradient(50% 55% at 50% 45%, #ffffff40, #8fc0ff22 55%, transparent 72%); pointer-events:none; }
+  .stage::after { content:''; position:absolute; left:18%; right:18%; bottom:10px; height:46px; border-radius:50%;
+    background: radial-gradient(#ffe45c88, #ffb21c55 45%, #0b165000 72%); box-shadow: 0 0 0 4px #ffffff22 inset; z-index:0; }
+  .stage canvas { position:relative; z-index:1; width:100% !important; height:100% !important; }
+  .stage .fl { position:absolute; z-index:2; pointer-events:none; animation: float 3.2s ease-in-out infinite alternate; }
+  .stage .fl svg { width:100%; height:100%; filter: drop-shadow(0 6px 8px #0007); }
+  .stage .fl.c1 { left:3%; top:18%; width:56px; height:56px; animation-delay:-1s; }
+  .stage .fl.c2 { right:4%; top:8%; width:46px; height:46px; animation-duration:2.6s; }
+  .stage .fl.k1 { left:12%; bottom:16%; width:30px; height:30px; animation-duration:2.2s; }
+  .stage .fl.k2 { right:12%; bottom:26%; width:26px; height:26px; animation-delay:-.6s; }
+  @keyframes float { from { transform: translateY(0) rotate(-8deg); } to { transform: translateY(-14px) rotate(10deg); } }
+  #stats, #shopStats { background: linear-gradient(180deg, #0f2272d9, #0b1a5cd9); border:2px solid #6f9eff66; border-radius:18px; padding:10px 14px; box-shadow: inset 0 2px 8px #0006; }
+  .stat { font-family:var(--title); font-weight:400; font-size:17px; color:#fff; text-shadow:0 2px 0 var(--navy); margin:5px 0; }
+  .stat span { display:inline-flex; align-items:center; gap:8px; width:150px; }
+  .stat span svg.ico { width:24px; height:24px; }
+  .bar { display:flex; gap:4px; }
+  .bar i { width:26px; height:14px; border-radius:6px; transform: skewX(-14deg); background:#ffffff1c; box-shadow: inset 0 2px 3px #0006; }
+  .bar i.on { background: linear-gradient(180deg, #9ff4ff, #22d3ee 60%, #12a7c8); box-shadow: inset 0 2px 0 #fff8, 0 0 8px #22d3ee88; }
+  .keys { background:#0b1a5cb3; border:2px solid #6f9eff55; border-radius:16px; padding:8px 12px; color:#e3ecff; font-weight:800; text-align:center; }
+  #setup .row, #shop .row, #lobby .row { gap:14px; flex-wrap:nowrap; align-items:center; }
+  #setup .row .btn.go, #shop .row #btnBuy, #lobby .row .btn.go, #lobby .row #btnReady { flex:1; }
+  .btn { white-space:nowrap; }
+  #setup .row .btn.go, #lobby .row .btn.go { font-size:clamp(20px, 2.1vw, 28px); padding:14px 18px; }
+  #lobby .row { flex-wrap:wrap; } #lobby .row .btn { min-width:0; }
+  #shop .row #btnBuy { font-size:clamp(15px, 1.5vw, 19px); padding:14px 16px; }
+  .gtab { font-size:16px; padding:6px 11px; }
+
+  /* pantalla de inicio */
+  #title h1.logo { font-family:var(--title); font-weight:400; font-size:clamp(64px, 11vw, 150px); letter-spacing:3px; transform:skew(-6deg);
+    -webkit-text-stroke: 6px var(--navy); paint-order: stroke fill;
+    filter: drop-shadow(0 8px 0 var(--navy)) drop-shadow(0 16px 24px #0009); animation: logoIn .9s cubic-bezier(.2,1.6,.4,1) both, logoBob 3s 1s ease-in-out infinite alternate; }
+  @keyframes logoIn { from { transform: skew(-6deg) scale(.3) translateY(-80px); opacity:0; } }
+  @keyframes logoBob { to { transform: skew(-6deg) translateY(-6px) rotate(-1deg); } }
+  #title .tag { color:#fff; font-family:var(--title); font-weight:400; font-size:22px; letter-spacing:2px; -webkit-text-stroke:1.2px var(--navy); paint-order:stroke fill;
+    text-shadow:0 3px 0 var(--navy); background: linear-gradient(90deg, transparent, #1d3eb4dd 18%, #1d3eb4dd 82%, transparent); padding:6px 60px; }
+  #title .row .btn { min-width:220px; }
+  #title .keys { max-width:min(880px, 92vw); }
+  .acct { background: linear-gradient(180deg, #2f5ee6, #1a38a6); border:3px solid #8fc0ff; box-shadow: inset 0 2px 0 #fff6, 0 5px 0 #0b1650; border-radius:18px; }
+
+  /* entrada animada al abrir una pantalla */
+  .screen.enter .panel { animation: panelIn .5s cubic-bezier(.2,1.3,.4,1) both; }
+  .screen.enter .panel + .panel { animation-delay:.08s; }
+  .screen.enter .opt, .screen.enter .gcard, .screen.enter .trk, .screen.enter #title .btn, .screen.enter .row .btn { animation: popIn .45s cubic-bezier(.2,1.6,.4,1) both; animation-delay: calc(var(--i, 0) * 35ms + .15s); }
+  .screen.enter .opt.sel { animation: popIn .45s cubic-bezier(.2,1.6,.4,1) both, selglow 1.6s .6s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * 35ms + .15s), .6s; }
+  @keyframes panelIn { from { opacity:0; transform: translateY(30px) scale(.96); } }
+  @keyframes popIn { from { opacity:0; transform: scale(.6) translateY(10px); } }
+
+  /* tablas y podio */
+  table.res th { font-family:var(--title); font-size:16px; color:#ffe45c; }
+  table.res tr.me { background: linear-gradient(90deg, #ffd23f55, #ffd23f11); }
+  #podiumScr .podium div { box-shadow: inset 0 3px 0 #fff9, 0 8px 0 #0006; }
+  #results .panel, #pause .panel { animation: panelIn .45s cubic-bezier(.2,1.3,.4,1) both; }
+  .mis { background: linear-gradient(180deg, #2c58d8, #1b3a9e); border:2px solid #6f9eff66; box-shadow: inset 0 2px 0 #ffffff40; }
+  input.txt { background:#0b1a5c; border:3px solid #6f9eff88; border-radius:14px; }
+  input.txt:focus { border-color:#ffe45c; box-shadow:0 0 14px #ffd23f66; }
+  .lbl { color:#e3ecff; }
+  .note { color:#d4e2ff; }
+  @media (max-height: 760px) { .stage { height:200px; } .sec h3 { font-size:22px; } .opt { font-size:18px; padding:9px 16px; } }
+  @media (prefers-reduced-motion: reduce) { .bgfx::before, .btn::after, .opt.sel, .opt.sel::after, .gcard.sel img, .whohead img, .stage .fl, #title h1.logo { animation:none !important; } }
 </style>
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
@@ -256,8 +440,8 @@
 <div id="title" class="screen bgfx on">
   <h1 class="logo">KARTOPÍA</h1>
   <div class="tag">Carreras de karts 3D · locura sobre ruedas</div>
-  <div class="row" style="margin-top:0"><button class="btn" id="btnPlay">JUGAR EN ESTE PC</button><button class="btn alt" id="btnOnline">ONLINE</button><button class="btn shopbtn" id="btnShop">🛒 TIENDA</button></div>
-  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="btnRanking">🏆 Ranking</button><button class="btn ghost small" id="btnMissions">🎯 Misiones <span id="misBadge" class="badge"></span></button></div>
+  <div class="row" style="margin-top:0"><button class="btn" id="btnPlay" data-ico="kart">JUGAR EN ESTE PC</button><button class="btn alt" id="btnOnline" data-ico="globe">ONLINE</button><button class="btn shopbtn" id="btnShop" data-ico="cart">TIENDA</button></div>
+  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="btnRanking" data-ico="trophy">Ranking</button><button class="btn ghost small" id="btnMissions" data-ico="target">Misiones <span id="misBadge" class="badge"></span></button></div>
   <div class="acct" id="acctChip" title="Cuenta"><span class="who"></span><span class="wallet"></span></div>
   <div class="keys" style="text-align:center;margin-top:24px">
     <kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> o <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> conducir ·
@@ -271,36 +455,35 @@
 <div id="setup" class="screen bgfx">
   <div class="wrap">
     <div class="panel sec">
-      <h3>Modo</h3>
+      <h3 data-ico="trophy">Modo</h3>
       <div class="opts" id="modes"></div>
-      <h3>Jugadores</h3>
+      <h3 data-ico="people">Jugadores</h3>
       <div class="opts" id="players"></div>
-      <h3>Dificultad</h3>
+      <h3 data-ico="gauge">Dificultad</h3>
       <div class="opts" id="diffs"></div>
-      <h3>Tu kart</h3>
+      <h3 data-ico="flag">Tu kart</h3>
       <div class="opts" id="picker"></div>
       <div class="gtabs" id="gtabs"></div>
-      <div class="ggrid" id="ggrid"></div>
+      <div class="carousel"><div class="ggrid" id="ggrid"></div></div>
       <div id="trackSec" style="margin-top:16px">
-        <h3>Circuito</h3>
+        <h3 data-ico="mountain">Circuito</h3>
         <div class="tracks" id="tracks"></div>
       </div>
       <div id="cronoSec" style="margin-top:14px;display:none">
-        <h3>Contrarreloj</h3>
+        <h3 data-ico="stopwatch">Contrarreloj</h3>
         <div class="note" style="margin:0 0 8px">Tú solo contra el reloj, con 3 turbos (E). Tu mejor carrera queda grabada como fantasma.</div>
         <div class="opts" id="ghostOpts"></div>
         <div class="cronoinfo" id="cronoInfo"></div>
       </div>
     </div>
     <div class="panel sec" style="display:flex;flex-direction:column">
-      <h3 id="cname">—</h3>
-      <div id="cdesc" style="font-weight:800;color:#cfc8ff;margin:-4px 0 6px"></div>
-      <canvas id="preview"></canvas>
+      <div class="whohead"><img id="cface" alt=""><div><h3 id="cname">—</h3><div class="desc" id="cdesc"></div></div></div>
+      <div class="stage"><canvas id="preview"></canvas><span class="fl c1" data-ico="crystal"></span><span class="fl c2" data-ico="crystal"></span><span class="fl k1" data-ico="coin"></span><span class="fl k2" data-ico="coin"></span></div>
       <div id="stats"></div>
       <div class="keys" id="ctrlHelp"></div>
       <div class="row" style="margin-top:auto">
-        <button class="btn ghost" id="btnBack">Volver</button>
-        <button class="btn" id="btnStart">¡A CORRER!</button>
+        <button class="btn ghost" id="btnBack" data-ico="back">Volver</button>
+        <button class="btn go" id="btnStart" data-ico="flag">¡A CORRER!</button>
       </div>
     </div>
   </div>
@@ -308,7 +491,7 @@
 
 <div id="account" class="screen bgfx">
   <div class="panel" style="width:min(440px,92vw)">
-    <h2 class="big" style="font-size:30px;margin:0 0 6px">TU CUENTA</h2>
+    <h2 class="big" style="font-size:36px;margin:0 0 6px" data-ico="user">TU CUENTA</h2>
     <div id="acOut">
       <div class="note" id="acInfo" style="margin:0 0 10px"></div>
       <div class="actabs"><div class="gtab sel" data-m="login">Iniciar sesión</div><div class="gtab" data-m="signup">Crear cuenta</div></div>
@@ -321,48 +504,48 @@
     <div id="acIn" style="display:none">
       <div class="acwho"><b id="acUser"></b><span id="acCoins"></span></div>
       <div class="note" id="acOwned"></div>
-      <div class="row" style="justify-content:flex-start"><button class="btn alt" id="btnAcShop">🛒 Ir a la tienda</button><button class="btn ghost" id="btnAcOut">Cerrar sesión</button></div>
+      <div class="row" style="justify-content:flex-start"><button class="btn alt" id="btnAcShop" data-ico="cart">Ir a la tienda</button><button class="btn ghost" id="btnAcOut">Cerrar sesión</button></div>
     </div>
     <div class="note err" id="acMsg"></div>
-    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnAcBack">Volver</button></div>
+    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnAcBack" data-ico="back">Volver</button></div>
   </div>
 </div>
 
 <div id="ranking" class="screen bgfx">
   <div class="panel" style="width:min(640px,94vw)">
-    <h2 class="big" style="font-size:30px;margin:0 0 8px">🏆 RANKING</h2>
+    <h2 class="big" style="font-size:36px;margin:0 0 8px" data-ico="trophy">RANKING</h2>
     <div class="gtabs" id="rkTabs"></div>
     <div class="note" id="rkInfo" style="margin:4px 0 8px"></div>
     <table class="res" id="rkTable"></table>
-    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnRkBack">Volver</button><button class="btn alt" id="btnRkPlay">⏱ Correr este circuito</button></div>
+    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnRkBack" data-ico="back">Volver</button><button class="btn alt" id="btnRkPlay" data-ico="stopwatch">Correr este circuito</button></div>
   </div>
 </div>
 
 <div id="missions" class="screen bgfx">
   <div class="panel" style="width:min(600px,94vw)">
-    <h2 class="big" style="font-size:30px;margin:0 0 4px">🎯 MISIONES DE HOY</h2>
+    <h2 class="big" style="font-size:36px;margin:0 0 4px" data-ico="target">MISIONES DE HOY</h2>
     <div class="note" id="misInfo" style="margin:0 0 10px"></div>
     <div id="misList"></div>
-    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnMisBack">Volver</button></div>
+    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnMisBack" data-ico="back">Volver</button></div>
   </div>
 </div>
 
 <div id="shop" class="screen bgfx">
   <div class="wrap">
     <div class="panel sec">
-      <div class="shophead"><h3 style="margin:0">Tienda</h3><span class="wallet big" id="shopWallet"></span></div>
+      <div class="shophead"><h3 style="margin:0" data-ico="cart">Tienda</h3><span class="wallet big" id="shopWallet"></span></div>
       <div class="gtabs" id="shopTabs"></div>
       <div class="ggrid" id="shopGrid"></div>
       <div class="note" id="shopHint">Gana monedas corriendo: según tu puesto, las monedas que cojas en pista, la dificultad y las copas.</div>
     </div>
     <div class="panel sec" style="display:flex;flex-direction:column">
       <h3 id="shopName">—</h3>
-      <div id="shopDesc" style="font-weight:800;color:#cfc8ff;margin:-4px 0 6px"></div>
-      <canvas id="spreview"></canvas>
+      <div id="shopDesc" style="font-weight:800;color:#e3ecff;margin:-4px 0 6px"></div>
+      <div class="stage"><canvas id="spreview"></canvas><span class="fl c1" data-ico="crystal"></span><span class="fl c2" data-ico="crystal"></span><span class="fl k1" data-ico="coin"></span><span class="fl k2" data-ico="coin"></span></div>
       <div id="shopStats"></div>
       <div class="note err" id="shopMsg"></div>
       <div class="row" style="margin-top:auto">
-        <button class="btn ghost" id="btnShopBack">Volver</button>
+        <button class="btn ghost" id="btnShopBack" data-ico="back">Volver</button>
         <button class="btn" id="btnBuy">Comprar</button>
       </div>
     </div>
@@ -371,14 +554,14 @@
 
 <div id="online" class="screen bgfx">
   <div class="panel" style="width:min(520px, 92vw)">
-    <h2 class="big">ONLINE</h2>
+    <h2 class="big" data-ico="globe">ONLINE</h2>
     <label class="lbl" for="oname">Tu nombre</label>
     <input class="txt" id="oname" maxlength="14" placeholder="Piloto">
     <div class="row" style="justify-content:flex-start"><button class="btn" id="btnCreate">Crear sala</button></div>
     <label class="lbl" for="ocode">…o únete con un código</label>
     <div style="display:flex;gap:8px"><input class="txt" id="ocode" maxlength="6" placeholder="CÓDIGO"><button class="btn alt" id="btnJoin">Unirse</button></div>
     <div class="note" id="ostatus"></div>
-    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnOBack">Volver</button></div>
+    <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnOBack" data-ico="back">Volver</button></div>
   </div>
 </div>
 
@@ -389,11 +572,11 @@
       <div id="linkRow" style="display:flex;gap:8px;margin-bottom:6px">
         <input class="txt" id="llink" readonly style="font-size:13px"><button class="btn alt" id="btnCopy" style="font-size:14px;white-space:nowrap">Copiar enlace</button>
       </div>
-      <h3 style="margin-top:12px">Jugadores <span id="lcount"></span></h3>
+      <h3 style="margin-top:12px" data-ico="people">Jugadores <span id="lcount"></span></h3>
       <div id="lplayers"></div>
-      <h3 style="margin-top:12px">Tu kart</h3>
+      <h3 style="margin-top:12px" data-ico="flag">Tu kart</h3>
       <div class="gtabs" id="ltabs"></div>
-      <div class="ggrid" id="lgrid"></div>
+      <div class="carousel"><div class="ggrid" id="lgrid"></div></div>
       <div id="lcharInfo">
         <canvas id="lpreview"></canvas>
         <div><div id="lcname"></div><div id="lcdesc"></div><div id="lstats"></div></div>
@@ -401,16 +584,16 @@
     </div>
     <div class="panel sec" style="display:flex;flex-direction:column">
       <div id="lhost">
-        <h3>Modo</h3><div class="opts" id="lmodes"></div>
-        <h3>Dificultad de la IA</h3><div class="opts" id="ldiffs"></div>
-        <div id="ltrackSec"><h3>Circuito</h3><div class="tracks" id="ltracks"></div></div>
+        <h3 data-ico="trophy">Modo</h3><div class="opts" id="lmodes"></div>
+        <h3 data-ico="gauge">Dificultad de la IA</h3><div class="opts" id="ldiffs"></div>
+        <div id="ltrackSec"><h3 data-ico="mountain">Circuito</h3><div class="tracks" id="ltracks"></div></div>
       </div>
       <div id="lwait"><h3>Esperando al anfitrión…</h3><div class="note">Elige tu personaje, kart, ruedas y color y pulsa «¡LISTO!». La carrera empezará cuando todos estéis listos y el anfitrión pulse «Empezar».</div></div>
       <div class="note" id="lsummary"></div>
       <div class="note">Los huecos hasta 8 corredores los rellena la IA. Controles: flechas/WASD, Espacio derrape, E objeto adelante, X objeto atrás.</div>
       <div class="row" style="margin-top:auto">
-        <button class="btn ghost" id="btnLeave">Salir</button>
-        <button class="btn" id="btnGo">¡EMPEZAR!</button>
+        <button class="btn ghost" id="btnLeave" data-ico="back">Salir</button>
+        <button class="btn go" id="btnGo" data-ico="flag">¡EMPEZAR!</button>
         <button class="btn" id="btnReady">¡LISTO!</button>
       </div>
     </div>
