@@ -54,6 +54,13 @@ export const PAINTS = [
   { name: 'Rojo', c: 0xe63946 }, { name: 'Naranja', c: 0xff8c1a }, { name: 'Amarillo', c: 0xffd23f },
   { name: 'Verde', c: 0x2ecc71 }, { name: 'Azul', c: 0x2f7bff }, { name: 'Morado', c: 0x8e44ff },
   { name: 'Rosa', c: 0xff4fa3 }, { name: 'Negro', c: 0x2a2a33 }, { name: 'Blanco', c: 0xf2f2f2 },
+  // pasteles (los índices nuevos van siempre al final, para no cambiar los colores ya comprados)
+  { name: 'Rosa pastel', c: 0xffb3d1 }, { name: 'Menta', c: 0x9be8c8 }, { name: 'Lavanda', c: 0xc6b3ff },
+  { name: 'Celeste', c: 0xa8d8ff }, { name: 'Melocotón', c: 0xffc8a2 }, { name: 'Limón pastel', c: 0xfff1a8 },
+  // más colores
+  { name: 'Turquesa', c: 0x1fc8c8 }, { name: 'Coral', c: 0xff6f61 }, { name: 'Verde lima', c: 0x9be22d },
+  { name: 'Azul marino', c: 0x1c2f6b }, { name: 'Granate', c: 0x8b1e3f }, { name: 'Marrón', c: 0x8a5a3b },
+  { name: 'Plateado', c: 0xb8c0cc }, { name: 'Dorado', c: 0xd4a72c },
 ];
 
 export const STAT_KEYS = [['spd', 'Velocidad'], ['acc', 'Aceleración'], ['han', 'Manejo'], ['wgt', 'Peso'], ['off', 'Todoterreno']];

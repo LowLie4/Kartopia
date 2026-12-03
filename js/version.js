@@ -2,6 +2,12 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.13', date: '3 dic 2026', title: 'Colores nuevos',
+    items: [
+      '14 colores nuevos en la tienda: 6 pasteles (rosa pastel, menta, lavanda, celeste, melocotón y limón pastel) y turquesa, coral, verde lima, azul marino, granate, marrón, plateado y dorado.',
+    ],
+  },
+  {
     v: '0.12', date: '3 dic 2026', title: 'Menú por pasos y ajustes',
     items: [
       'El menú de partida va ahora en 3 pasos: modo de juego → piloto y kart → circuito (las copas se saltan el último).',
