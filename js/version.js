@@ -2,6 +2,12 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.32', date: '3 dic 2026', title: 'Imágenes de las arenas',
+    items: [
+      'Las 5 arenas tienen imagen en la selección: Coliseo del Desierto, Plaza Neón, Gran Explanada, Lago Glaciar y Cañón Dorado.',
+    ],
+  },
+  {
     v: '0.31', date: '3 dic 2026', title: 'Explanadas más tranquilas',
     items: [
       'Corona, caza de monedas, infección y bomba: todos los karts van un 12 % más despacio (en una arena cerrada a tope era demasiado rápido).',
