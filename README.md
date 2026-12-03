@@ -148,6 +148,7 @@ js/physics.js     física arcade de los karts
 js/race.js        vueltas, posiciones, objetos, choques, contrarreloj
 js/obstacles.js   obstáculos móviles de la Copa Trueno
 js/icons.js       iconos SVG de los menús
+js/controls.js    pantalla de controles (tabla única de teclas y botones)
 assets/           fondos de los menús (bg-menu, bg-night, bg-podium) y fuentes (licencia OFL)
 js/missions.js    misiones diarias
 js/ai.js          IA de los rivales

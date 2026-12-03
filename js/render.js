@@ -267,6 +267,37 @@ export class GameRenderer {
     this.setViews([0]);
     window.addEventListener('resize', () => this.resize());
     this.time = 0;
+    // calidad automática: 0 = máxima … 3 = mínima. Se recuerda entre partidas.
+    try { this.quality = Math.min(3, Math.max(0, +localStorage.getItem('kartopia.quality') || 0)); } catch { this.quality = 0; }
+    this.applyQuality();
+  }
+  /** Ajusta resolución interna y sombras al nivel de calidad actual. */
+  applyQuality() {
+    const q = this.quality, dpr = window.devicePixelRatio || 1;
+    const pr = [Math.min(dpr, 2), Math.min(dpr, 1.25), 1, 0.8][q];
+    if (this.renderer.getPixelRatio() !== pr) { this.renderer.setPixelRatio(pr); this.resize(); }
+    if (this.sun) {
+      const ms = q >= 2 ? 1024 : 2048;
+      if (this.sun.shadow.mapSize.x !== ms) { this.sun.shadow.mapSize.set(ms, ms); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+      this.sun.castShadow = q < 3;
+    }
+  }
+  /**
+   * Vigila los fotogramas por segundo en carrera; si el equipo no llega (< 45 fps de media durante 4 s),
+   * baja un nivel de calidad. Nunca sube a mitad de carrera para no ir dando saltos.
+   */
+  watchPerf(dt) {
+    const w = this._perf || (this._perf = { t: 0, n: 0, warm: 0 });
+    if (w.warm < 2) { w.warm += dt; return; } // los primeros segundos (compilar sombreadores) no cuentan
+    if (dt > 0.25) { w.t = 0; w.n = 0; return; } // pestaña en segundo plano o tirón puntual
+    w.t += dt; w.n++;
+    if (w.t < 4) return;
+    const fps = w.n / w.t; w.t = 0; w.n = 0;
+    if (fps < 45 && this.quality < 3) {
+      this.quality++; this.applyQuality();
+      try { localStorage.setItem('kartopia.quality', String(this.quality)); } catch {}
+      w.warm = 1; // tras el cambio, medio segundo de margen
+    }
   }
   /** Una vista por jugador humano (1 = pantalla completa, 2 = arriba/abajo). */
   setViews(ids) {
@@ -284,15 +315,24 @@ export class GameRenderer {
   }
 
   dispose() {
+    // libera también las texturas propias de cada carrera (rótulos, clones con otra repetición…);
+    // las compartidas de TEX se reutilizan en la siguiente pista
+    const shared = new Set(Object.values(TEX)), seen = new Set();
     this.scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
+        for (const v of Object.values(m)) if (v && v.isTexture && !shared.has(v) && !seen.has(v)) { seen.add(v); v.dispose(); }
+        m.dispose();
+      });
     });
+    if (this.scene.background?.isTexture && !shared.has(this.scene.background)) this.scene.background.dispose();
+    if (this.sun?.shadow?.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     this.scene = new THREE.Scene();
   }
 
   buildWorld(track, chars) {
     this.dispose();
+    this._perf = null;
     const T = THEMES[track.def.theme];
     const tex = textures();
     const scene = this.scene;
@@ -306,7 +346,7 @@ export class GameRenderer {
     Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
     sun.shadow.bias = -0.0008;
     scene.add(sun); scene.add(sun.target);
-    this.sun = sun;
+    this.sun = sun; this.applyQuality();
 
     const { samples, N } = track;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -550,7 +590,7 @@ export class GameRenderer {
         const W = track.wall + 0.8, stone = std(0x6c6878, { flatShading: true });
         for (const sg of [1, -1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(1.4, 12, 1.4), stone); post.position.set(p.x + p.nx * sg * W, 6, p.z + p.nz * sg * W); post.castShadow = true; scene.add(post); }
         const beam = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1.4, 1.2, 1.4), stone);
-        beam.position.set(p.x, 11.6, p.z); beam.rotation.y = p.heading + Math.PI / 2; scene.add(beam);
+        beam.position.set(p.x, 11.6, p.z); beam.rotation.y = p.heading; // el largo (eje X) queda de lado a lado de la pista scene.add(beam);
         e.arm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6), std(0x3a3a40, { metalness: 0.7 }));
         const ball = new THREE.Group();
         ball.add(new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 10), std(0x2a2a30, { metalness: 0.6, roughness: 0.4 })));
@@ -637,7 +677,7 @@ export class GameRenderer {
     for (let k = Math.round(60 / track.step); k < track.N - 40; k += Math.round(120 / track.step)) {
       const p = track.samples[k];
       for (const sg of [1, -1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9, 0.9), wood); m.position.set(p.x + p.nx * sg * W, 4.5, p.z + p.nz * sg * W); m.castShadow = true; scene.add(m); }
-      const b = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1, 0.9, 0.9), wood); b.position.set(p.x, 9, p.z); b.rotation.y = p.heading + Math.PI / 2; b.castShadow = true; scene.add(b);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1, 0.9, 0.9), wood); b.position.set(p.x, 9, p.z); b.rotation.y = p.heading; b.castShadow = true; scene.add(b);
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a })); lamp.position.set(p.x, 8.2, p.z); scene.add(lamp);
     }
     const sunM = new THREE.Mesh(new THREE.SphereGeometry(34, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe0a0, fog: false }));

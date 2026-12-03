@@ -12,6 +12,7 @@ import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, 
 import { account } from './account.js';
 import { MissionTracker } from './missions.js';
 import { ICONS, fillIcons } from './icons.js';
+import { CONTROL_TABS, renderControls, quickHelp } from './controls.js';
 import { SHOP_TABS, priceOf, fixBuild, randomOwnedBuild, raceReward } from './shop.js';
 import { updateDraft, stepKart, MAX_COINS, DRAFT_TIME, startCheck, applyStart } from './physics.js';
 const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -228,11 +229,8 @@ function buildSetup() {
   const face = portrait(b.c); if (face && $('cface').src !== face) $('cface').src = face;
   preview.set(b);
   renderStats($('stats'), b);
-  $('ctrlHelp').innerHTML = S.players === 2
-    ? '<b style="color:#ffd23f">J1:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espacio</kbd> derrape · <kbd>E</kbd> objeto adelante · <kbd>Q</kbd> atrás<br>' +
-      '<b style="color:#22d3ee">J2:</b> flechas · <kbd>Shift dcho.</kbd> o <kbd>Ctrl dcho.</kbd> derrape · <kbd>Enter</kbd> objeto adelante · <kbd>-</kbd> atrás<br>' +
-      'Mandos: el 1.º es del J1 y el 2.º del J2'
-    : 'Flechas o <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espacio</kbd> derrape (mantén en la curva) · <kbd>E</kbd> lanzar objeto adelante · <kbd>X</kbd> atrás';
+  $('ctrlHelp').innerHTML = quickHelp(S.players) + '<div class="qrow"><a href="#" data-ctl="1">Ver todos los controles</a></div>';
+  $('ctrlHelp').querySelector('[data-ctl]').onclick = (e) => { e.preventDefault(); click(); openControls(S.players === 2 ? 'duo' : 'kb'); };
 }
 
 function drawTrackThumb(cv, t, opts = {}) {
@@ -1112,6 +1110,7 @@ function clientFrame(now, dt) {
   for (const p of race.projectiles) if (p.type === 'misil') { p.x = p.x0 + Math.sin(p.heading) * 44 * age; p.z = p.z0 + Math.cos(p.heading) * 44 * age; }
   if (O.me) audio.engine(O.me.rev ? 16 + Math.sin(performance.now() / 70) * 4 : O.me.speed, O.me.boost > 0, S.screen === 'none');
   drawInterpolated(race, dt, acc / STEP);
+  if (S.screen === 'none') gfx.watchPerf(dt);
 }
 
 function clientShowResults(m) {
@@ -1246,6 +1245,7 @@ function frame(now) {
       hostSendSnapshot(now);
       updateSpectate(keys);
       drawInterpolated(S.race, dt, acc / STEP);
+      if (S.screen === 'none') gfx.watchPerf(dt);
       if (S.race.phase === 'finished' && !S.resultsShown) {
         S.resultsShown = true;
         setTimeout(() => { if (S.race && S.race.phase === 'finished') showResults(); }, 600);
@@ -1410,6 +1410,27 @@ function renderRanking() {
   }).catch((e) => { if (RK.tab === tab) $('rkInfo').textContent = e.message; });
 }
 $('btnRanking').onclick = () => { click(); openRanking(); };
+// ---------------- controles ----------------
+const CTL = { tab: 'kb', back: 'title' };
+function openControls(tab) {
+  if (tab) CTL.tab = tab;
+  CTL.back = S.screen && S.screen !== 'controls' ? S.screen : 'title';
+  renderCtl(); show('controls');
+}
+function renderCtl() {
+  const tabs = $('ctlTabs'); tabs.innerHTML = '';
+  for (const t of CONTROL_TABS) {
+    const d = document.createElement('div'); d.className = 'gtab' + (CTL.tab === t.id ? ' sel' : '');
+    d.innerHTML = ICONS[t.ico] || ''; d.append(t.name);
+    d.onclick = () => { click(); CTL.tab = t.id; renderCtl(); };
+    tabs.appendChild(d);
+  }
+  renderControls($('ctlBody'), CTL.tab);
+}
+$('btnControls').onclick = () => { click(); openControls(); };
+$('lnkControls').onclick = (e) => { e.preventDefault(); click(); openControls('kb'); };
+$('btnPauseCtl').onclick = () => { click(); openControls(); };
+$('btnCtlBack').onclick = () => { click(); show(CTL.back === 'pause' && !S.race ? 'title' : CTL.back); };
 $('btnRkBack').onclick = () => { click(); show('title'); };
 $('btnRkPlay').onclick = () => { click(); S.mode = 'crono'; S.trackId = RK.tab; buildSetup(); show('setup'); };
 

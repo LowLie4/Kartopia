@@ -39,6 +39,14 @@ export const ICONS = {
   user: svg(`<circle ${O} cx="16" cy="11" r="7" fill="#ffd23f"/><path ${O} fill="#ff8c42" d="M4 29a12 10 0 0 1 24 0z"/><circle cx="13.5" cy="10" r="1.3" fill="#0d1b4f"/><circle cx="18.5" cy="10" r="1.3" fill="#0d1b4f"/>`),
   chevL: svg(`<path ${O} fill="#fff" d="M21 4L9 16l12 12 3-3-9-9 9-9z"/>`),
   chevR: svg(`<path ${O} fill="#fff" d="M11 4l12 12-12 12-3-3 9-9-9-9z"/>`),
+  pad: svg(`<path ${O} fill="#c9d3e6" d="M9 9h14c4 0 6 3 7 8s0 9-3 9-4-4-6-5h-10c-2 1-3 5-6 5s-4-4-3-9 3-8 7-8z"/><path ${O} fill="none" d="M8 14v6M5 17h6"/><circle cx="22" cy="14.5" r="1.7" fill="#3fd36b"/><circle cx="25" cy="17.5" r="1.7" fill="#ff4d6d"/><circle cx="19" cy="17.5" r="1.7" fill="#3f8cff"/><circle cx="22" cy="20.5" r="1.7" fill="#ffd23f"/>`),
+  keyboard: svg(`<rect ${O} x="2" y="8" width="28" height="17" rx="3" fill="#fff"/><path fill="#0d1b4f" d="M6 12h3v3H6zM11 12h3v3h-3zM16 12h3v3h-3zM21 12h3v3h-3zM9 17h14v3H9z"/>`),
+  stop: svg(`<path ${O} fill="#ff4d6d" d="M11 3h10l8 8v10l-8 8H11l-8-8V11z"/><path fill="#fff" d="M9 14h14v4H9z"/>`),
+  drift: svg(`<path ${O} fill="none" stroke-width="3.2" d="M6 24c3-12 17-14 20-6"/><path fill="none" stroke="#7fe3ff" stroke-width="2" stroke-linecap="round" d="M6 24c3-12 17-14 20-6"/><path ${O} fill="#ff8c42" d="M26 9l2 5 5 1-5 2-2 5-2-5-5-2 5-1z" transform="translate(-3 -4) scale(.95)"/>`),
+  box: svg(`<path ${O} fill="#7fe3ff" d="M4 12l12-6 12 6v12l-12 6-12-6z"/><path ${O} fill="#c7f4ff" d="M4 12l12 6 12-6"/><path ${O} fill="none" d="M16 18v12"/><path fill="#fff" d="M14 21l-1 4 3-2z"/>`),
+  pause: svg(`<circle ${O} cx="16" cy="16" r="13" fill="#fff"/><path fill="#0d1b4f" d="M11 9h4v14h-4zM17 9h4v14h-4z"/>`),
+  sound: svg(`<path ${O} fill="#fff" d="M4 12h6l7-6v20l-7-6H4z"/><path ${O} fill="none" d="M21 11a6 6 0 0 1 0 10M24 7a11 11 0 0 1 0 18"/>`),
+  eye: svg(`<path ${O} fill="#fff" d="M2 16c4-7 9-10 14-10s10 3 14 10c-4 7-9 10-14 10S6 23 2 16z"/><circle ${O} cx="16" cy="16" r="5" fill="#3f8cff"/><circle cx="16" cy="16" r="2" fill="#0d1b4f"/>`),
   lock: svg(`<path ${O} fill="none" stroke-width="3" d="M10 14V10a6 6 0 0 1 12 0v4"/><rect ${O} x="6" y="14" width="20" height="15" rx="3" fill="#ffd23f"/>`),
 };
 
