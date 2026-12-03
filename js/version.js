@@ -2,6 +2,15 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.15', date: '3 dic 2026', title: 'Plátanos y boomerang de dos tiros',
+    items: [
+      'Objeto nuevo: 🍌 Plátano. Suéltalo detrás (X) o lánzalo hacia delante (E): quien lo pise hace un trompo.',
+      'A veces tocan 3 plátanos de golpe: se tiran de uno en uno.',
+      'Boomerang: si lo recoges cuando vuelve, puedes lanzarlo una vez más.',
+      'Si hay varios charcos o plátanos juntos, al pisarlos solo se gasta uno.',
+    ],
+  },
+  {
     v: '0.14', date: '3 dic 2026', title: 'Online con la pestaña minimizada',
     items: [
       'Online: si el anfitrión minimiza la pestaña o cambia a otra, la carrera sigue para los demás en vez de congelarse.',

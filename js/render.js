@@ -158,6 +158,14 @@ function ribbon(pts, w, y, mat, vScale = 6) {
 }
 
 // ---------- karts ----------
+/** Libera la geometría y los materiales de un objeto que se quita de la escena (salvo los compartidos). */
+function disposeMesh(root) {
+  root.traverse((o) => {
+    if (o.userData.shared) return;
+    o.geometry?.dispose();
+    if (Array.isArray(o.material)) o.material.forEach((mt) => mt.dispose()); else o.material?.dispose();
+  });
+}
 function std(color, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, ...extra }); }
 
 export { makeKartMesh };
@@ -1112,6 +1120,7 @@ export class GameRenderer {
         const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8, 1), new THREE.MeshStandardMaterial({ color: 0xc8f0ff, emissive: 0x4fb4ff, emissiveIntensity: 0.5, roughness: 0.15, metalness: 0.3, flatShading: true }));
         return m;
       }
+      if (p.type === 'platano') return this.bananaMesh();
       if (p.type === 'charco') {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), new THREE.MeshStandardMaterial({ color: 0x15121a, roughness: 0.05, metalness: 0.6 }));
         m.scale.set(1, 0.45, 1); return m;
@@ -1133,7 +1142,7 @@ export class GameRenderer {
       } else if (p.type === 'hielo') {
         m.rotation.x += 0.3; m.rotation.y += 0.2;
         if (Math.random() < 0.7) P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0xdff6ff, 0.35);
-      } else if (p.type === 'charco') {
+      } else if (p.type === 'charco' || p.type === 'platano') {
         m.rotation.y += 0.2;
       } else if (p.type === 'boomerang') {
         m.rotation.y = this.time * 22; m.position.y = 1.1;
@@ -1144,7 +1153,8 @@ export class GameRenderer {
         m.scale.setScalar(1 + Math.max(0, (p.t - p.fuse + 0.5)) * 0.6);
       }
     });
-    this.syncSet(race.hazards, this.hazMeshes, () => {
+    this.syncSet(race.hazards, this.hazMeshes, (h) => {
+      if (h.type === 'platano') return this.bananaMesh();
       const m = new THREE.Mesh(new THREE.CircleGeometry(1.7, 18).rotateX(-Math.PI / 2),
         new THREE.MeshStandardMaterial({ color: 0x15121a, roughness: 0.05, metalness: 0.6 }));
       m.scale.set(1, 1, 0.75); return m;
@@ -1245,11 +1255,29 @@ export class GameRenderer {
     }
   }
 
+  /** Piel de plátano: tres tiras amarillas abiertas en el suelo y el rabito. Geometría y materiales compartidos. */
+  bananaMesh() {
+    const B = (this._banana ??= {
+      peel: new THREE.SphereGeometry(0.38, 8, 6).scale(0.55, 0.22, 1.5).translate(0, 0, 0.45),
+      stem: new THREE.CylinderGeometry(0.1, 0.16, 0.5, 6),
+      yellow: std(0xffd23f, { emissive: 0x3a2c00 }), brown: std(0x5a3a1a),
+    });
+    const g = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const pe = new THREE.Mesh(B.peel, B.yellow); pe.rotation.set(-0.35, i * Math.PI * 2 / 3, 0, 'YXZ'); pe.position.y = 0.12; g.add(pe);
+    }
+    const st = new THREE.Mesh(B.stem, B.yellow); st.position.y = 0.35; g.add(st);
+    const tip = new THREE.Mesh(B.stem, B.brown); tip.scale.setScalar(0.5); tip.position.y = 0.68; g.add(tip);
+    g.traverse((o) => { o.userData.shared = true; });
+    g.scale.setScalar(1.5);
+    return g;
+  }
+
   // Clave por id (estable aunque los objetos lleguen nuevos en cada paquete de red)
   syncSet(list, map, create, update) {
     const key = (o) => o.id ?? o;
     const alive = new Set(list.map(key));
-    for (const [k, m] of map) if (!alive.has(k)) { this.scene.remove(m); map.delete(k); }
+    for (const [k, m] of map) if (!alive.has(k)) { this.scene.remove(m); map.delete(k); disposeMesh(m); }
     for (const obj of list) {
       let m = map.get(key(obj));
       if (!m) { m = create(obj); m.traverse((o) => { o.castShadow = true; }); this.scene.add(m); map.set(key(obj), m); }

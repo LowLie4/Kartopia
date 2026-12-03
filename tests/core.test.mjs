@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TRACKS, buildTrack, minSelfDistance } from '../js/track.js';
 import { makeKart, stepKart, clampDt, MAX_DT, updateDraft, DRAFT_TIME } from '../js/physics.js';
-import { createRace, updateRace, standings, rollItem, advanceLap, hitKart, CUP_POINTS, ITEM_IDS } from '../js/race.js';
+import { createRace, updateRace, standings, rollItem, advanceLap, hitKart, CUP_POINTS, ITEM_IDS, PICKABLE_ITEMS } from '../js/race.js';
 import { aiControl, rubberBand } from '../js/ai.js';
 
 const STATS = { top: 28, accel: 16, handling: 2.2 };
@@ -254,6 +254,32 @@ test('oil: X drops it behind, E throws it ahead (lands as a puddle)', () => {
   assert.equal(race.hazards.length, 2);
   const h = race.hazards[1];
   assert.ok((h.x - k.x) * fx + (h.z - k.z) * fz > 8, 'el charco cae por delante');
+});
+
+test('bananas: three are thrown one by one, then the second slot comes in; hitting one spins you', () => {
+  const race = itemRace(2), k = race.karts[0], o = race.karts[1];
+  putK(race, k, 300); putK(race, o, 200, 3);
+  k.item = 'platanos'; k.item2 = 'turbo';
+  const press = () => { k.itemCooldown = 0; k.prevItemBtn = false; updateRace(race, 1 / 60, new Map([[0, ctl({ itemBack: true })]])); };
+  press(); assert.equal(k.item, 'platanos2'); assert.equal(k.item2, 'turbo');
+  press(); assert.equal(k.item, 'platano');
+  press(); assert.equal(k.item, 'turbo'); assert.equal(k.item2, null);
+  assert.equal(race.hazards.length, 3);
+  assert.ok(race.hazards.every((h) => h.type === 'platano'));
+  // hacia delante sale volando y cae como plátano
+  fire(race, k, 'platano', false);
+  assert.equal(race.projectiles[0].type, 'platano');
+  for (let i = 0; i < 120 && race.projectiles.length; i++) updateRace(race, 1 / 60, new Map([[0, ctl()]]));
+  assert.equal(race.hazards.length, 4);
+  // otro kart que pisa uno, sale girando
+  const h = race.hazards[0];
+  o.x = h.x; o.z = h.z; o.hint = tr.nearest(o.x, o.z, -1).i;
+  updateRace(race, 1 / 60, new Map([[0, ctl()]]));
+  assert.ok(o.spin > 0);
+  assert.equal(race.hazards.length, 3);
+  // las sobras de los tres plátanos no salen nunca de una caja
+  const r = rng(3);
+  for (let p = 0; p < 8; p++) for (let i = 0; i < 300; i++) assert.notEqual(rollItem(p, 8, r), 'platanos2');
 });
 
 test('bomb: E throws forward, X drops it behind', () => {
@@ -622,6 +648,23 @@ test('boomerang hits a kart on the way out and comes back', () => {
   while (race.projectiles.length && t < 5) { updateRace(race, 1 / 60, new Map([[0, NOC], [1, NOC]])); t += 1 / 60; hitB ||= b.spin > 0; }
   assert.ok(hitB, 'hit b'); assert.ok(t < 4, 'came back or expired in time');
   assert.equal(a.spin > 0, false, 'never hits its owner');
+});
+
+test('boomerang: caught once it can be thrown one more time, but not a third', () => {
+  const race = createRace(tr, racersN(2), rng(6)); go(race);
+  const [a, b] = race.karts; putK(race, a, 200); putK(race, b, 400);
+  const throwAndWait = () => {
+    a.itemCooldown = 0; a.prevItemBtn = false;
+    updateRace(race, 1 / 60, new Map([[0, { ...NOC, item: true }], [1, NOC]]));
+    assert.equal(race.projectiles[0]?.type, 'boomerang');
+    for (let t = 0; race.projectiles.length && t < 5; t += 1 / 60) updateRace(race, 1 / 60, new Map([[0, NOC], [1, NOC]]));
+  };
+  a.item = 'boomerang';
+  throwAndWait();
+  assert.equal(a.item, 'boomerang2', 'lo recoges al volver');
+  throwAndWait();
+  assert.equal(a.item, null, 'el segundo tiro ya no vuelve a la mano');
+  assert.ok(!PICKABLE_ITEMS.includes('boomerang2'));
 });
 
 test('storm cloud passes on contact and strikes whoever holds it at the end', () => {

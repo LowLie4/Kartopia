@@ -1,6 +1,6 @@
 # Kartopía 🏁
 
-Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts, 4 tipos de ruedas y 10 colores combinables, 9 circuitos en 3 copas, atajos secretos, obstáculos, derrapes con mini-turbo, rebufo, turbo de salida, monedas, trucos en rampa, 12 objetos, contrarreloj con fantasmas, ranking online, misiones diarias y tienda con cuentas para desbloquear personajes, karts, ruedas y colores.
+Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts, 4 tipos de ruedas y 10 colores combinables, 9 circuitos en 3 copas, atajos secretos, obstáculos, derrapes con mini-turbo, rebufo, turbo de salida, monedas, trucos en rampa, 16 objetos, contrarreloj con fantasmas, ranking online, misiones diarias y tienda con cuentas para desbloquear personajes, karts, ruedas y colores.
 
 **Circuitos:**
 - **Copa Arcoíris:** Bahía Soleada, Cráter Ardiente y Ciudad Nocturna.
@@ -59,12 +59,13 @@ Con 2 jugadores en el mismo PC: **J1** usa WASD, Espacio (derrape), E (objeto ad
 
 ## Objetos
 
-El objeto que te toca depende de tu posición: el primero recibe objetos flojos (monedas, aceite, escudo, bomba) y los últimos, objetos para remontar o atacar (cometa, turbo, misil, rayo, tinta).
+El objeto que te toca depende de tu posición: el primero recibe objetos flojos (monedas, aceite, plátanos, escudo, bomba) y los últimos, objetos para remontar o atacar (cometa, turbo, misil, rayo, tinta).
 
 | Objeto | Qué hace |
 |---|---|
 | 🚀 Misil | Persigue al de delante (E) o al de detrás (X) |
 | 🛢️ Aceite | Charco detrás (X) o lanzado por delante (E) |
+| 🍌 Plátano | Piel detrás (X) o lanzada por delante (E); quien la pisa hace trompo. A veces tocan 3 y se tiran de uno en uno |
 | 💣 Bomba | Lanzada adelante (E) o soltada atrás (X); explota en área |
 | ⚡ Turbo | Acelerón |
 | 🛡️ Escudo | Bloquea un golpe |
@@ -75,6 +76,8 @@ El objeto que te toca depende de tu posición: el primero recibe objetos flojos 
 | 🧊 Bola de hielo | Va recta (E) o hacia atrás (X), rebota en los muros y congela a quien toque |
 | 🧲 Imán | Te arrastra hacia el de delante; al alcanzarlo le robas 2 monedas |
 | 👻 Fantasma | 3,5 s intangible (nada te golpea y atraviesas a los demás) y le quitas el objeto al más cercano de delante que tenga uno |
+| ⛈️ Nube tormentosa | Te da un empujoncito; pásasela a otro chocando antes de que te caiga el rayo |
+| 🪃 Boomerang | Va y vuelve golpeando a todos; si lo recoges al volver, puedes tirarlo una vez más |
 
 Los obstáculos de la Copa Trueno también te hacen trompo; con la cometa o el fantasma pasas sin problema.
 

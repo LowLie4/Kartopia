@@ -5,7 +5,7 @@ import { obstacleTime, obstacleState, hitsObstacle } from './obstacles.js';
 
 export const LAPS = 3;
 export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
-export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma', 'nube', 'boomerang'];
+export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma', 'nube', 'boomerang', 'platano', 'platanos', 'platanos2', 'boomerang2'];
 export const ITEM_INFO = {
   misil: { name: 'Misil', icon: '🚀' },
   aceite: { name: 'Mancha de aceite', icon: '🛢️' },
@@ -21,9 +21,17 @@ export const ITEM_INFO = {
   fantasma: { name: 'Fantasma', icon: '👻' },
   nube: { name: 'Nube tormentosa', icon: '⛈️' },
   boomerang: { name: 'Boomerang', icon: '🪃' },
+  platano: { name: 'Plátano', icon: '🍌' },
+  platanos: { name: 'Plátanos ×3', icon: '🍌' },
+  platanos2: { name: 'Plátanos ×2', icon: '🍌' }, // lo que queda tras tirar uno de los tres (no sale en las cajas)
+  boomerang2: { name: 'Boomerang (último tiro)', icon: '🪃' }, // el boomerang que has recogido al volver (no sale en las cajas)
 };
+/** Plátanos: se tiran de uno en uno; tras usar uno, el objeto pasa a ser el siguiente de esta lista. */
+export const ITEM_AFTER_USE = { platanos: 'platanos2', platanos2: 'platano' };
+/** Objetos que se pueden elegir en la carrera personalizada (los restos de un objeto múltiple no). */
+export const PICKABLE_ITEMS = ITEM_IDS.filter((id) => id !== 'platanos2' && id !== 'boomerang2');
 /** Objetos que se pueden lanzar hacia delante (E) o hacia atrás (X). */
-export const DIRECTIONAL = new Set(['misil', 'aceite', 'bomba', 'hielo', 'boomerang']);
+export const DIRECTIONAL = new Set(['misil', 'aceite', 'bomba', 'hielo', 'boomerang', 'platano', 'platanos', 'platanos2', 'boomerang2']);
 export const STAR_TIME = 3.2, INK_TIME = 4.5;
 // Objetos nuevos: la bola de hielo rebota por la pista y congela; el imán te arrastra hacia el de delante y le roba
 // monedas; el fantasma te vuelve intangible y le quita su objeto a uno de los que van delante.
@@ -38,13 +46,13 @@ export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
 // Probabilidades por tramo de la clasificación: el primero recibe objetos defensivos y flojos;
 // los de atrás, objetos para remontar (cometa, turbo) o para atacar a los de delante (misil, rayo, tinta).
 export const ITEM_TABLES = {
-  lider:  { monedas: 26, aceite: 26, escudo: 22, bomba: 13, hielo: 6, boomerang: 7 },
-  cabeza: { aceite: 18, bomba: 16, misil: 12, escudo: 12, monedas: 12, turbo: 10, hielo: 11, boomerang: 12, nube: 6 },
-  medio:  { misil: 18, turbo: 18, bomba: 10, tinta: 10, escudo: 7, aceite: 5, monedas: 4, hielo: 9, iman: 9, fantasma: 7, boomerang: 10, nube: 8 },
+  lider:  { monedas: 24, aceite: 14, platano: 14, platanos: 10, escudo: 20, bomba: 11, hielo: 5, boomerang: 6 },
+  cabeza: { aceite: 10, platano: 8, platanos: 9, bomba: 14, misil: 12, escudo: 11, monedas: 11, turbo: 10, hielo: 10, boomerang: 11, nube: 6 },
+  medio:  { misil: 18, turbo: 18, bomba: 10, tinta: 10, escudo: 7, aceite: 4, platanos: 5, monedas: 4, hielo: 9, iman: 9, fantasma: 7, boomerang: 10, nube: 8 },
   cola:   { turbo: 19, cometa: 18, misil: 15, rayo: 11, tinta: 11, bomba: 3, iman: 11, fantasma: 9, nube: 6 },
 };
 /** Batalla: no hay posiciones, así que todos reciben objetos para atacar o defenderse. */
-export const BATTLE_TABLE = { misil: 15, bomba: 14, aceite: 11, hielo: 12, boomerang: 16, escudo: 10, turbo: 8, nube: 8, fantasma: 6 };
+export const BATTLE_TABLE = { misil: 15, bomba: 14, aceite: 6, platano: 5, platanos: 6, hielo: 12, boomerang: 16, escudo: 10, turbo: 8, nube: 8, fantasma: 6 };
 export function itemTier(pos, n) {
   if (pos <= 0 || n <= 1) return 'lider';
   const f = pos / (n - 1);
@@ -211,6 +219,7 @@ function useItem(race, k, back = false) {
   k.item = null;
   k.itemCooldown = 0.4;
   if (k.itemStock > 0) { k.itemStock--; k.item = it; } // contrarreloj: varios turbos
+  else if (ITEM_AFTER_USE[it]) k.item = ITEM_AFTER_USE[it]; // plátanos: quedan los demás
   else shiftItem(k); // segunda ranura
   const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
   const order = standings(race);
@@ -222,12 +231,14 @@ function useItem(race, k, back = false) {
     case 'escudo': k.shield = 10; break;
     case 'monedas': k.coins = Math.min(MAX_COINS, (k.coins || 0) + 3); emit(race, 'coin', k, { n: k.coins }); break;
     case 'cometa': k.star = STAR_TIME; k.spin = 0; k.shrink = 0; k.boost = Math.max(k.boost, 0.6); break;
-    case 'aceite':
-      if (back) race.hazards.push({ id: race.nextId++, type: 'aceite', x: k.x - fx * 3, z: k.z - fz * 3, owner: k.id, t: 0, life: 30 });
-      // hacia delante: el charco sale volando en arco y se queda donde cae
-      else race.projectiles.push({ id: race.nextId++, type: 'charco', x: k.x + fx * 2, z: k.z + fz * 2, y: 1.2, vy: 9,
+    case 'aceite': case 'platano': case 'platanos': case 'platanos2': {
+      const hz = it === 'aceite' ? 'aceite' : 'platano';
+      if (back) race.hazards.push({ id: race.nextId++, type: hz, x: k.x - fx * 3, z: k.z - fz * 3, owner: k.id, t: 0, life: 30 });
+      // hacia delante: el charco (o el plátano) sale volando en arco y se queda donde cae
+      else race.projectiles.push({ id: race.nextId++, type: hz === 'aceite' ? 'charco' : 'platano', x: k.x + fx * 2, z: k.z + fz * 2, y: 1.2, vy: 9,
         vx: fx * (v + 12), vz: fz * (v + 12), owner: k.id, t: 0, hint: k.hint });
       break;
+    }
     case 'bomba':
       if (back) race.projectiles.push({ id: race.nextId++, type: 'bomba', x: k.x - fx * 2.5, z: k.z - fz * 2.5, y: 1, vy: 4,
         vx: -fx * 5, vz: -fz * 5, owner: k.id, t: 0, fuse: 2.2, hint: k.hint });
@@ -281,10 +292,11 @@ function useItem(race, k, back = false) {
       break;
     }
     case 'nube': k.cloud = CLOUD_TIME; k.cloudCd = 0.8; break;
-    case 'boomerang': {
+    case 'boomerang': case 'boomerang2': {
       const sg = back ? -1 : 1;
+      // last: es el segundo tiro, así que al volver ya no se recoge
       race.projectiles.push({ id: race.nextId++, type: 'boomerang', x: k.x + fx * 2.2 * sg, z: k.z + fz * 2.2 * sg, y: 1,
-        heading: back ? wrapAngle(k.heading + Math.PI) : k.heading, speed: Math.max(40, v + 14), owner: k.id, t: 0, hits: [], hint: k.hint });
+        heading: back ? wrapAngle(k.heading + Math.PI) : k.heading, speed: Math.max(40, v + 14), owner: k.id, t: 0, hits: [], hint: k.hint, last: it === 'boomerang2' });
       break;
     }
     case 'rayo':
@@ -357,13 +369,14 @@ function updateItems(race, dt) {
     }
     if (k.itemCooldown > 0) k.itemCooldown -= dt;
   }
-  // charcos
+  // charcos y plátanos (cada kart gasta como mucho uno por paso, aunque haya varios juntos)
+  const stepped = new Set();
   for (const h of race.hazards) {
     h.t += dt;
     for (const k of karts) {
-      if (h.dead || k.y > 1) continue;
+      if (h.dead || k.y > 1 || stepped.has(k)) continue;
       if (k.id === h.owner && h.t < 1) continue;
-      if ((k.x - h.x) ** 2 + (k.z - h.z) ** 2 < 2.0 ** 2) { hitKart(race, k, 'aceite', h.owner); h.dead = true; }
+      if ((k.x - h.x) ** 2 + (k.z - h.z) ** 2 < (h.type === 'platano' ? 1.6 : 2.0) ** 2) { hitKart(race, k, h.type || 'aceite', h.owner); h.dead = true; stepped.add(k); }
     }
     if (h.t > h.life) h.dead = true;
   }
@@ -422,7 +435,16 @@ function updateItems(race, dt) {
         const want = Math.atan2(own.x - p.x, own.z - p.z);
         p.heading = wrapAngle(p.heading + Math.max(-1, Math.min(1, wrapAngle(want - p.heading))) * 7 * dt);
         p.ret = true;
-        if (p.t > BOOMERANG_OUT + 0.4 && (own.x - p.x) ** 2 + (own.z - p.z) ** 2 < 3 ** 2) { p.dead = true; emit(race, 'catch', own); }
+        if (p.t > BOOMERANG_OUT + 0.4 && (own.x - p.x) ** 2 + (own.z - p.z) ** 2 < 3 ** 2) {
+          p.dead = true;
+          // el primer tiro se recoge y se puede lanzar una vez más (si tienes una ranura libre)
+          let again = false;
+          if (!p.last) {
+            if (!own.item && !(own.roulette > 0)) { own.item = 'boomerang2'; again = true; }
+            else if (!own.item2 && !(own.roulette2 > 0)) { own.item2 = 'boomerang2'; again = true; }
+          }
+          emit(race, 'catch', own, { again });
+        }
       } else if (p.t > BOOMERANG_OUT) p.heading = wrapAngle(p.heading + 3.2 * dt);
       p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
@@ -438,7 +460,7 @@ function updateItems(race, dt) {
         }
       }
       if (p.t > BOOMERANG_LIFE) p.dead = true;
-    } else if (p.type === 'charco') {
+    } else if (p.type === 'charco' || p.type === 'platano') {
       p.vy -= GRAV_B * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
       if (Math.abs(n.lateral) > n.p.hw - 1.5) {
@@ -447,7 +469,7 @@ function updateItems(race, dt) {
       }
       if (p.y <= 0.1 && p.vy < 0) {
         p.dead = true;
-        race.hazards.push({ id: race.nextId++, type: 'aceite', x: p.x, z: p.z, owner: p.owner, t: 1, life: 30 });
+        race.hazards.push({ id: race.nextId++, type: p.type === 'platano' ? 'platano' : 'aceite', x: p.x, z: p.z, owner: p.owner, t: 1, life: 30 });
       }
     } else if (p.type === 'bomba') {
       p.vy -= GRAV_B * dt; p.y += p.vy * dt;

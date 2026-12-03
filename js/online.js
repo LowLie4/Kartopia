@@ -8,7 +8,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // Eventos del anfitrión que interesan a los invitados (sonidos, mensajes y efectos sobre su kart)
 export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal', 'eliminated', 'balloon', 'zap', 'cloudPass', 'catch', 'chat']);
-export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang'];
+export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang', 'platano'];
 
 /** Instantánea del anfitrión → invitados. */
 export function encodeSnap(race, events) {
@@ -23,7 +23,7 @@ export function encodeSnap(race, events) {
     b: race.boxes.map((b) => (b.active ? 1 : 0)).join(''),
     c: (race.coins || []).map((c) => (c.active ? 1 : 0)).join(''),
     p: race.projectiles.map((p) => [p.id, Math.max(0, PROJ_TYPES.indexOf(p.type)), r2(p.x), r2(p.y), r2(p.z), r3(p.heading || 0), r2(p.t), p.fuse || 0, p.target ?? -1]),
-    h: race.hazards.map((h) => [h.id, r2(h.x), r2(h.z)]),
+    h: race.hazards.map((h) => [h.id, r2(h.x), r2(h.z), h.type === 'platano' ? 1 : 0]),
     e: race.effects.map((e) => [e.id, e.type, r2(e.x || 0), r2(e.z || 0), r2(e.t), e.life, e.r || 0]),
     ev: events,
   };

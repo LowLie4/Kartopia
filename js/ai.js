@@ -121,7 +121,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
       const anyAhead = battle || race.karts.some((o) => o !== k && o.progress > k.progress && !o.finished);
       const it = k.item;
       let use = false, back = false;
-      if (it === 'aceite') { use = behind || ahead || k.aiItemHold < -6; back = !ahead || behind; }
+      if (it === 'aceite' || it === 'platano' || it === 'platanos' || it === 'platanos2') { use = behind || ahead || k.aiItemHold < -6; back = !ahead || behind; }
       else if (it === 'bomba') { use = behind || ahead || k.aiItemHold < -6; back = behind && !ahead; }
       else if (it === 'misil') { use = ahead || behind || k.aiItemHold < -4; back = !ahead && behind; }
       else if (it === 'tinta' || it === 'rayo') use = anyAhead || k.aiItemHold < -5;
@@ -129,7 +129,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
       else if (it === 'iman') use = race.karts.some((o) => o !== k && o.progress > k.progress && o.progress - k.progress < 60) || k.aiItemHold < -6;
       else if (it === 'fantasma') use = race.karts.some((o) => o.progress > k.progress && o.item) || behind || k.aiItemHold < -6;
       else if (it === 'cometa') use = !k.onRamp && !k.airborne;
-      else if (it === 'boomerang') { use = ahead || behind || k.aiItemHold < -5; back = !ahead && behind; }
+      else if (it === 'boomerang' || it === 'boomerang2') { use = ahead || behind || k.aiItemHold < -5; back = !ahead && behind; }
       else if (it === 'nube') use = !k.cloud;
       else use = true;
       if (use) { if (back) ctrl.itemBack = true; else ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }

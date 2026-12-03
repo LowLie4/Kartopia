@@ -1,6 +1,6 @@
 // Kartopía — bucle principal, menús y HUD (1 jugador o 2 en pantalla dividida).
 import { TRACKS, TRACK_ORDER, CUPS, ARENAS, ARENA_ORDER, buildTrack, wrapAngle } from './track.js';
-import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers } from './race.js';
+import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers } from './race.js';
 import { aiControl, rubberBand } from './ai.js';
 import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
 import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
@@ -311,20 +311,20 @@ function renderCustom(el, cfg, onChange) {
   r.innerHTML = '<span class="cuslbl">Objetos</span>';
   const o = document.createElement('div'); o.className = 'itchips'; r.appendChild(o);
   const on = (id) => !cfg.items || cfg.items.includes(id);
-  const all = document.createElement('button'); all.className = 'itall'; all.textContent = cfg.items && !cfg.items.length ? 'Ninguno' : !cfg.items ? 'Todos' : `${cfg.items.length} de ${ITEM_IDS.length}`;
+  const all = document.createElement('button'); all.className = 'itall'; all.textContent = cfg.items && !cfg.items.length ? 'Ninguno' : !cfg.items ? 'Todos' : `${cfg.items.length} de ${PICKABLE_ITEMS.length}`;
   all.title = 'Todos / ninguno';
   all.onclick = () => { click(); set('items', cfg.items && !cfg.items.length ? null : []); };
   if (!onChange) all.disabled = true;
   o.appendChild(all);
-  for (const id of ITEM_IDS) {
+  for (const id of PICKABLE_ITEMS) {
     const b = document.createElement('button'); b.className = 'itchip' + (on(id) ? ' on' : '');
     b.textContent = ITEM_INFO[id].icon; b.title = ITEM_INFO[id].name;
     if (!onChange) b.disabled = true;
     b.onclick = () => {
       click();
-      const cur = cfg.items ? [...cfg.items] : [...ITEM_IDS];
+      const cur = cfg.items ? [...cfg.items] : [...PICKABLE_ITEMS];
       const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-      set('items', next.length === ITEM_IDS.length ? null : next);
+      set('items', next.length === PICKABLE_ITEMS.length ? null : next);
     };
     o.appendChild(b);
   }
@@ -659,7 +659,7 @@ function handleEvents(race) {
       case 'balloon': if (mine) flashMsg(e.left ? `🎈 −1 · te quedan ${e.left}` : '💥 ¡SIN GLOBOS!', 1.2, hi); if (mine || near(e.kart, 40)) audio.sfx('pop'); break;
       case 'zap': if (mine) { flashMsg('⛈️ ¡RAYO!', 1.2, hi); $('flash').style.opacity = 0.6; setTimeout(() => { $('flash').style.opacity = 0; }, 100); } if (mine || near(e.kart, 50)) audio.sfx('thunder'); break;
       case 'cloudPass': if (mine) { flashMsg('⛈️ ¡TE HAN PASADO LA NUBE!', 1.3, hi); audio.sfx('cloud'); } if (humanIdx(e.from) >= 0) { flashMsg('⛈️ ¡NUBE PASADA!', 1, humanIdx(e.from)); audio.sfx('cloud'); } break;
-      case 'catch': if (mine) audio.sfx('catch'); break;
+      case 'catch': if (mine) { audio.sfx('catch'); if (e.again) flashMsg('🪃 ¡OTRO TIRO!', 0.9, hi); } break;
       case 'trick': if (mine) audio.sfx('trick'); break;
       case 'trickBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡TRUCO!', 0.8, hi); } break;
       case 'driftCancel': if (mine) audio.sfx('driftCancel'); break;
@@ -874,7 +874,7 @@ function updateHUD(dt) {
 
 /** Clasificación compacta arriba a la izquierda (solo se redibuja cuando cambia). */
 // ---- registro de golpes, tiempos por vuelta y récords ----
-const HIT_ICON = { misil: '🚀', bomba: '💣', aceite: '🛢️', cometa: '☄️', aplastado: '🦶', hielo: '🧊', boomerang: '🪃', nube: '⛈️' };
+const HIT_ICON = { misil: '🚀', bomba: '💣', aceite: '🛢️', cometa: '☄️', aplastado: '🦶', hielo: '🧊', boomerang: '🪃', nube: '⛈️', platano: '🍌' };
 function feed(html, t = 4.5) {
   for (const h of S.hud || []) {
     const d = document.createElement('div'); d.innerHTML = html; h.feed.appendChild(d);
@@ -1336,7 +1336,7 @@ function clientOnSnap(snap) {
   race.phase = snap.ph; race.countdown = snap.cd; race.raceTime = snap.rt; race.graceT = snap.gt >= 0 ? snap.gt : null; race.modeT = snap.mt || 0;
   [...snap.b].forEach((c, i) => { if (race.boxes[i]) race.boxes[i].active = c === '1'; });
   if (snap.c) [...snap.c].forEach((c, i) => { if (race.coins[i]) race.coins[i].active = c === '1'; });
-  race.hazards = snap.h.map(([id, x, z]) => ({ id, x, z }));
+  race.hazards = snap.h.map(([id, x, z, ty]) => ({ id, x, z, type: ty === 1 ? 'platano' : 'aceite' }));
   race.effects = snap.e.map(([id, type, x, z, t, life, r]) => ({ id, type, x, z, t, life, r }));
   O.projRecv = performance.now() / 1000;
   race.projectiles = snap.p.map(([id, ty, x, y, z, heading, t, fuse, target]) => ({ id, type: PROJ_TYPES[ty] || 'bomba', x, y, z, heading, t, fuse, target: target ?? -1, x0: x, z0: z }));
@@ -1368,7 +1368,7 @@ function clientStep(dt) {
     stepKart(me, ctrl, race.track, dt);
     if (race.phase === 'racing') updateDraft(me, race.karts, dt);
     // usar objeto: lo decide el anfitrión
-    if (wantItem && !O.prevItem && me.item && O.useLock <= 0 && me.spin <= 0) { O.net.toHost({ t: 'use', back: wantBack }); O.useLock = 0.6; me.item = me.item2 || null; me.item2 = null; }
+    if (wantItem && !O.prevItem && me.item && O.useLock <= 0 && me.spin <= 0) { O.net.toHost({ t: 'use', back: wantBack }); O.useLock = 0.6; if (ITEM_AFTER_USE[me.item]) me.item = ITEM_AFTER_USE[me.item]; else { me.item = me.item2 || null; me.item2 = null; } }
     O.prevItem = wantItem;
     // choques con los demás karts (sus posiciones mandan)
     for (const o of race.karts) {
