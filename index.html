@@ -306,6 +306,11 @@
   table.res th { color:var(--yellow); font-family:'Bungee'; font-weight:400; font-size:14px; }
   table.res tr.me { background:#ff2f8655; }
   table.res tr { border-bottom:1px solid #ffffff18; }
+  .rvote { margin:14px auto 4px; max-width:640px; display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+  .rvote .rvt { width:100%; font-weight:900; font-size:14px; opacity:.85; margin-bottom:2px; }
+  .rvchip { font:inherit; font-weight:800; font-size:14px; padding:6px 10px; border-radius:999px; border:2px solid #ffffff40; background:#ffffff14; color:#fff; cursor:pointer; }
+  .rvchip:hover { border-color:#ffd23f; } .rvchip.on { background:#ffd23f; color:#14102a; border-color:#ffd23f; }
+  .rvchip i { font-style:normal; margin-left:4px; opacity:.8; }
   .dot { display:inline-block; width:14px; height:14px; border-radius:50%; margin-right:8px; vertical-align:-2px; border:2px solid #fff; }
   h2.big { font-family:'Bungee'; font-weight:400; font-size:44px; margin:0 0 14px; color:var(--yellow); text-shadow:0 4px 0 #3a0d5c; }
   .row { display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; justify-content:center; }
@@ -808,6 +813,7 @@
     <table class="res" id="resTable"></table>
     <div class="coinsWon" id="resCoins" style="display:none"></div>
     <div class="note" id="resEst" style="display:none">≈ Tiempo estimado: la carrera termina cuando ya solo quedan bots por llegar.</div>
+    <div class="rvote" id="resVote" style="display:none"></div>
     <div class="row" id="resBtns"></div>
     <div class="note" id="resNote"></div>
   </div>

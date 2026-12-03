@@ -2,6 +2,14 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.17', date: '3 dic 2026', title: 'Revancha online',
+    items: [
+      'Online: al acabar, todos votáis el siguiente circuito (o arena) en la pantalla de resultados.',
+      'El anfitrión pulsa 🔁 Revancha y empieza la siguiente sin volver a la sala ni tener que marcar «listo». Si nadie vota, se repite el mismo circuito.',
+      'Los que estaban mirando como espectadores entran a correr en la revancha.',
+    ],
+  },
+  {
     v: '0.16', date: '3 dic 2026', title: 'Calidad gráfica en Ajustes',
     items: [
       'Ajustes → Gráficos: elige Automática, Alta, Media o Baja.',

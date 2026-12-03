@@ -30,7 +30,9 @@ También se puede entrar escribiendo el código de 5 letras en la pantalla Onlin
 - En algunas redes muy restrictivas (universidad, empresa, algunos datos móviles) la conexión directa puede fallar. Prueba con otra red o que haga de anfitrión otra persona.
 - Cuando ya solo quedan bots por llegar, la carrera termina y su tiempo se estima según por dónde iban (≈).
 - Si llegas a meta antes que otros jugadores, puedes ver su carrera: ← → cambia de jugador.
-- Si alguien entra en la sala con una carrera ya empezada, la ve como espectador (← → cambia de jugador) y entra en el juego al volver a la sala.
+- Si alguien entra en la sala con una carrera ya empezada, la ve como espectador (← → cambia de jugador) y entra en el juego al volver a la sala o en la revancha.
+- **Revancha:** al acabar, todos votan el siguiente circuito en la pantalla de resultados y el anfitrión pulsa **🔁 Revancha** para empezar sin volver a la sala. Si nadie vota, se repite el mismo.
+- Si el anfitrión o un invitado minimiza la pestaña, la carrera sigue.
 
 ## Trucos de pilotaje
 

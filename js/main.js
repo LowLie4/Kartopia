@@ -1030,14 +1030,52 @@ function showResults() {
     cup.idx++;
     if (cup.idx < cup.tracks.length) list.push([`Siguiente: ${TRACKS[cup.tracks[cup.idx]].name}`, '', () => startRace(cup.tracks[cup.idx])]);
     else list.push(['Ver podio', '', showPodium]);
-  } else list.push(['Repetir', '', () => startRace(S.track.def.id)]);
+  } else if (S.online) list.push(['🔁 Revancha', '', hostRematch]);
+  else list.push(['Repetir', '', () => startRace(S.track.def.id)]);
   if (S.online) {
     S.online.net.broadcast({ t: 'res', rows, cup: !!cup, last: lastCup });
+    if (!cup) { S.online.lobby.votes = {}; broadcastLobby(); }
     list.push(['Volver a la sala', 'alt', backToLobby]);
     list.push(['Cerrar sala', 'ghost', leaveOnline]);
   } else list.push(['Menú', 'ghost', quitToMenu]);
-  resButtons(list);
+  resButtons(list, S.online && !cup ? 'Votad el siguiente circuito y dale a Revancha (si nadie vota, se repite este).' : '');
   show('results');
+  renderResVote();
+}
+
+/**
+ * Revancha (online): votación rápida del siguiente circuito en la pantalla de resultados, sin volver a la sala.
+ * Todos siguen en la partida (los que miraban entran a correr). Sin votos, se repite el mismo circuito.
+ */
+function renderResVote() {
+  const box = $('resVote'), O = S.online, L = O?.lobby;
+  if (!O || !L || S.cup || !PICKS_TRACK.has(L.mode) || S.screen !== 'results') { box.style.display = 'none'; return; }
+  box.style.display = ''; box.innerHTML = `<div class="rvt">🗳️ ${L.mode === 'batalla' ? 'Vota la siguiente arena' : 'Vota el siguiente circuito'}</div>`;
+  const votes = L.votes || {};
+  for (const id of trackListFor(L.mode)) {
+    const b = document.createElement('button'); b.className = 'rvchip' + (votes[O.myPid] === id ? ' on' : '');
+    b.textContent = trackName(id);
+    const n = Object.values(votes).filter((v) => v === id).length;
+    if (n) { const i = document.createElement('i'); i.textContent = '×' + n; b.appendChild(i); }
+    b.onclick = () => {
+      click();
+      if (O.role === 'host') { L.votes[O.myPid] = id; broadcastLobby(); }
+      else { votes[O.myPid] = id; L.votes = votes; O.net.toHost({ t: 'vote', id }); }
+      renderResVote();
+    };
+    box.appendChild(b);
+  }
+}
+function hostRematch() {
+  const O = S.online; if (!O || O.role !== 'host') return;
+  const L = O.lobby;
+  L.players.forEach((p) => { p.ready = true; p.spectator = false; });
+  const prev = S.track?.def.id;
+  const id = Object.keys(L.votes || {}).length || !trackListFor(L.mode).includes(prev) ? pickVoted(L) : prev;
+  S.diff = L.diff; L.trackId = id;
+  broadcastLobby();
+  beginMode(L.mode, id, L.custom || CUSTOM_DEF);
+  feed(`🔁 Revancha en <b>${escapeHtml(trackName(id))}</b>`, 5);
 }
 
 function podiumRows() {
@@ -1172,6 +1210,7 @@ function broadcastLobby() {
   const O = S.online;
   O.net.broadcast({ t: 'lobby', lobby: O.lobby, code: O.code });
   if (S.screen === 'lobby') showLobby();
+  else if (S.screen === 'results') renderResVote();
 }
 
 
@@ -1204,7 +1243,7 @@ function hostOnMsg(pid, m) {
     const k = S.race?.karts.find((x) => x.pid === pid && x.remote);
     if (k) O.uses.set(k.id, !!m.back);
   } else if (m.t === 'vote') {
-    if (!S.race && trackListFor(L.mode).includes(m.id) && L.players.some((p) => p.pid === pid)) { L.votes[pid] = m.id; broadcastLobby(); }
+    if ((!S.race || S.screen === 'results') && trackListFor(L.mode).includes(m.id) && L.players.some((p) => p.pid === pid)) { L.votes[pid] = m.id; broadcastLobby(); }
   } else if (m.t === 'chat') {
     const pl = L.players.find((p) => p.pid === pid);
     if (pl) chatSend(pl.name, m.text, pl.build);
@@ -1287,7 +1326,7 @@ function clientOnMsg(m) {
   const O = S.online; if (!O || !m) return;
   switch (m.t) {
     case 'deny': leaveOnline(); openOnline(); ostatus(m.reason, true); break;
-    case 'lobby': O.lobby = m.lobby; if (!S.race && S.screen !== 'results' && S.screen !== 'podiumScr') showLobby(); break;
+    case 'lobby': O.lobby = m.lobby; if (!S.race && S.screen !== 'results' && S.screen !== 'podiumScr') showLobby(); else if (S.screen === 'results') renderResVote(); break;
     case 'toLobby': S.race = null; S.cup = null; audio.stopMusic(); audio.engine(0, false, false); $('hud').classList.remove('on'); input.enabled = false; showLobby(); break;
     case 'start': clientStartRace(m); break;
     case 's': clientOnSnap(m); break;
@@ -1415,8 +1454,9 @@ function clientShowResults(m) {
   if (!S.online) return;
   if (S.race) achFinish(S.race);
   renderResults(m.rows, m.cup, !!m.last);
-  resButtons([['Salir de la sala', 'ghost', leaveOnline]], 'Esperando al anfitrión…');
+  resButtons([['Salir de la sala', 'ghost', leaveOnline]], m.cup ? 'Esperando al anfitrión…' : 'Vota el siguiente circuito: el anfitrión lanzará la revancha.');
   show('results');
+  renderResVote();
 }
 
 // ---- sala (lobby) ----
