@@ -977,6 +977,7 @@ function renderResults(rows, isCup, lastCup = false) {
     if (isCup) { r.insertCell().textContent = '+' + k.plus; r.insertCell().textContent = k.total; }
   });
   $('resEst').style.display = rows.some((k) => k.est) ? '' : 'none';
+  renderCupStandings(rows, isCup, lastCup);
   const places = S.humanIds.map((id) => rows.findIndex((k) => k.id === id) + 1);
   if (S.online?.spectator) $('resTitle').textContent = 'RESULTADOS';
   else if (places.length === 1) $('resTitle').textContent = places[0] === 1 ? '¡HAS GANADO!' : `HAS QUEDADO ${ord(places[0])}`;
@@ -984,6 +985,30 @@ function renderResults(rows, isCup, lastCup = false) {
     const w = places.indexOf(Math.min(...places));
     $('resTitle').textContent = `¡GANA EL JUGADOR ${w + 1}!  (J1 ${ord(places[0])} · J2 ${ord(places[1])})`;
   }
+}
+
+/**
+ * Copa: clasificación general ordenada por puntos totales, con lo que ha subido o bajado cada uno
+ * respecto a antes de esta carrera (▲/▼).
+ */
+function renderCupStandings(rows, isCup, lastCup) {
+  const box = $('resCup');
+  if (!isCup) { box.style.display = 'none'; return; }
+  const by = (key) => [...rows].sort((a, b) => (b[key] || 0) - (a[key] || 0) || rows.indexOf(a) - rows.indexOf(b));
+  const now = by('total');
+  const before = [...rows].map((r) => ({ ...r, prev: (r.total || 0) - (r.plus || 0) }));
+  const prevOrder = before.sort((a, b) => b.prev - a.prev || rows.findIndex((x) => x.id === a.id) - rows.findIndex((x) => x.id === b.id)).map((r) => r.id);
+  box.style.display = ''; box.innerHTML = `<h3>${lastCup ? '🏆 Clasificación final de la copa' : '🏆 Clasificación de la copa'}</h3>`;
+  now.forEach((r, i) => {
+    const d = document.createElement('div'); d.className = 'cgr' + (humanIdx(r.id) >= 0 ? ' me' : '');
+    const pi = prevOrder.indexOf(r.id), mv = pi - i;
+    const b = document.createElement('b'); b.textContent = ord(i + 1); d.appendChild(b);
+    d.appendChild(faceImg(r.ci ?? 0, 22));
+    const n = document.createElement('span'); n.textContent = rowName(r); d.appendChild(n);
+    if (mv && rows.some((x) => (x.total || 0) !== (x.plus || 0))) { const m = document.createElement('i'); m.className = mv > 0 ? 'up' : 'dn'; m.textContent = mv > 0 ? `▲${mv}` : `▼${-mv}`; d.appendChild(m); }
+    const p = document.createElement('strong'); p.textContent = `${r.total || 0} pts`; d.appendChild(p);
+    box.appendChild(d);
+  });
 }
 
 /** Monedas ganadas en la carrera (una vez por carrera) y se suman al monedero. */

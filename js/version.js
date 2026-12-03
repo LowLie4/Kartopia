@@ -2,6 +2,12 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.18', date: '3 dic 2026', title: 'Clasificación de la copa',
+    items: [
+      'Copas (también online): tras cada carrera, debajo de los resultados sale la clasificación general ordenada por puntos, con ▲/▼ según cuántos puestos has subido o bajado.',
+    ],
+  },
+  {
     v: '0.17', date: '3 dic 2026', title: 'Revancha online',
     items: [
       'Online: al acabar, todos votáis el siguiente circuito (o arena) en la pantalla de resultados.',

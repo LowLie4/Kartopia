@@ -306,6 +306,11 @@
   table.res th { color:var(--yellow); font-family:'Bungee'; font-weight:400; font-size:14px; }
   table.res tr.me { background:#ff2f8655; }
   table.res tr { border-bottom:1px solid #ffffff18; }
+  .cupgen { margin:12px auto 0; max-width:min(560px, 90vw); text-align:left; }
+  .cupgen h3 { font-family:'Bungee'; font-weight:400; color:var(--yellow); font-size:15px; margin:0 0 6px; text-align:center; }
+  .cupgen .cgr { display:flex; align-items:center; gap:8px; padding:3px 10px; font-weight:800; font-size:15px; border-radius:8px; }
+  .cupgen .cgr.me { background:#ff2f8655; } .cupgen .cgr b { width:34px; } .cupgen .cgr span { flex:1; }
+  .cupgen .cgr .up { color:#5ef38c; } .cupgen .cgr .dn { color:#ff6b6b; }
   .rvote { margin:14px auto 4px; max-width:640px; display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
   .rvote .rvt { width:100%; font-weight:900; font-size:14px; opacity:.85; margin-bottom:2px; }
   .rvchip { font:inherit; font-weight:800; font-size:14px; padding:6px 10px; border-radius:999px; border:2px solid #ffffff40; background:#ffffff14; color:#fff; cursor:pointer; }
@@ -811,6 +816,7 @@
   <div class="panel" style="text-align:center">
     <h2 class="big" id="resTitle">RESULTADOS</h2>
     <table class="res" id="resTable"></table>
+    <div class="cupgen" id="resCup" style="display:none"></div>
     <div class="coinsWon" id="resCoins" style="display:none"></div>
     <div class="note" id="resEst" style="display:none">≈ Tiempo estimado: la carrera termina cuando ya solo quedan bots por llegar.</div>
     <div class="rvote" id="resVote" style="display:none"></div>
