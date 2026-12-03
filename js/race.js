@@ -60,7 +60,7 @@ export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
 export const RULES = ['globos', 'corona', 'monedas', 'infeccion', 'bomba'];
 export const RULE_TIME = { corona: 120, monedas: 120, infeccion: 90, bomba: 0 };
 export const CROWN_GOAL = 30, CROWN_SAFE = 2, CROWN_PICK = 0.8;
-export const COIN_DROP = 3, ARENA_COIN_RESPAWN = 14, DROP_LIFE = 10, DROP_PICK = 0.7;
+export const COIN_DROP = 3, ARENA_COIN_RESPAWN = 14, DROP_LIFE = 5, DROP_PICK = 0.7;
 /** Monedas que sueltas con un golpe: 3, y una más por cada 5 que lleves (como mucho 10). */
 export const coinDropFor = (n) => Math.min(Math.floor(n), Math.min(10, COIN_DROP + Math.floor(n / 5)));
 /** Reglas de la explanada: menos cajas (2 por fila en vez de 4) y tardan más en volver. */
@@ -68,8 +68,14 @@ export const RULE_BOX_LANES = [-0.28, 0.22], RULE_BOX_RESPAWN = 7;
 export const INFECT_BONUS = 4;
 export const BOMB_TIME = 14, BOMB_PASS_CD = 1, BOMB_GAP = 2.5;
 /** Velocidad punta según la regla: el que persigue (infectado, bomba) va un poco más rápido; el de la corona, algo más lento. */
+export const RULE_SPEED = 0.88;
 export function ruleTopMul(race, k) {
   if (race.mode !== 'battle') return 1;
+  // en las explanadas todos van un poco más despacio (a tope en un mapa cerrado era demasiado)
+  const base = race.rule && race.rule !== 'globos' ? RULE_SPEED : 1;
+  return base * ruleBonus(k);
+}
+function ruleBonus(k) {
   if (k.bomb > 0) return 1.12;
   if (k.infected) return 1.06;
   if (k.crown) return 0.97;

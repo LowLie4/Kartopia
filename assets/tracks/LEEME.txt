@@ -1,4 +1,4 @@
-Imágenes de los circuitos para la pantalla de selección.
+Imágenes de los circuitos y arenas para la pantalla de selección.
 
 Guarda aquí una imagen por circuito con estos nombres exactos (formato JPG, horizontal,
 por ejemplo 640x360; se recorta al centro):
@@ -12,5 +12,13 @@ por ejemplo 640x360; se recorta al centro):
   mina.jpg      Mina Dorada
   castillo.jpg  Castillo Encantado
   espacio.jpg   Estación Orbital
+
+Arenas (mismo formato):
+
+  coliseo.jpg   Coliseo del Desierto
+  plaza.jpg     Plaza Neón
+  explanada.jpg Gran Explanada
+  glaciar.jpg   Lago Glaciar
+  canon.jpg     Cañón Dorado
 
 Si falta alguna, se sigue viendo la silueta del circuito.

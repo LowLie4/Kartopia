@@ -2,6 +2,14 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.31', date: '3 dic 2026', title: 'Explanadas más tranquilas',
+    items: [
+      'Corona, caza de monedas, infección y bomba: todos los karts van un 12 % más despacio (en una arena cerrada a tope era demasiado rápido).',
+      'Caza de monedas: las monedas que se le caen a alguien duran 5 s en el suelo (antes 10) y parpadean al final.',
+      'Las arenas ya pueden tener imagen en la selección (assets/tracks/<id>.jpg, como los circuitos).',
+    ],
+  },
+  {
     v: '0.30', date: '3 dic 2026', title: 'Dos arenas nuevas y menos locura',
     items: [
       'Arenas nuevas, algo más grandes que la Gran Explanada: Lago Glaciar (hielo, pinos nevados, bloques de hielo y una isla en el centro) y Cañón Dorado (desierto, la más grande, con mesetas que parten el mapa en pasillos). Sirven para los 4 modos de la explanada y para la batalla de globos.',

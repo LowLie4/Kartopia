@@ -1380,7 +1380,7 @@ export class GameRenderer {
     if (race.drops) this.syncSet(race.drops, this.dropMeshes, () => { const m = new THREE.Mesh(this.coinGeo, this.coinMat); m.userData.shared = true; return m; }, (m, d) => {
       // parpadean al final para avisar de que van a desaparecer
       m.position.set(d.x, 1 + Math.sin(this.time * 4 + d.id) * 0.12, d.z); m.rotation.y = this.time * 4 + d.id;
-      m.visible = (d.t || 0) < 7.5 || Math.sin(this.time * 20) > 0;
+      m.visible = (d.t || 0) < 3.3 || Math.sin(this.time * 20) > 0;
     });
   }
 

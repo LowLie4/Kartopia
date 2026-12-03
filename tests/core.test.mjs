@@ -1043,3 +1043,16 @@ test('open arenas: bigger new ones, nothing (boxes, pads, coins, spawns) on top 
     for (const c of t.coins) assert.ok(Math.hypot(c.x, c.z) < t.outerR - 3);
   }
 });
+
+test('open arena rules: everyone is a bit slower, the chaser keeps its edge, dropped coins vanish sooner', async () => {
+  const { ruleTopMul, RULE_SPEED, DROP_LIFE } = await import('../js/race.js');
+  const t = buildTrack(ARENAS.explanada);
+  const globos = createRace(t, racersN(2), rng(1), { mode: 'battle' });
+  const bomba = createRace(t, racersN(2), rng(1), { mode: 'battle', rule: 'bomba' });
+  assert.equal(ruleTopMul(globos, globos.karts[0]), 1);
+  assert.equal(ruleTopMul(bomba, bomba.karts[0]), RULE_SPEED);
+  assert.ok(RULE_SPEED < 1);
+  bomba.karts[1].bomb = 5;
+  assert.ok(ruleTopMul(bomba, bomba.karts[1]) > ruleTopMul(bomba, bomba.karts[0]));
+  assert.ok(DROP_LIFE <= 5);
+});

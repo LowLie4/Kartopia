@@ -350,7 +350,7 @@ function trackCard(id, t, sel) {
   const d = document.createElement('div'); d.className = 'trk' + (sel ? ' sel' : '');
   const cv = document.createElement('canvas'); cv.width = 200; cv.height = 110; drawTrackThumb(cv, t);
   d.appendChild(cv); d.appendChild(document.createTextNode(t.def.name));
-  if (TRACK_IMG[id] !== 'no' && !ARENAS[id]) { // las arenas aún no tienen imagen
+  if (TRACK_IMG[id] !== 'no') { // circuitos y arenas: assets/tracks/<id>.jpg
     const img = new Image(); img.alt = ''; img.decoding = 'async';
     const ok = () => { TRACK_IMG[id] = 'ok'; d.classList.add('hasimg'); d.insertBefore(img, cv); };
     img.onload = ok; img.onerror = () => { TRACK_IMG[id] = 'no'; };
