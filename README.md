@@ -144,12 +144,15 @@ Los tests de la lógica (pista, física, carrera e IA) se lanzan con `node --tes
 index.html        pantallas, HUD y estilos
 js/main.js        menús, bucle del juego, modo online
 js/track.js       circuitos (splines), atajos y geometría de pista
+js/zones.js       zonas de cada circuito: túneles, puentes, decorado, luz y clima
+js/version.js     número de versión e historial de novedades (añade las nuevas arriba)
 js/physics.js     física arcade de los karts
 js/race.js        vueltas, posiciones, objetos, choques, contrarreloj
 js/obstacles.js   obstáculos móviles de la Copa Trueno
 js/icons.js       iconos SVG de los menús
 js/controls.js    pantalla de controles (tabla única de teclas y botones)
 assets/           fondos de los menús (bg-menu, bg-night, bg-podium) y fuentes (licencia OFL)
+assets/tracks/    imágenes opcionales de cada circuito para la selección (<id>.jpg, ver LEEME.txt)
 js/missions.js    misiones diarias
 js/ai.js          IA de los rivales
 js/render.js      gráficos 3D (Three.js)

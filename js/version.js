@@ -1,0 +1,59 @@
+// Versión del juego e historial de cambios (se muestra con el botón de versión de la portada).
+// Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
+export const CHANGELOG = [
+  {
+    v: '0.9', date: '3 dic 2026', title: 'Zonas, karts nuevos y mapas renovados',
+    items: [
+      'Cada circuito tiene ahora zonas distintas con su propia luz, clima y suelo: túneles, puentes, cuevas, bosques, lagos helados…',
+      'Bahía Soleada renovada: pueblo pesquero, muelle de madera sobre el mar y cueva marina.',
+      'Cráter Ardiente renovado: cueva de lava, puente sobre un río de lava y llanura con lluvia de ceniza.',
+      'Ciudad Nocturna renovada: túnel iluminado, puente del puerto al atardecer y parque central.',
+      'Zonas nuevas en el resto: túnel de luces y autopista turbo (Neón), bosque con ventisca y lago helado que resbala (Valle Nevado), santuario y puente colgante (Templo Perdido), galería de cristales y puente del abismo (Mina Dorada), patio de armas, foso y cementerio con niebla (Castillo), tubo de cristal, zona de gravedad cero y hangar (Estación Orbital).',
+      '3 karts nuevos en la tienda: Carrito de helados, Sofá y Tiburón.',
+      'La carrera ya no se queda bloqueada: cuando llega el primer jugador, los demás tienen 30 s para cruzar la meta.',
+      'Ilustraciones nuevas de cada circuito en la pantalla de selección.',
+      'Botón de versión con este historial de cambios.',
+    ],
+  },
+  {
+    v: '0.8', date: '3 dic 2026', title: 'Rendimiento y controles',
+    items: [
+      'Calidad gráfica automática: si el juego va lento, baja la resolución y las sombras solo.',
+      'Arreglada una fuga de memoria que hacía ir más lento el juego tras muchas carreras.',
+      'Nueva pantalla de Controles con teclado, mando, 2 jugadores y trucos de pilotaje.',
+      'Corregida la orientación de las vigas en Mina Dorada y Castillo Encantado.',
+    ],
+  },
+  {
+    v: '0.7', date: '3 dic 2026', title: 'Menús nuevos',
+    items: [
+      'Rediseño completo de los menús: botones, tarjetas, iconos y animaciones nuevas.',
+      'Tipografías incluidas en el juego (ya no dependen de Google Fonts).',
+    ],
+  },
+  {
+    v: '0.6', date: 'dic 2026', title: 'Cuentas y tienda',
+    items: ['Cuentas de jugador con monedas que se ganan corriendo.', 'Tienda de personajes, karts, ruedas y colores.'],
+  },
+  {
+    v: '0.5', date: 'dic 2026', title: 'Garaje, contrarreloj y misiones',
+    items: ['Garaje para combinar personaje, kart, ruedas y color.', 'Contrarreloj con fantasma, ranking y misiones.'],
+  },
+  {
+    v: '0.4', date: 'dic 2026', title: 'Más circuitos',
+    items: ['6 circuitos nuevos y 3 copas.', 'Atajos, rampas con truco y obstáculos (rocas, mazos, pistones).'],
+  },
+  {
+    v: '0.3', date: 'dic 2026', title: 'Online',
+    items: ['Multijugador online con amigos mediante salas con código.'],
+  },
+  {
+    v: '0.2', date: 'dic 2026', title: 'Pantalla dividida',
+    items: ['2 jugadores en el mismo PC y soporte de mando.'],
+  },
+  {
+    v: '0.1', date: 'dic 2026', title: 'Primera versión',
+    items: ['Carreras de karts en 3D contra la IA, con objetos, derrapes y mini-turbos.'],
+  },
+];
+export const VERSION = CHANGELOG[0].v;

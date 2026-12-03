@@ -87,7 +87,8 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
   for (const s of track.itemRows) {
     const p = track.sampleAt(s);
     for (const f of [-0.33, -0.11, 0.11, 0.33]) {
-      boxes.push({ x: p.x + p.nx * f * track.width, z: p.z + p.nz * f * track.width, active: true, t: 0 });
+      const w = track.width * (p.wm ?? 1);
+      boxes.push({ x: p.x + p.nx * f * w, z: p.z + p.nz * f * w, active: true, t: 0 });
     }
   }
   const coins = (track.coins || []).map((c) => {
@@ -290,8 +291,8 @@ function updateItems(race, dt) {
     } else if (p.type === 'hielo') {
       p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
-      if (Math.abs(n.lateral) > track.wall - 0.8) { // rebota en el muro
-        const push = n.lateral - Math.sign(n.lateral) * (track.wall - 0.8);
+      if (Math.abs(n.lateral) > n.p.wl - 0.8) { // rebota en el muro
+        const push = n.lateral - Math.sign(n.lateral) * (n.p.wl - 0.8);
         p.x -= n.p.nx * push; p.z -= n.p.nz * push;
         p.heading = wrapAngle(2 * n.p.heading - p.heading);
         if (++p.bounces > 5) p.dead = true;
@@ -308,8 +309,8 @@ function updateItems(race, dt) {
     } else if (p.type === 'charco') {
       p.vy -= GRAV_B * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
-      if (Math.abs(n.lateral) > track.half - 1.5) {
-        const push = n.lateral - Math.sign(n.lateral) * (track.half - 1.5);
+      if (Math.abs(n.lateral) > n.p.hw - 1.5) {
+        const push = n.lateral - Math.sign(n.lateral) * (n.p.hw - 1.5);
         p.x -= n.p.nx * push; p.z -= n.p.nz * push;
       }
       if (p.y <= 0.1 && p.vy < 0) {
@@ -321,8 +322,8 @@ function updateItems(race, dt) {
       if (p.y <= 0.5) { p.y = 0.5; p.vy = 0; p.vx *= Math.max(0, 1 - 4 * dt); p.vz *= Math.max(0, 1 - 4 * dt); }
       p.x += p.vx * dt; p.z += p.vz * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
-      if (Math.abs(n.lateral) > track.wall) {
-        const push = n.lateral - Math.sign(n.lateral) * track.wall;
+      if (Math.abs(n.lateral) > n.p.wl) {
+        const push = n.lateral - Math.sign(n.lateral) * n.p.wl;
         p.x -= n.p.nx * push; p.z -= n.p.nz * push; p.vx *= 0.3; p.vz *= 0.3;
       }
       // si alguien la toca antes de tiempo, le explota a él
@@ -483,12 +484,20 @@ export function updateRace(race, dtIn, controls) {
   // fin de carrera: en cuanto solo quedan bots por llegar, se acaba (con un momento para ver la meta)
   const humans = race.karts.filter((k) => k.isPlayer);
   if (race.phase === 'racing' && humans.length && humans.every((k) => k.finished)) { race.phase = 'ending'; race.endTimer = END_DELAY; }
+  // con varios humanos: cuando llega el primero hay FINISH_GRACE segundos para los demás (nadie bloquea la carrera)
+  else if (race.phase === 'racing' && humans.length > 1 && humans.some((k) => k.finished)) {
+    if (race.graceT == null) { race.graceT = FINISH_GRACE; emit(race, 'grace', null); }
+    race.graceT -= dt;
+    if (race.graceT <= 0) { race.graceT = 0; race.phase = 'ending'; race.endTimer = 0; }
+  }
   if (race.phase === 'ending') {
     race.endTimer -= dt;
     if (race.endTimer <= 0 || race.karts.every((k) => k.finished)) { estimateFinish(race); race.phase = 'finished'; }
   }
 }
 export const END_DELAY = 3;
+/** Segundos que esperan los demás jugadores cuando el primer humano cruza la meta. */
+export const FINISH_GRACE = 30;
 
 /**
  * Tiempo estimado de llegada de los bots que no han terminado: lo que les falta a su velocidad media,

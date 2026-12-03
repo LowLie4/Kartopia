@@ -19,7 +19,7 @@ function dodgeObstacles(k, race, off) {
     near.push([o, da / v, da]);
   }
   if (!near.length) return null;
-  const lim = tr.half - 2.5;
+  const lim = (tr.samples[Math.max(0, k.hint) % tr.N].hw ?? tr.half) - 2.5;
   const unsafe = (c) => near.some(([o, ta]) => [-0.35, 0, 0.35].some((dtt) => {
     const st = obstacleState(o, t0 + ta + dtt);
     return st.danger && Math.abs(c - st.lat) < st.r + 1.5;
@@ -56,7 +56,9 @@ export function aiControl(k, race, dt, rng = Math.random) {
   const curv = tr.samples[(i + Math.round(look / 2)) % tr.N].curv;
   // curv>0 gira hacia el lado de lateral negativo (n = (-tz, tx)), así que el interior es -curv
   const inner = -Math.max(-1, Math.min(1, curv * 2)) * (tr.half - 3);
-  let off = k.aiOff * 0.5 + inner * 0.35;
+  // el carril elegido se escala con el ancho de la pista allí (tramos estrechos o anchos)
+  const lim = Math.max(1, (tgt.hw ?? tr.half) - 2.2);
+  let off = Math.max(-lim, Math.min(lim, (k.aiOff * 0.5 + inner * 0.35) * (tgt.wm ?? 1)));
   const dodge = dodgeObstacles(k, race, off);
   if (dodge) off = dodge.off;
   const tx = tgt.x + tgt.nx * off, tz = tgt.z + tgt.nz * off;
@@ -74,7 +76,8 @@ export function aiControl(k, race, dt, rng = Math.random) {
   for (let j = 0; j <= look + 10; j += 3) maxCurv = Math.max(maxCurv, Math.abs(tr.samples[(i + j) % tr.N].curv));
   const need = (maxCurv / 15) * k.speed;
   const avail = k.stats.handling * (k.drift.dir ? 0.88 : 1 - 0.5 * Math.min(1, k.speed / 28));
-  const nearEdge = Math.abs(k.lateral) > tr.half - 1.5;
+  const hwHere = tr.samples[i % tr.N].hw ?? tr.half;
+  const nearEdge = Math.abs(k.lateral) > hwHere - 1.5;
   if (need > avail * (nearEdge ? 0.85 : 1.1)) {
     ctrl.throttle = 0;
     if (need > avail * 1.45 && k.speed > 13) ctrl.brake = 0.7;
@@ -83,7 +86,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
   // derrape en curvas largas
   const sharp = Math.abs(curv);
   // derrapando hacia el borde interior: soltar para no salirse
-  const insideEdge = k.drift.dir !== 0 && Math.sign(k.lateral) === k.drift.dir && Math.abs(k.lateral) > tr.half - 2.5;
+  const insideEdge = k.drift.dir !== 0 && Math.sign(k.lateral) === k.drift.dir && Math.abs(k.lateral) > hwHere - 2.5;
   if (insideEdge) ctrl.drift = false;
   else if (k.drift.dir !== 0) ctrl.drift = (sharp > 0.12 && Math.sign(-curv) === k.drift.dir) || (Math.abs(diff) > 0.25 && Math.sign(-diff) === k.drift.dir);
   else ctrl.drift = sharp > 0.28 && k.speed > 14 && Math.abs(diff) < 0.7 && rng() < 0.5 + k.skill * 0.4;

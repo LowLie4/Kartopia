@@ -14,7 +14,7 @@ export const STARTER = new Set([
 ]);
 
 const CHAR_PRICE = { 3: 500, 5: 400, 6: 400, 7: 450, 8: 500, 9: 450, 10: 550, 11: 600 };
-const KART_PRICE = { 2: 350, 3: 300, 4: 300, 5: 450 };
+const KART_PRICE = { 2: 350, 3: 300, 4: 300, 5: 450, 6: 500, 7: 550, 8: 650 };
 const WHEEL_PRICE = { 2: 200, 3: 200 };
 const PAINT_PRICE = { 4: 100, 5: 100, 6: 100, 7: 120, 8: 150, 9: 150 };
 

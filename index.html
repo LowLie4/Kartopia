@@ -67,6 +67,19 @@
   .gcard.confirm::after { content:'Pulsa otra vez para comprar'; position:absolute; left:0; right:0; bottom:-2px; font-size:10px; color:#22d3ee; }
   .gcard.cant::after { content:'Faltan monedas'; position:absolute; left:0; right:0; bottom:-2px; font-size:10px; color:#ff7a7a; }
   .btn.shopbtn { background:linear-gradient(#7dff9a,#2ecc71); }
+  .vbtn { position:fixed; left:16px; bottom:14px; z-index:12; padding:7px 14px; border-radius:999px; cursor:pointer; font-family:var(--title); font-size:16px; color:#fff;
+    background: linear-gradient(180deg, #2f5ee6, #1a38a6); border:2px solid #8fc0ff; box-shadow: inset 0 2px 0 #fff6, 0 4px 0 #0b1650; letter-spacing:.5px; }
+  .vbtn:hover { transform: translateY(-2px); }
+  .cloverlay { position:fixed; inset:0; z-index:40; display:none; align-items:center; justify-content:center; background:#050a2acc; }
+  .cloverlay.on { display:flex; }
+  .clpanel { width:min(680px, 92vw); max-height:86vh; display:flex; flex-direction:column; }
+  .clbody { overflow:auto; padding-right:6px; margin:6px 0 12px; text-align:left; }
+  .clv { margin:0 0 14px; padding:12px 14px; border-radius:14px; background:#ffffff12; border:2px solid #ffffff1f; }
+  .clv.cur { border-color:#ffe45c; background:#ffd23f1f; }
+  .clv h4 { margin:0 0 6px; font-family:var(--title); font-weight:400; font-size:20px; color:#fff; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .clv h4 .vtag { font-size:15px; padding:2px 10px; border-radius:999px; background:#ffd23f; color:#1b2a6e; }
+  .clv h4 small { font-family:inherit; font-size:14px; color:#b8c8ff; margin-left:auto; }
+  .clv ul { margin:0; padding-left:20px; } .clv li { margin:3px 0; line-height:1.35; }
   .acct { position:fixed; top:14px; right:16px; display:flex; gap:10px; align-items:center; padding:8px 14px; border-radius:14px; background:#120c2ecc; border:2px solid #ffffff22; cursor:pointer; font-weight:900; z-index:12; }
   .acct:hover { border-color:var(--yellow); }
   .acct .who::before { content:'👤 '; }
@@ -195,6 +208,9 @@
   .phud.half .laptime { top:56px; font-size:11px; } .phud.half .rank { top:72px; transform:scale(.85); transform-origin:top left; }
   .phud.half .itembox { width:64px; height:64px; font-size:36px; top:10px; right:16px; border-radius:14px; } .phud.half .itemname { top:82px; right:14px; font-size:12px; }
   .phud.half .minimap { width:120px; height:120px; bottom:10px; } .phud.half .speed { bottom:80px; font-size:16px; } .phud.half .msg { font-size:38px; top:50%; }
+  #grace { position:absolute; left:50%; top:110px; transform:translateX(-50%); display:none; padding:8px 18px; border-radius:999px; background:#0d1b4fd9; border:2px solid #ffd23f;
+    color:#fff; font-weight:900; font-size:18px; white-space:nowrap; z-index:5; }
+  #grace.on { display:block; } #grace b { color:#ffd23f; font-size:24px; } #grace.hurry { border-color:#ff4d6d; animation:selglow .6s infinite alternate; } #grace.hurry b { color:#ff4d6d; }
   #lights { position:absolute; left:50%; top:16px; transform:translateX(-50%); display:none; gap:14px; padding:14px 20px; background:#111c; border-radius:20px; border:3px solid #fff3; }
   #lights.on { display:flex; }
   #lights i { width:56px; height:56px; border-radius:50%; background:#331; border:3px solid #000; }
@@ -353,6 +369,9 @@
   /* circuitos */
   .trk { padding:8px 8px 10px; }
   .trk canvas { background: radial-gradient(#0b16508c, transparent 75%); border-radius:12px; }
+  .trk { position:relative; }
+  .trk > img { width:100%; height:96px; object-fit:cover; display:block; border-radius:12px; box-shadow:0 3px 0 #0b1650aa; margin-bottom:4px; }
+  .trk.hasimg canvas { position:absolute; top:12px; right:12px; width:58px; height:32px; background:#0b1650b3; border-radius:8px; padding:2px; }
 
   /* lado derecho: cabecera con retrato, escenario del kart y estadísticas */
   .whohead { display:flex; align-items:center; gap:12px; margin:-4px 0 4px; }
@@ -468,6 +487,7 @@
   <div id="phuds"></div>
   <div id="lights"><i></i><i></i><i></i></div>
   <div id="help"></div>
+  <div id="grace"></div>
 </div>
 <div id="flash"></div>
 <div id="toast"></div>
@@ -479,6 +499,14 @@
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="btnRanking" data-ico="trophy">Ranking</button><button class="btn ghost small" id="btnMissions" data-ico="target">Misiones <span id="misBadge" class="badge"></span></button><button class="btn ghost small" id="btnControls" data-ico="pad">Controles</button></div>
   <div class="acct" id="acctChip" title="Cuenta"><span class="who"></span><span class="wallet"></span></div>
   <div class="hint">¿Primera vez? Mira los <a href="#" id="lnkControls">controles</a> antes de correr.</div>
+  <button class="vbtn" id="btnVersion" title="Novedades">v0.0</button>
+</div>
+<div id="changelog" class="cloverlay">
+  <div class="panel clpanel">
+    <h2 class="big">NOVEDADES</h2>
+    <div id="clBody" class="clbody"></div>
+    <div class="row"><button class="btn" id="btnClClose">Cerrar</button></div>
+  </div>
 </div>
 
 <div id="setup" class="screen bgfx">

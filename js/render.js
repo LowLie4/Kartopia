@@ -4,6 +4,7 @@ import { DRIFT_LV1, DRIFT_LV2, TRICK_WINDOW } from './physics.js';
 import { makeKartMesh } from './models.js';
 import { SC_W } from './track.js';
 import { obstacleTime, obstacleState, PISTON_UP, PISTON_HALF } from './obstacles.js';
+import { surfaceAt, surfaceMaterial, sideFree, bridgeChannels, inChannel, groundWithHoles, buildZones, ZoneFx } from './zones.js';
 
 /** Tamaño de los karts en carrera (la vista previa los muestra a tamaño completo). */
 export const KART_SCALE = 0.85;
@@ -339,7 +340,7 @@ export class GameRenderer {
     this.track = track; this.theme = T;
     scene.background = new THREE.Color(T.sky);
     scene.fog = new THREE.Fog(...T.fog);
-    scene.add(new THREE.HemisphereLight(...T.hemi));
+    this.hemi = new THREE.HemisphereLight(...T.hemi); scene.add(this.hemi);
     const sun = new THREE.DirectionalLight(...T.sun);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -353,15 +354,18 @@ export class GameRenderer {
     for (const p of samples) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, sx = maxX - minX + 160, sz = maxZ - minZ + 160;
     this.bounds = { minX, maxX, minZ, maxZ };
+    // cauces bajo los puentes (huecos en el suelo)
+    this.chs = bridgeChannels(track, this.bounds);
 
     // suelo
     let groundMat = std(T.ground, { roughness: 1 });
     if (T.grid) {
-      const gt = tex.grid.clone(); gt.needsUpdate = true; gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(sx / 12, sz / 12);
+      const gt = tex.grid.clone(); gt.needsUpdate = true; gt.wrapS = gt.wrapT = THREE.RepeatWrapping; if (!this.chs.length) gt.repeat.set(sx / 12, sz / 12);
       groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: gt, emissive: 0xffffff, emissiveMap: gt, emissiveIntensity: 0.8, roughness: 0.9 });
     }
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2), groundMat);
-    ground.position.set(cx, -0.02, cz); ground.receiveShadow = true; scene.add(ground);
+    const ground = groundWithHoles(sx, sz, cx, cz, this.chs, groundMat);
+    if (!this.chs.length) { ground.geometry = new THREE.PlaneGeometry(sx, sz).rotateX(-Math.PI / 2); ground.position.set(cx, -0.02, cz); } else ground.position.y = -0.02;
+    ground.receiveShadow = true; scene.add(ground);
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2),
       track.def.theme === 'volcan' ? new THREE.MeshBasicMaterial({ color: T.outer }) : std(T.outer, { roughness: track.def.theme === 'playa' ? 0.2 : 1, metalness: 0.1 }));
     outer.position.set(cx, -0.6, cz); scene.add(outer);
@@ -369,28 +373,37 @@ export class GameRenderer {
 
     // carretera, bordillos, arcén, muros
     const H = track.half, Wl = track.wall;
-    const road = strip(track, 0, N, (p) => [off(p, H, 0.02), off(p, -H, 0.02)], 8, new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.9, side: THREE.DoubleSide }));
-    road.receiveShadow = true; road.castShadow = false; scene.add(road);
+    // carretera por tramos según el firme de cada zona (asfalto, madera, adoquín, hielo…)
+    const roadMat = new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.9, side: THREE.DoubleSide });
+    const surfMats = {};
+    for (let k0 = 0; k0 < N;) {
+      const sf = surfaceAt(track, k0); let k1 = k0;
+      while (k1 + 1 < N && surfaceAt(track, k1 + 1) === sf) k1++;
+      const mat = sf ? (surfMats[sf] ||= surfaceMaterial(sf)) : roadMat;
+      const road = strip(track, k0, k1 + 1, (p) => [off(p, p.hw, 0.02), off(p, -p.hw, 0.02)], sf ? 6 : 8, mat);
+      road.receiveShadow = true; road.castShadow = false; scene.add(road);
+      k0 = k1 + 1;
+    }
     const curbMat = new THREE.MeshStandardMaterial({ map: tex.curb, roughness: 0.8, side: THREE.DoubleSide });
     const shMat = std(T.shoulder, { roughness: 1, side: THREE.DoubleSide });
     for (const s of [1, -1]) {
-      const c = strip(track, 0, N, (p) => [off(p, s * H, 0.05), off(p, s * (H + 1.3), 0.05)], 3, curbMat); c.receiveShadow = true; scene.add(c);
-      const sh = strip(track, 0, N, (p) => [off(p, s * (H + 1.3), 0.03), off(p, s * Wl, 0.03)], 4, shMat); sh.receiveShadow = true; scene.add(sh);
+      const c = strip(track, 0, N, (p) => [off(p, s * p.hw, 0.05), off(p, s * (p.hw + 1.3), 0.05)], 3, curbMat); c.receiveShadow = true; scene.add(c);
+      const sh = strip(track, 0, N, (p) => [off(p, s * (p.hw + 1.3), 0.03), off(p, s * p.wl, 0.03)], 4, shMat); sh.receiveShadow = true; scene.add(sh);
       const wt = wallTex(T.wallA, T.wallB);
       const wm = T.glowWalls
         ? new THREE.MeshBasicMaterial({ map: wt, side: THREE.DoubleSide })
         : new THREE.MeshStandardMaterial({ map: wt, roughness: 0.7, side: THREE.DoubleSide });
       // el muro tiene huecos donde empiezan y acaban los atajos
-      const gap = (k) => track.shortcuts.some((sc) => {
+      const gap = (k) => track.zones[samples[k].zone]?.bridge || track.zones[samples[k].zone]?.noWall || track.shortcuts.some((sc) => {
         if (sc.side !== s) return false;
-        const p = samples[k], q = track.shortcutAt(p.x + p.nx * s * (Wl + 0.3), p.z + p.nz * s * (Wl + 0.3));
+        const p = samples[k], q = track.shortcutAt(p.x + p.nx * s * (p.wl + 0.3), p.z + p.nz * s * (p.wl + 0.3));
         return q && q.idx === track.shortcuts.indexOf(sc) && q.d < SC_W / 2 + 0.6;
       });
       let k0 = 0;
       for (let k = 0; k <= N; k++) {
         if (k < N && !gap(k)) continue;
         const end = k === N ? N : k - 1;
-        if (end > k0) { const w = strip(track, k0, end, (p) => [off(p, s * (Wl + 0.3), 0), off(p, s * (Wl + 0.3), 1.1)], 4, wm); w.castShadow = true; scene.add(w); }
+        if (end > k0) { const w = strip(track, k0, end, (p) => [off(p, s * (p.wl + 0.3), 0), off(p, s * (p.wl + 0.3), 1.1)], 4, wm); w.castShadow = true; scene.add(w); }
         k0 = k + 1;
       }
     }
@@ -419,7 +432,7 @@ export class GameRenderer {
       }
     }
     // salida
-    const sl = strip(track, -1, 2, (p) => [off(p, H, 0.06), off(p, -H, 0.06)], 3, new THREE.MeshBasicMaterial({ map: tex.checker, side: THREE.DoubleSide }));
+    const sl = strip(track, -1, 2, (p) => [off(p, p.hw, 0.06), off(p, -p.hw, 0.06)], 3, new THREE.MeshBasicMaterial({ map: tex.checker, side: THREE.DoubleSide }));
     scene.add(sl);
     const p0 = samples[0];
     const gate = new THREE.Group();
@@ -437,8 +450,7 @@ export class GameRenderer {
     const padMat = new THREE.MeshBasicMaterial({ map: this.padTex, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
     for (const b of track.boostPads) {
       const k0 = Math.round(b.s / track.step), k1 = k0 + Math.round(track.padLen / track.step);
-      const l0 = b.w ? b.lat + b.w / 2 : H - 1.5, l1 = b.w ? b.lat - b.w / 2 : -(H - 1.5);
-      scene.add(strip(track, k0, k1, (p) => [off(p, l0, 0.07), off(p, l1, 0.07)], b.w ? b.w : 3.5, padMat));
+      scene.add(strip(track, k0, k1, (p) => [off(p, b.w ? b.lat + b.w / 2 : p.hw - 1.5, 0.07), off(p, b.w ? b.lat - b.w / 2 : -(p.hw - 1.5), 0.07)], b.w ? b.w : 3.5, padMat));
     }
     // rampas
     const rampMat = new THREE.MeshStandardMaterial({ map: tex.ramp, roughness: 0.6, side: THREE.DoubleSide });
@@ -448,7 +460,8 @@ export class GameRenderer {
       const k0 = Math.round(r.s / track.step), k1 = k0 + Math.round(track.rampLen / track.step);
       const hAt = (k) => track.rampHeight * Math.min(1, (k - k0) * track.step / track.rampLen);
       // rampa entera o solo en una parte del carril
-      const L0 = r.w ? r.lat + r.w / 2 : H - 1, L1 = r.w ? r.lat - r.w / 2 : -(H - 1), Lc = (L0 + L1) / 2;
+      const hr = samples[k0 % N].hw;
+      const L0 = r.w ? r.lat + r.w / 2 : hr - 1, L1 = r.w ? r.lat - r.w / 2 : -(hr - 1), Lc = (L0 + L1) / 2;
       const top = strip(track, k0, k1, (p, k) => [off(p, L0, hAt(k) + 0.05), off(p, L1, hAt(k) + 0.05)], 2, rampMat);
       top.castShadow = true; top.receiveShadow = true; scene.add(top);
       // zona de truco (final de la rampa): pulsar derrape aquí da turbo al aterrizar
@@ -477,6 +490,9 @@ export class GameRenderer {
 
     this.snow = null; this.bigStar = null; this.floaters = null; this.volcanoTop = null;
     this.buildScenery(track, T, cx, cz);
+    // zonas: túneles, puentes, decorados, luz y clima por tramo
+    this.zanim = buildZones({ scene, track, theme: T, strip, off, chs: this.chs, free: this._free });
+    this.zfx = new ZoneFx(scene, track, T, this.hemi, this.sun);
 
     // karts / objetos / partículas
     this.kartMeshes = new Map();
@@ -491,7 +507,9 @@ export class GameRenderer {
   buildScenery(track, T, cx, cz) {
     const scene = this.scene, rng = rngSeed(track.def.name.length * 977 + 13);
     const { minX, maxX, minZ, maxZ } = this.bounds;
-    const free = (x, z, m) => track.nearest(x, z, -1).dist > track.wall + m && !((track.shortcutAt(x, z)?.d ?? 99) < SC_W / 2 + m + 2);
+    const chs = this.chs || [];
+    const free = (x, z, m) => { const n = track.nearest(x, z, -1); return n.dist > n.p.wl + m && !((track.shortcutAt(x, z)?.d ?? 99) < SC_W / 2 + m + 2) && !inChannel(chs, x, z, m + 1); };
+    this._free = free;
     const pick = (count, margin, pad = 50) => {
       const out = [];
       for (let t = 0; t < count * 8 && out.length < count; t++) {
@@ -563,7 +581,8 @@ export class GameRenderer {
       // farolas
       const lamps = [];
       for (let k = 0; k < track.N; k += Math.round(22 / track.step)) for (const s of [1, -1]) {
-        const p = track.samples[k]; lamps.push([p.x + p.nx * s * (track.wall + 1.5), p.z + p.nz * s * (track.wall + 1.5)]);
+        if (!sideFree(track, k)) continue;
+        const p = track.samples[k]; lamps.push([p.x + p.nx * s * (p.wl + 1.5), p.z + p.nz * s * (p.wl + 1.5)]);
       }
       inst(new THREE.CylinderGeometry(0.12, 0.15, 6, 6).translate(0, 3, 0), std(0x333844, { metalness: 0.6 }), lamps, (o, [x, z]) => { o.position.set(x, 0, z); });
       inst(new THREE.SphereGeometry(0.45, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }), lamps, (o, [x, z]) => { o.position.set(x, 6.1, z); }).castShadow = false;
@@ -587,7 +606,7 @@ export class GameRenderer {
         rock.castShadow = true; g.add(rock); e.rock = rock; e.g = g; scene.add(g);
       } else if (o.type === 'mazo') {
         // pórtico de piedra sobre la pista
-        const W = track.wall + 0.8, stone = std(0x6c6878, { flatShading: true });
+        const W = p.wl + 0.8, stone = std(0x6c6878, { flatShading: true });
         for (const sg of [1, -1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(1.4, 12, 1.4), stone); post.position.set(p.x + p.nx * sg * W, 6, p.z + p.nz * sg * W); post.castShadow = true; scene.add(post); }
         const beam = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1.4, 1.2, 1.4), stone);
         beam.position.set(p.x, 11.6, p.z); beam.rotation.y = p.heading; // el largo (eje X) queda de lado a lado de la pista scene.add(beam);
@@ -673,9 +692,10 @@ export class GameRenderer {
     inst(new THREE.DodecahedronGeometry(0.9, 0), new THREE.MeshStandardMaterial({ color: 0xffcc33, emissive: 0xb07a00, emissiveIntensity: 0.6, metalness: 0.8, roughness: 0.3, flatShading: true }), carts,
       (o, [x, z]) => { o.position.set(x, 1.9, z); o.scale.set(1.1, 0.6, 0.8); });
     // vigas de madera a la entrada de los túneles, cruzando la pista
-    const W = track.wall + 0.7, wood = std(0x7a5230, { roughness: 1 });
+    const wood = std(0x7a5230, { roughness: 1 });
     for (let k = Math.round(60 / track.step); k < track.N - 40; k += Math.round(120 / track.step)) {
-      const p = track.samples[k];
+      if (!sideFree(track, k)) continue;
+      const p = track.samples[k], W = p.wl + 0.7;
       for (const sg of [1, -1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 9, 0.9), wood); m.position.set(p.x + p.nx * sg * W, 4.5, p.z + p.nz * sg * W); m.castShadow = true; scene.add(m); }
       const b = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1, 0.9, 0.9), wood); b.position.set(p.x, 9, p.z); b.rotation.y = p.heading; b.castShadow = true; scene.add(b);
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a })); lamp.position.set(p.x, 8.2, p.z); scene.add(lamp);
@@ -707,7 +727,7 @@ export class GameRenderer {
     const graves = pick(70, 3);
     inst(new THREE.BoxGeometry(1.2, 1.8, 0.35).translate(0, 0.9, 0), std(0x8a8698), graves, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.set(0, rng() * 3, (rng() - 0.5) * 0.3); });
     const torches = [];
-    for (let k = 0; k < track.N; k += Math.round(34 / track.step)) for (const sg of [1, -1]) { const p = track.samples[k]; torches.push([p.x + p.nx * sg * (track.wall + 1.2), p.z + p.nz * sg * (track.wall + 1.2)]); }
+    for (let k = 0; k < track.N; k += Math.round(34 / track.step)) for (const sg of [1, -1]) { if (!sideFree(track, k)) continue; const p = track.samples[k]; torches.push([p.x + p.nx * sg * (p.wl + 1.2), p.z + p.nz * sg * (p.wl + 1.2)]); }
     inst(new THREE.CylinderGeometry(0.12, 0.18, 3.4, 5).translate(0, 1.7, 0), std(0x4a3420), torches, (o, [x, z]) => { o.position.set(x, 0, z); });
     inst(new THREE.ConeGeometry(0.35, 0.9, 6), new THREE.MeshBasicMaterial({ color: 0xff9a2a }), torches, (o, [x, z]) => { o.position.set(x, 3.8, z); }).castShadow = false;
     this.fireflies = torches;
@@ -746,9 +766,10 @@ export class GameRenderer {
     const mats = colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
     let i = 0;
     for (let k = Math.round(30 / track.step); k < track.N - 20; k += Math.round(every / track.step)) {
+      if (!sideFree(track, k)) continue;
       const p = track.samples[k];
       const m = new THREE.Mesh(geo, mats[i++ % mats.length]);
-      m.position.set(p.x, 0, p.z); m.rotation.y = p.heading; m.scale.y = 0.75; // el arco cruza la pista de lado a lado
+      m.position.set(p.x, 0, p.z); m.rotation.y = p.heading; m.scale.set(p.wl / track.wall, 0.75, 1); // el arco cruza la pista de lado a lado
       this.scene.add(m);
     }
   }
@@ -803,7 +824,7 @@ export class GameRenderer {
     inst(new THREE.ConeGeometry(0.12, 0.6, 8).rotateX(Math.PI / 2).translate(0, 2.7, 0.9), std(0xff7b00), men, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.y = rng() * 6; });
     // bastones de caramelo junto a la pista
     const canes = [];
-    for (let k = 0; k < track.N; k += Math.round(30 / track.step)) for (const sg of [1, -1]) { const p = track.samples[k]; canes.push([p.x + p.nx * sg * (track.wall + 2), p.z + p.nz * sg * (track.wall + 2)]); }
+    for (let k = 0; k < track.N; k += Math.round(30 / track.step)) for (const sg of [1, -1]) { if (!sideFree(track, k)) continue; const p = track.samples[k]; canes.push([p.x + p.nx * sg * (p.wl + 2), p.z + p.nz * sg * (p.wl + 2)]); }
     const caneTex = textures().cane;
     inst(new THREE.CylinderGeometry(0.28, 0.28, 5, 8).translate(0, 2.5, 0), new THREE.MeshStandardMaterial({ map: caneTex, roughness: 0.4 }), canes, (o, [x, z]) => { o.position.set(x, 0, z); });
     inst(new THREE.TorusGeometry(0.7, 0.28, 8, 12, Math.PI).translate(0.7, 5, 0), new THREE.MeshStandardMaterial({ map: caneTex, roughness: 0.4 }), canes, (o, [x, z]) => { o.position.set(x, 0, z); o.rotation.y = rng() * 6; });
@@ -847,7 +868,7 @@ export class GameRenderer {
     }
     // columnas en ruinas junto a la pista
     const cols = [];
-    for (let k = 0; k < track.N; k += Math.round(45 / track.step)) { const p = track.samples[k], sg = (k / 45) % 2 ? 1 : -1; cols.push([p.x + p.nx * sg * (track.wall + 3), p.z + p.nz * sg * (track.wall + 3)]); }
+    for (let k = 0; k < track.N; k += Math.round(45 / track.step)) { if (!sideFree(track, k)) continue; const p = track.samples[k], sg = (k / 45) % 2 ? 1 : -1; cols.push([p.x + p.nx * sg * (p.wl + 3), p.z + p.nz * sg * (p.wl + 3)]); }
     inst(new THREE.CylinderGeometry(1, 1.2, 7, 10).translate(0, 3.5, 0), stoneM, cols, (o, [x, z]) => { o.position.set(x, 0, z); o.scale.y = 0.5 + rng() * 0.9; o.rotation.z = (rng() - 0.5) * 0.15; });
     // arcos de lianas sobre la pista
     this.trackArches(track, 90, [0x2e7d32, 0x558b2f], 0.5);
@@ -1091,6 +1112,11 @@ export class GameRenderer {
       a.needsUpdate = true;
     }
     if (this.bigStar) this.bigStar.rotation.y += dt;
+    if (this.zfx) this.zfx.update(dt);
+    if (this.zanim) {
+      for (const t of this.zanim.lava) { t.offset.x += dt * 0.03; t.offset.y += dt * 0.05; }
+      for (const b of this.zanim.bob) b.m.position.y = Math.sin(this.time * 1.6) * 0.18;
+    }
     if (this.volcanoTop && Math.random() < 0.4) {
       const v = this.volcanoTop;
       P.emit(v.x + (Math.random() - 0.5) * 20, v.y, v.z + (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 6, 10 + Math.random() * 8, (Math.random() - 0.5) * 6, 0xff5500, 3);
@@ -1145,6 +1171,7 @@ export class GameRenderer {
     this.views.forEach((v, i) => {
       // la sombra sigue al kart de cada vista
       if (v.focus && this.sun) { this.sun.position.set(v.focus.x + 40, 80, v.focus.z + 25); this.sun.target.position.set(v.focus.x, 0, v.focus.z); this.sun.target.updateMatrixWorld(); }
+      if (this.zfx) this.zfx.apply(v);
       const y = h - vh * (i + 1);
       r.setViewport(0, y, w, vh); r.setScissor(0, y, w, vh);
       r.render(this.scene, v.camera);

@@ -1,0 +1,16 @@
+Imágenes de los circuitos para la pantalla de selección.
+
+Guarda aquí una imagen por circuito con estos nombres exactos (formato JPG, horizontal,
+por ejemplo 640x360; se recorta al centro):
+
+  playa.jpg     Bahía Soleada
+  volcan.jpg    Cráter Ardiente
+  ciudad.jpg    Ciudad Nocturna
+  neon.jpg      Autopista Neón
+  navidad.jpg   Valle Nevado
+  selva.jpg     Templo Perdido
+  mina.jpg      Mina Dorada
+  castillo.jpg  Castillo Encantado
+  espacio.jpg   Estación Orbital
+
+Si falta alguna, se sigue viendo la silueta del circuito.

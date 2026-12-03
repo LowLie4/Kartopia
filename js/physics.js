@@ -110,6 +110,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   let top = st.top * kart.topMul * (kart.shrink > 0 ? 0.72 : 1) * (1 + COIN_BONUS * Math.min(MAX_COINS, kart.coins || 0));
   if (kart.star > 0) { top *= STAR_SPEED; kart.speed = Math.min(top, kart.speed + 40 * dt); }
   else if (kart.offroad && kart.boost <= 0) top *= st.offroad ?? 0.55;
+  else if (kart.surf === 'arena' && kart.boost <= 0 && !kart.airborne) top *= 0.9;
   else if (kart.dirt && kart.boost <= 0) top *= 0.8 + 0.15 * Math.max(0, (st.offroad ?? 0.55) - 0.55) / 0.35; // camino de tierra del atajo
   if (kart.boost > 0) {
     top *= 1.32;
@@ -161,7 +162,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
       d.dir = 0; d.charge = 0;
     } else {
       const same = ctrl.steer * d.dir; // -1..1
-      d.charge += dt * (0.8 + 0.6 * Math.max(0, same)) * (st.drift || 1);
+      d.charge += dt * (0.8 + 0.6 * Math.max(0, same)) * (st.drift || 1) * (kart.surf === 'hielo' ? 1.35 : 1);
     }
   }
 
@@ -177,6 +178,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   } else kart.driftSteer = ctrl.steer;
   if (d.dir === 0) turn = st.handling * ctrl.steer * (1 - 0.5 * Math.min(1, Math.abs(kart.speed) / 28));
   if (kart.airborne) turn *= 0.35;
+  if (kart.surf === 'hielo') turn *= 0.78; // hielo: gira menos (pero el derrape carga antes)
   kart.heading = wrapAngle(kart.heading - turn * spdF * dt);
   if (kart.trickAnim > 0) kart.trickAnim = Math.max(0, kart.trickAnim - dt);
   kart.slide += ((d.dir ? d.dir * 0.42 : 0) - kart.slide) * Math.min(1, 8 * dt);
@@ -194,31 +196,34 @@ export function stepKart(kart, ctrl, track, dtIn) {
   kart.lateral = n.lateral;
   const p = n.p;
   const abs = Math.abs(n.lateral);
-  kart.offroad = abs > track.half && !kart.airborne;
+  // zona del tramo: firme especial (hielo, arena…) y gravedad
+  const zone = p.zone >= 0 && track.zones ? track.zones[p.zone] : null;
+  kart.surf = zone?.surface || ''; kart.grav = zone?.gravity || 1;
+  kart.offroad = abs > p.hw && !kart.airborne;
   // atajos: dentro del camino no hay muro
   const sc = track.shortcuts?.length ? track.shortcutAt(kart.x, kart.z) : null;
   const inSc = !!sc && sc.d < SC_W / 2 + 1;
-  kart.dirt = inSc && abs > track.half - 0.5;
+  kart.dirt = inSc && abs > p.hw - 0.5;
   if (inSc) {
     kart.offroad = false;
     if (kart.scIdx !== sc.idx) { kart.scIdx = sc.idx; kart.scStart = sc.t; }
     if (kart.scStart < 0.25 && sc.t > 0.85 && !kart.scDone) { kart.scDone = true; kart.events.push('shortcut'); }
   } else if (!sc || sc.d > SC_W / 2 + 4) { kart.scIdx = -1; kart.scDone = false; }
-  if (sc && kart.scIdx === sc.idx && abs > track.half - 0.5) {
+  if (sc && kart.scIdx === sc.idx && abs > p.hw - 0.5) {
     // fuera de la pista junto al atajo: el avance se mide a lo largo del camino
     kart.s = mod(sc.s, track.length);
     kart.hint = Math.floor(kart.s / track.step) % track.N;
   }
-  if (!inSc && sc && kart.scIdx === sc.idx && abs > track.wall - 0.5 && sc.d < SC_W / 2 + 4) {
+  if (!inSc && sc && kart.scIdx === sc.idx && abs > p.wl - 0.5 && sc.d < SC_W / 2 + 4) {
     // te sales por el lado del camino: vuelves a él
     const k = (sc.d - SC_W / 2 - 1) / sc.d;
     kart.x -= (kart.x - sc.px) * k; kart.z -= (kart.z - sc.pz) * k;
     kart.speed *= Math.max(0, 1 - 1.5 * dt);
-  } else if (abs > track.wall && !inSc) {
+  } else if (abs > p.wl && !inSc) {
     const sgn = Math.sign(n.lateral);
-    const push = n.lateral - sgn * track.wall;
+    const push = n.lateral - sgn * p.wl;
     kart.x -= p.nx * push; kart.z -= p.nz * push;
-    kart.lateral = sgn * track.wall;
+    kart.lateral = sgn * p.wl;
     const into = (fx * p.nx + fz * p.nz) * sgn; // componente hacia el muro
     if (into > 0) {
       if (kart.wallHit <= 0) {
@@ -233,7 +238,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
 
   // rampas
   let inRamp = false;
-  if (abs < track.half) {
+  if (abs < p.hw) {
     for (const r of track.ramps) {
       const rel = mod(n.s - r.s, track.length);
       if (rel < track.rampLen && (!r.w || Math.abs(n.lateral - r.lat) < r.w / 2)) {
@@ -252,7 +257,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   if (kart.airborne) kart.airT += dt;
   if (!inRamp) {
     if (kart.y > 0 || kart.vy > 0) {
-      kart.vy -= GRAVITY * dt;
+      kart.vy -= GRAVITY * (kart.grav || 1) * dt;
       kart.y += kart.vy * dt;
       if (kart.y <= 0) {
         if (kart.airborne) kart.events.push('land');
@@ -263,7 +268,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   }
 
   // placas de turbo
-  if (abs < track.half && kart.y < 0.5) {
+  if (abs < p.hw && kart.y < 0.5) {
     for (const b of track.boostPads) {
       if (mod(n.s - b.s, track.length) < track.padLen && (!b.w || Math.abs(n.lateral - b.lat) < b.w / 2 + 0.6)) {
         if (kart.boost < 0.9) kart.events.push('pad');

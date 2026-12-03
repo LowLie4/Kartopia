@@ -8,36 +8,57 @@ export const TRACKS = {
     name: 'Bahía Soleada',
     width: 21,
     theme: 'playa',
-    control: [[0, 0], [70, -20], [140, -10], [190, 40], [200, 110], [160, 160], [100, 150], [60, 110],
-      [10, 120], [-40, 170], [-110, 160], [-150, 100], [-130, 30], [-70, -5]],
-    boostPads: [0.18, 0.55, 0.83],
-    ramps: [0.36, { at: 0.7, lane: -0.45, w: 9 }],
-    itemRows: [0.1, 0.45, 0.76],
-    shortcuts: [{ from: 0.29, to: 0.457, side: 1 }],
+    control: [[0, 0], [69, 0], [129, -9], [172, 9], [189, 52], [172, 95], [129, 103], [95, 129], [112, 172], [155, 189], [206, 181],
+      [258, 172], [310, 163], [344, 181], [353, 224], [318, 249], [258, 258], [198, 249], [138, 258], [86, 241], [34, 258], [-17, 241],
+      [-52, 198], [-43, 146], [-69, 103], [-60, 52], [-34, 17]],
+    boostPads: [0.95, { at: 0.12, lane: 0.5, w: 7 }, { at: 0.5, lane: -0.5, w: 7 }, { at: 0.73, lane: 0.5, w: 7 }],
+    ramps: [{ at: 0.075, lane: -0.4, w: 11 }, 0.635],
+    itemRows: [0.14, 0.34, 0.52, 0.76],
+    shortcuts: [{ from: 0.74, to: 0.87, side: 1 }],
+    zones: [
+      { from: 0.17, to: 0.31, name: 'Pueblo pesquero', width: 0.8, surface: 'adoquin', deco: 'pueblo', look: { sky: 0x9fe0ff, hemi: 1.1 } },
+      { from: 0.355, to: 0.46, name: 'Muelle', surface: 'madera', bridge: 'agua', rail: 'madera', bridgeColor: 0x6a4a2a, deco: 'muelle' },
+      { from: 0.55, to: 0.69, name: 'Cueva marina', width: 1.1, tunnel: 'roca', deco: 'cueva', weather: 'burbujas',
+        look: { sky: 0x0b3048, fog: [0x0e3a56, 25, 190], hemi: 0.55, sun: 0.1 } },
+    ],
   },
   volcan: {
     id: 'volcan',
     name: 'Cráter Ardiente',
     width: 19,
     theme: 'volcan',
-    control: [[0, 0], [60, -30], [120, -20], [150, 30], [120, 80], [150, 130], [110, 190], [40, 180],
-      [0, 130], [-30, 180], [-100, 170], [-130, 110], [-90, 60], [-120, 10], [-70, -20]],
-    boostPads: [0.12, 0.47, 0.9],
-    ramps: [0.3, 0.62],
-    itemRows: [0.07, 0.4, 0.73],
-    shortcuts: [{ from: 0.273, to: 0.423, side: 1 }],
+    control: [[0, 0], [70, -20], [140, -20], [190, 10], [200, 60], [170, 100], [190, 150], [240, 170], [290, 150], [330, 170], [340, 220],
+      [300, 260], [240, 260], [180, 280], [120, 270], [80, 230], [30, 240], [-20, 270], [-70, 250], [-90, 200], [-60, 160], [-100, 120],
+      [-110, 60], [-70, 20]],
+    boostPads: [0.95, { at: 0.1, lane: 0.5, w: 7 }, { at: 0.42, lane: -0.5, w: 7 }, { at: 0.7, lane: 0.5, w: 7 }],
+    ramps: [0.06, { at: 0.765, lane: -0.45, w: 11 }],
+    itemRows: [0.17, 0.36, 0.55, 0.8],
+    shortcuts: [{ from: 0.29, to: 0.405, side: 1 }],
+    zones: [
+      { from: 0.13, to: 0.27, name: 'Cueva de lava', tunnel: 'lava', weather: 'brasas', look: { sky: 0x2a0800, fog: [0x3a0c04, 20, 170], hemi: 0.6, sun: 0.15 } },
+      { from: 0.445, to: 0.585, name: 'Puente del río de lava', surface: 'metal', bridge: 'lava', rail: 'metal', bridgeColor: 0x3a3a42, bankColor: 0x2a1a17, deco: 'rioLava',
+        look: { sky: 0x5a1808, fog: [0x6a2010, 90, 400], hemi: 1.15 } },
+      { from: 0.62, to: 0.86, name: 'Llanura de ceniza', width: 1.2, deco: 'ceniza', weather: 'ceniza', look: { sky: 0x3a3438, fog: [0x4a4246, 40, 260], hemi: 0.8, sun: 0.55 } },
+    ],
   },
   ciudad: {
     id: 'ciudad',
     name: 'Ciudad Nocturna',
     width: 20,
     theme: 'ciudad',
-    control: [[0, 0], [80, 0], [120, 10], [130, 60], [130, 120], [90, 140], [40, 130], [20, 170],
-      [-40, 180], [-90, 160], [-100, 100], [-60, 70], [-100, 30], [-80, -5]],
-    boostPads: [0.15, 0.5, 0.8],
-    ramps: [{ at: 0.33, lane: 0.45, w: 9 }, 0.66],
-    itemRows: [0.06, 0.42, 0.72],
-    shortcuts: [{ from: 0.214, to: 0.396, side: 1 }],
+    control: [[0, 0], [90, 0], [160, 0], [200, 20], [210, 70], [210, 130], [230, 170], [280, 180], [320, 160], [340, 200], [320, 250],
+      [260, 260], [200, 250], [150, 270], [90, 280], [40, 250], [40, 200], [0, 170], [-50, 180], [-90, 150], [-90, 90], [-60, 60],
+      [-80, 20], [-50, 0]],
+    boostPads: [0.95, { at: 0.1, lane: 0.5, w: 7 }, { at: 0.425, lane: -0.5, w: 7 }, { at: 0.62, lane: 0.5, w: 7 }],
+    ramps: [{ at: 0.065, lane: -0.4, w: 11 }, 0.72],
+    itemRows: [0.12, 0.3, 0.52, 0.75],
+    shortcuts: [{ from: 0.32, to: 0.4, side: 1 }],
+    zones: [
+      { from: 0.15, to: 0.28, name: 'Túnel del centro', tunnel: 'hormigon', deco: 'tunelCiudad', look: { sky: 0x1a1408, fog: [0x2a2010, 30, 220], hemi: 0.7, sun: 0.2 } },
+      { from: 0.45, to: 0.585, name: 'Puente del puerto', bridge: 'agua', rail: 'metal', bridgeColor: 0x4a4a55, deco: 'puerto',
+        look: { sky: 0xff8a5c, fog: [0xd8705a, 140, 560], hemi: 1.7, sun: 1.8 } },
+      { from: 0.655, to: 0.8, name: 'Parque central', deco: 'parque', weather: 'petalos', look: { sky: 0x101c3a, hemi: 1.2 } },
+    ],
   },
   neon: {
     id: 'neon',
@@ -52,6 +73,10 @@ export const TRACKS = {
     ramps: [0.08, { at: 0.67, lane: 0.45, w: 11 }],
     itemRows: [0.16, 0.4, 0.6, 0.82],
     shortcuts: [{ from: 0.298, to: 0.375, side: 1 }],
+    zones: [
+      { from: 0.12, to: 0.255, name: 'Túnel de luces', tunnel: 'neon', surface: 'neon', weather: 'chispas', look: { sky: 0x0a0018, fog: [0x14002e, 20, 160], hemi: 0.7, sun: 0.1 } },
+      { from: 0.42, to: 0.6, name: 'Autopista turbo', width: 1.3, deco: 'autopista', look: { sky: 0x1a0640, hemi: 1.1 } },
+    ],
   },
   navidad: {
     id: 'navidad',
@@ -65,6 +90,10 @@ export const TRACKS = {
     ramps: [0.1, { at: 0.52, lane: -0.45, w: 11 }],
     itemRows: [0.18, 0.4, 0.62, 0.83],
     shortcuts: [{ from: 0.126, to: 0.21, side: 1, bulge: 23 }],
+    zones: [
+      { from: 0.27, to: 0.45, name: 'Bosque nevado', width: 0.85, deco: 'bosque', weather: 'ventisca', look: { sky: 0xc8d4e4, fog: [0xdfe8f4, 15, 130], hemi: 0.95, sun: 0.5 } },
+      { from: 0.6, to: 0.74, name: 'Lago helado', width: 1.2, surface: 'hielo', deco: 'lago', look: { sky: 0xbfe6ff, hemi: 1.15 } },
+    ],
   },
   selva: {
     id: 'selva',
@@ -78,6 +107,11 @@ export const TRACKS = {
     ramps: [{ at: 0.08, lane: -0.4, w: 12 }, 0.59],
     itemRows: [0.18, 0.4, 0.62, 0.83],
     shortcuts: [{ from: 0.453, to: 0.536, side: -1 }],
+    zones: [
+      { from: 0.12, to: 0.235, name: 'Santuario de piedra', surface: 'piedra', tunnel: 'templo', deco: 'templo', look: { sky: 0x2a2416, fog: [0x2a2a14, 20, 160], hemi: 0.75, sun: 0.2 } },
+      { from: 0.3, to: 0.4, name: 'Puente colgante', width: 0.8, surface: 'madera', bridge: 'agua', rail: 'cuerda', bridgeColor: 0x8a5a30 },
+      { from: 0.64, to: 0.8, name: 'Selva profunda', width: 0.85, weather: 'hojas', look: { sky: 0x7ac080, fog: [0x5a8a50, 20, 170], hemi: 0.85, sun: 0.45 } },
+    ],
   },
   mina: {
     id: 'mina',
@@ -91,6 +125,10 @@ export const TRACKS = {
     ramps: [{ at: 0.12, lane: 0.4, w: 11 }, 0.64],
     itemRows: [0.18, 0.4, 0.6, 0.84],
     shortcuts: [{ from: 0.346, to: 0.461, side: 1, bulge: 25 }],
+    zones: [
+      { from: 0.14, to: 0.27, name: 'Galería de cristales', tunnel: 'mina', deco: 'cristales', weather: 'chispas', look: { sky: 0x1a0e24, fog: [0x2a1438, 20, 150], hemi: 0.7, sun: 0.15 } },
+      { from: 0.5, to: 0.62, name: 'Puente del abismo', width: 0.85, surface: 'madera', bridge: 'abismo', rail: 'madera' },
+    ],
     obstacles: [{ type: 'roca', at: 0.3 }, { type: 'roca', at: 0.42, phase: 0.5 }, { type: 'roca', at: 0.71, phase: 0.25, period: 3.6 }],
   },
   castillo: {
@@ -105,6 +143,11 @@ export const TRACKS = {
     ramps: [0.09, { at: 0.6, lane: 0.45, w: 11 }],
     itemRows: [0.16, 0.38, 0.62, 0.84],
     shortcuts: [{ from: 0.363, to: 0.46, side: 1 }],
+    zones: [
+      { from: 0.12, to: 0.26, name: 'Patio de armas', width: 1.15, surface: 'piedra', deco: 'patio' },
+      { from: 0.49, to: 0.575, name: 'Puente del foso', surface: 'madera', bridge: 'foso', rail: 'piedra' },
+      { from: 0.83, to: 0.93, name: 'Cementerio', deco: 'cementerio', look: { sky: 0x2a2a3a, fog: [0x5a5a6e, 8, 90], hemi: 0.8, sun: 0.3 } },
+    ],
     obstacles: [{ type: 'mazo', at: 0.29 }, { type: 'mazo', at: 0.43, phase: 0.3 }, { type: 'mazo', at: 0.68, phase: 0.6, period: 3 }, { type: 'mazo', at: 0.79, phase: 0.15 }],
   },
   espacio: {
@@ -119,6 +162,11 @@ export const TRACKS = {
     ramps: [{ at: 0.1, lane: -0.4, w: 11 }, 0.56],
     itemRows: [0.15, 0.36, 0.6, 0.82],
     shortcuts: [{ from: 0.428, to: 0.531, side: 1 }],
+    zones: [
+      { from: 0.12, to: 0.25, name: 'Tubo de cristal', tunnel: 'cristal', surface: 'metal' },
+      { from: 0.565, to: 0.73, name: 'Gravedad cero', gravity: 0.45, surface: 'neon', weather: 'burbujas', look: { sky: 0x1a0838, hemi: 1.1 } },
+      { from: 0.79, to: 0.92, name: 'Hangar', width: 1.2, surface: 'metal', deco: 'hangar' },
+    ],
     obstacles: [{ type: 'piston', at: 0.29, lane: -0.6 }, { type: 'piston', at: 0.29, lane: 0, phase: 0.33 }, { type: 'piston', at: 0.29, lane: 0.6, phase: 0.66 },
       { type: 'piston', at: 0.49, lane: -0.35, phase: 0.2 }, { type: 'piston', at: 0.49, lane: 0.35, phase: 0.7 },
       { type: 'piston', at: 0.76, lane: -0.6, phase: 0.5 }, { type: 'piston', at: 0.765, lane: 0, phase: 0.1 }, { type: 'piston', at: 0.76, lane: 0.6, phase: 0.8 }],
@@ -188,15 +236,31 @@ export function buildTrack(def) {
   }
   const length = N * step;
   const toS = (f) => f * length;
+  // ---- zonas: tramos con ancho, firme, túnel, puente, luz y clima propios ----
+  const zones = (def.zones || []).map((z, i) => ({ ...z, i, s0: toS(z.from), s1: toS(z.to) }));
+  const zoneOfS = (sv) => { const m = mod(sv, length); return zones.find((z) => (z.s0 <= z.s1 ? m >= z.s0 && m < z.s1 : m >= z.s0 || m < z.s1)) || null; };
+  // ancho por muestra: cada zona puede estrecharlo o ensancharlo; el cambio es gradual (~30 m)
+  const raw = samples.map((p) => zoneOfS(p.s)?.width ?? 1);
+  const R = Math.max(1, Math.round(15 / step));
+  for (let k = 0; k < N; k++) {
+    let acc = 0, wsum = 0;
+    for (let j = -R; j <= R; j++) { const w = 1 + Math.cos(Math.PI * j / (R + 1)); acc += raw[mod(k + j, N)] * w; wsum += w; }
+    const sp = samples[k], z = zoneOfS(sp.s);
+    sp.wm = acc / wsum; sp.hw = def.width / 2 * sp.wm; sp.wl = sp.hw + 2.5; sp.zone = z ? z.i : -1;
+  }
+  const hwAt = (sv) => samples[Math.floor(mod(sv, length) / step) % N].hw;
   const track = {
     def, samples, N, step, length, width: def.width, half: def.width / 2,
     wall: def.width / 2 + 2.5,
-    // placas de turbo: un número = todo el ancho; {at, lane, w} = zona de w metros centrada en lane (−1..1 del medio ancho)
-    boostPads: def.boostPads.map((b) => (typeof b === 'number' ? { s: toS(b), lat: 0, w: 0 } : { s: toS(b.at), lat: b.lane * def.width / 2, w: b.w })),
-    ramps: def.ramps.map((r) => (typeof r === 'number' ? { s: toS(r), lat: 0, w: 0 } : { s: toS(r.at), lat: r.lane * def.width / 2, w: r.w })),
+    // placas de turbo: un número = todo el ancho; {at, lane, w} = zona de w metros centrada en lane (−1..1 del medio ancho local)
+    boostPads: def.boostPads.map((b) => (typeof b === 'number' ? { s: toS(b), lat: 0, w: 0 } : { s: toS(b.at), lat: b.lane * hwAt(toS(b.at)), w: b.w })),
+    ramps: def.ramps.map((r) => (typeof r === 'number' ? { s: toS(r), lat: 0, w: 0 } : { s: toS(r.at), lat: r.lane * hwAt(toS(r.at)), w: r.w })),
     itemRows: def.itemRows.map(toS),
     rampLen: 7, rampHeight: 1.4, padLen: 7,
+    zones, maxWall: Math.max(...samples.map((p) => p.wl)),
   };
+  /** Zona en el avance s (o null). */
+  track.zoneAt = zoneOfS;
   track.coins = placeCoins(track);
   track.nearest = (x, z, hint) => nearest(track, x, z, hint);
   track.sampleAt = (s) => samples[Math.floor(mod(s, length) / step) % N];
@@ -303,7 +367,8 @@ function placeCoins(track) {
   let row = 0;
   for (let s0 = 30; s0 < L - 20; s0 += 42) {
     if (near(s0) || near(s0 + 9)) continue;
-    const lat = lanes[row++ % lanes.length] * track.width;
+    const wm = track.samples[Math.floor(s0 / track.step) % track.N].wm ?? 1;
+    const lat = lanes[row++ % lanes.length] * track.width * wm;
     for (let j = 0; j < 4; j++) out.push({ s: s0 + j * 3, lat });
   }
   return out;

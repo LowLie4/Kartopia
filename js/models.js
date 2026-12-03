@@ -175,6 +175,59 @@ function makeChassis(vis, type, paint, accent) {
       seat(); wheelSteer(1.12, 0.3);
       return { front: [0.95, 0.95], rear: [0.95, -0.9], wr: 1, driverZ: -0.15, driverY: 1.1 };
     }
+    case 'helados': { // carrito de helados con sombrilla y cucurucho gigante
+      const cream = mat(0xfff4e0, { roughness: 0.6 });
+      add(vis, rbox(1.45, 0.75, 2.2, 0.16), cream, 0, 0.8, 0);
+      add(vis, rbox(1.5, 0.18, 2.25, 0.08), P, 0, 0.48, 0); // franja inferior
+      for (let i = 0; i < 4; i++) add(vis, rbox(1.47, 0.06, 0.3, 0.02), P, 0, 0.9, 0.85 - i * 0.55, false); // rayas
+      add(vis, rbox(1.3, 0.08, 1.2, 0.04), mat(0xbfe9ff, { roughness: 0.1, metalness: 0.3 }), 0, 1.2, 0.45); // vitrina
+      // bolas de helado en la vitrina
+      [[0xff8fb8, -0.35], [0x8a5230, 0], [0x9ff0c0, 0.35]].forEach(([c, x]) => add(vis, sphere(0.2, 14, 10), mat(c, { roughness: 0.8 }), x, 1.3, 0.55));
+      // sombrilla
+      add(vis, cyl(0.035, 0.035, 1.5, 8), M, 0.55, 1.85, -0.85);
+      const um = add(vis, G('umbrella', () => new THREE.ConeGeometry(1.05, 0.45, 8, 1, true)), mat(accent, { side: THREE.DoubleSide, roughness: 0.6 }), 0.55, 2.7, -0.85);
+      um.rotation.y = Math.PI / 8;
+      add(vis, sphere(0.07, 8, 6), A, 0.55, 2.95, -0.85, false);
+      // cucurucho gigante en el morro
+      const cn = add(vis, cone(0.26, 0.7, 12), mat(0xd9a05b, { roughness: 0.9 }), 0, 1.55, 1.05); cn.rotation.x = Math.PI;
+      add(vis, sphere(0.3, 14, 10), mat(0xff8fb8, { roughness: 0.8 }), 0, 1.95, 1.05);
+      add(vis, sphere(0.07, 8, 6), mat(0xe63946), 0, 2.26, 1.05, false); // guinda
+      seat(); wheelSteer(1.22, 0.28);
+      return { front: [0.92, 0.9], rear: [0.92, -0.85], wr: 0.95, driverZ: -0.2, driverY: 1.05 };
+    }
+    case 'sofa': { // sofá con ruedas: cojines, reposabrazos y lámpara
+      const fab = mat(paint, { roughness: 0.95 }), fab2 = mat(shade(paint, 0.75), { roughness: 0.95 });
+      add(vis, rbox(1.75, 0.5, 2.3, 0.18), fab2, 0, 0.62, 0); // base
+      add(vis, rbox(1.75, 1.0, 0.45, 0.2), fab, 0, 1.25, -0.95); // respaldo
+      for (const s of [1, -1]) add(vis, rbox(0.32, 0.55, 2.0, 0.15), fab, 0.78 * s, 1.05, -0.05); // reposabrazos
+      for (const x of [-0.35, 0.35]) add(vis, rbox(0.66, 0.22, 1.3, 0.1), mat(shade(paint, 1.15), { roughness: 0.95 }), x, 0.97, 0.15); // cojines
+      add(vis, rbox(0.4, 0.4, 0.12, 0.12), A, 0.5, 1.2, -0.65).rotation.z = 0.3; // cojín decorativo
+      for (const sx of [1, -1]) for (const sz of [1, -1]) add(vis, cyl(0.06, 0.04, 0.2, 8), mat(0x6a4426), 0.75 * sx, 0.3, 1.0 * sz, false); // patas
+      // lámpara de pie en la esquina trasera
+      add(vis, cyl(0.03, 0.03, 1.3, 8), M, -0.75, 1.95, -1.0);
+      add(vis, cyl(0.2, 0.32, 0.35, 12), mat(0xffe9a8, { emissive: 0xffd27a, emissiveIntensity: 0.5 }), -0.75, 2.7, -1.0);
+      // mando de la tele como volante
+      add(vis, rbox(0.2, 0.06, 0.5, 0.03), D, 0, 1.18, 0.55);
+      return { front: [0.98, 0.9], rear: [0.98, -0.9], wr: 0.9, driverZ: -0.25, driverY: 1.08 };
+    }
+    case 'tiburon': { // tiburón con aleta, dientes y cola
+      const belly = mat(0xf2f2f2, { roughness: 0.4 });
+      const body = add(vis, G('sharkBody', () => new THREE.SphereGeometry(0.85, 22, 16).scale(0.95, 0.55, 1.55)), P, 0, 0.78, 0.1);
+      body.castShadow = true;
+      add(vis, G('sharkBelly', () => new THREE.SphereGeometry(0.8, 20, 12, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45).scale(0.95, 0.55, 1.5)), belly, 0, 0.76, 0.12, false);
+      const fin = add(vis, G('sharkFin', () => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-0.55, 0); sh.quadraticCurveTo(-0.6, 0.6, -0.05, 0.9); sh.quadraticCurveTo(-0.15, 0.4, 0, 0);
+        return new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false }).translate(0, 0, -0.04).rotateY(-Math.PI / 2); }), P, 0, 1.15, -0.65);
+      fin.castShadow = true;
+      // cola
+      for (const s of [1, -1]) { const t = add(vis, rbox(0.08, 0.7, 0.45, 0.03), P, 0, 0.85 + s * 0.28, -1.45); t.rotation.x = s * 0.6; }
+      // boca con dientes y ojos
+      add(vis, G('sharkMouth', () => new THREE.TorusGeometry(0.42, 0.05, 6, 16, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI)), mat(0x8a1a2a), 0, 0.62, 1.05, false);
+      for (let i = -3; i <= 3; i++) { const t = add(vis, cone(0.05, 0.13, 4), mat(0xffffff), i * 0.11, 0.66, 1.1 + 0.25 - Math.abs(i) * 0.06, false); t.rotation.x = Math.PI; }
+      for (const s of [1, -1]) { add(vis, sphere(0.11, 10, 8), mat(0xffffff), 0.48 * s, 0.95, 0.95, false); add(vis, sphere(0.06, 8, 6), mat(0x111111), 0.52 * s, 0.97, 1.0, false); }
+      for (const s of [1, -1]) { const pf = add(vis, rbox(0.6, 0.06, 0.35, 0.03), P2, 0.85 * s, 0.6, 0.3); pf.rotation.z = -0.35 * s; } // aletas laterales
+      seat(); wheelSteer(1.18, 0.3);
+      return { front: [0.95, 0.95], rear: [0.95, -0.95], wr: 1, driverZ: -0.15, driverY: 1.05 };
+    }
     default: { // estándar
       add(vis, rbox(1.5, 0.4, 2.35, 0.14), P, 0, 0.5, 0);
       add(vis, rbox(1.25, 0.32, 0.8, 0.12), P2, 0, 0.72, 0.7);

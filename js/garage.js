@@ -36,6 +36,9 @@ export const KARTS = [
   { id: 'buggy', name: 'Buggy', desc: 'Apenas frena en la tierra', pts: { spd: -1, acc: 1, off: 3 } },
   { id: 'banera', name: 'Bañera', desc: 'Sale disparada (y flota)', pts: { spd: -2, acc: 2, han: 1, wgt: -1 } },
   { id: 'cohete', name: 'Cohete', desc: 'Los turbos duran más', pts: { acc: -1, han: -1, off: -1 }, turbo: 1.35 },
+  { id: 'helados', name: 'Carrito de helados', desc: 'Gira como nadie (y huele a vainilla)', pts: { spd: -1, acc: 1, han: 2, wgt: -1 } },
+  { id: 'sofa', name: 'Sofá', desc: 'Pesado y cómodo: aguanta golpes y tierra', pts: { spd: -1, acc: -1, wgt: 2, off: 2 } },
+  { id: 'tiburon', name: 'Tiburón', desc: 'Corta el aire: punta y buen manejo', pts: { spd: 1, han: 1, acc: -1, off: -1 } },
 ];
 
 export const WHEELS = [

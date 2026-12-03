@@ -177,7 +177,9 @@ test('coins: pick-up raises top speed slightly and hits drop 3', () => {
   updateRace(race, 1 / 60, new Map());
   assert.equal(k.coins, 1); assert.equal(c.active, false);
   const a = kartAt(100, 0, 0), b = kartAt(100, 0, 0); b.coins = 10;
-  for (let i = 0; i < 600; i++) { stepKart(a, ctl({ throttle: 1 }), tr, 1 / 60); stepKart(b, ctl({ throttle: 1 }), tr, 1 / 60); }
+  // ambos siguen la pista (sin chocar en las curvas) a fondo durante 10 s
+  const follow = (k) => { const q = tr.sampleAt(k.s + 12), d = Math.atan2(q.x - k.x, q.z - k.z) - k.heading; return ctl({ throttle: 1, steer: Math.max(-1, Math.min(1, -Math.atan2(Math.sin(d), Math.cos(d)) * 2.4)) }); };
+  for (let i = 0; i < 600; i++) { stepKart(a, follow(a), tr, 1 / 60); stepKart(b, follow(b), tr, 1 / 60); }
   assert.ok(b.speed > a.speed * 1.03 && b.speed < a.speed * 1.08, `${a.speed} vs ${b.speed}`);
   b.coins = 5; race.karts[0].coins = 5; hitKart(race, race.karts[0], 'test');
   assert.equal(race.karts[0].coins, 2);
@@ -549,4 +551,19 @@ test('obstacles move deterministically and knock karts', async () => {
     hit = race.events.find((e) => e.type === 'hit'); race.events.length = 0;
   }
   assert.ok(hit && hit.cause === 'piston');
+});
+
+test('a stalled player cannot block the race: 30 s after the first human finishes it ends', async () => {
+  const { FINISH_GRACE } = await import('../js/race.js');
+  const racers = [{ id: 0, name: 'a', stats: STATS, isPlayer: true }, { id: 1, name: 'b', stats: STATS, isPlayer: true }];
+  const race = createRace(tr, racers);
+  race.phase = 'racing'; race.countdown = 0;
+  const [a, b] = race.karts;
+  a.finished = true; a.finishTime = 60; race.raceTime = 60;
+  const c = new Map([[1, { steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false }]]);
+  let t = 0;
+  while (race.phase !== 'finished' && t < FINISH_GRACE + 5) { updateRace(race, 1 / 60, c); t += 1 / 60; }
+  assert.equal(race.phase, 'finished');
+  assert.ok(t > FINISH_GRACE - 0.5 && t < FINISH_GRACE + 1, `ended after ${t.toFixed(1)} s`);
+  assert.ok(b.finished && b.estimated && b.finishTime > a.finishTime);
 });

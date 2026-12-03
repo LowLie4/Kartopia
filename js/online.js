@@ -13,7 +13,7 @@ export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo'];
 /** Instantánea del anfitrión → invitados. */
 export function encodeSnap(race, events) {
   return {
-    t: 's', tm: r3(race.time), ph: race.phase, cd: r2(race.countdown), rt: r2(race.raceTime),
+    t: 's', tm: r3(race.time), ph: race.phase, cd: r2(race.countdown), rt: r2(race.raceTime), gt: race.graceT != null ? r2(race.graceT) : -1,
     k: race.karts.map((k) => [k.id, r2(k.x), r2(k.z), r2(k.y), r3(k.heading), r2(k.speed), r2(k.slide), r2(k.tilt),
       k.drift.dir, r2(k.drift.charge), r2(k.boost), r2(k.spin), r2(k.shrink), r2(k.shield),
       k.item ? ITEM_IDS.indexOf(k.item) : -1, r2(k.roulette), k.lap, r1(k.progress), k.place,

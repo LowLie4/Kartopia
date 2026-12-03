@@ -12,6 +12,7 @@ import { encodeSnap, encodePose, applyPose, applyHostFields, applyInterpolated, 
 import { account } from './account.js';
 import { MissionTracker } from './missions.js';
 import { ICONS, fillIcons } from './icons.js';
+import { VERSION, CHANGELOG } from './version.js';
 import { CONTROL_TABS, renderControls, quickHelp } from './controls.js';
 import { SHOP_TABS, priceOf, fixBuild, randomOwnedBuild, raceReward } from './shop.js';
 import { updateDraft, stepKart, MAX_COINS, DRAFT_TIME, startCheck, applyStart } from './physics.js';
@@ -217,9 +218,7 @@ function buildSetup() {
   const tr = $('tracks'); tr.innerHTML = '';
   TRACK_ORDER.forEach((id) => {
     const t = getTrack(id);
-    const d = document.createElement('div'); d.className = 'trk' + (S.trackId === id ? ' sel' : ''); d.style.setProperty('--i', tr.children.length);
-    const cv = document.createElement('canvas'); cv.width = 200; cv.height = 110; drawTrackThumb(cv, t);
-    d.appendChild(cv); d.appendChild(document.createTextNode(t.def.name));
+    const d = trackCard(id, t, S.trackId === id); d.style.setProperty('--i', tr.children.length);
     d.onclick = () => { click(); S.trackId = id; buildSetup(); }; tr.appendChild(d);
   });
   const b = S.builds[S.picking];
@@ -231,6 +230,25 @@ function buildSetup() {
   renderStats($('stats'), b);
   $('ctrlHelp').innerHTML = quickHelp(S.players) + '<div class="qrow"><a href="#" data-ctl="1">Ver todos los controles</a></div>';
   $('ctrlHelp').querySelector('[data-ctl]').onclick = (e) => { e.preventDefault(); click(); openControls(S.players === 2 ? 'duo' : 'kb'); };
+}
+
+/**
+ * Tarjeta de circuito para la selección: si existe assets/tracks/<id>.jpg se muestra la imagen
+ * (con la silueta pequeña en una esquina); si no, solo la silueta.
+ */
+const TRACK_IMG = {}; // id -> 'ok' | 'no' (para no pedir otra vez una imagen que no existe)
+function trackCard(id, t, sel) {
+  const d = document.createElement('div'); d.className = 'trk' + (sel ? ' sel' : '');
+  const cv = document.createElement('canvas'); cv.width = 200; cv.height = 110; drawTrackThumb(cv, t);
+  d.appendChild(cv); d.appendChild(document.createTextNode(t.def.name));
+  if (TRACK_IMG[id] !== 'no') {
+    const img = new Image(); img.alt = ''; img.decoding = 'async';
+    const ok = () => { TRACK_IMG[id] = 'ok'; d.classList.add('hasimg'); d.insertBefore(img, cv); };
+    img.onload = ok; img.onerror = () => { TRACK_IMG[id] = 'no'; };
+    img.src = `assets/tracks/${id}.jpg`;
+    if (img.complete && img.naturalWidth) { img.onload = null; ok(); }
+  }
+  return d;
 }
 
 function drawTrackThumb(cv, t, opts = {}) {
@@ -576,6 +594,14 @@ function updateSpectate(keys) {
 
 function updateHUD(dt) {
   const race = S.race;
+  // cuenta atrás de cierre (cuando ya ha llegado algún jugador)
+  const g = $('grace'), showG = race.graceT != null && race.phase === 'racing';
+  g.classList.toggle('on', showG);
+  if (showG) {
+    const left = S.humanIds.some((id) => !race.karts.find((k) => k.id === id)?.finished);
+    g.innerHTML = `<b>${Math.ceil(race.graceT)}</b> s para el final${left ? ' · ¡cruza la meta!' : ' · esperando al resto'}`;
+    g.classList.toggle('hurry', race.graceT < 10);
+  }
   S.hud.forEach((h, i) => {
     const p = race.karts.find((k) => k.id === S.humanIds[i]);
     if (h.shownPos !== p.place) {
@@ -1036,7 +1062,7 @@ function clientOnSnap(snap) {
   const O = S.online, race = S.race;
   if (!race || !O.buf) return;
   O.buf.push(snap, performance.now() / 1000);
-  race.phase = snap.ph; race.countdown = snap.cd; race.raceTime = snap.rt;
+  race.phase = snap.ph; race.countdown = snap.cd; race.raceTime = snap.rt; race.graceT = snap.gt >= 0 ? snap.gt : null;
   [...snap.b].forEach((c, i) => { if (race.boxes[i]) race.boxes[i].active = c === '1'; });
   if (snap.c) [...snap.c].forEach((c, i) => { if (race.coins[i]) race.coins[i].active = c === '1'; });
   race.hazards = snap.h.map(([id, x, z]) => ({ id, x, z }));
@@ -1185,9 +1211,7 @@ function showLobby() {
     const tr = $('ltracks'); tr.innerHTML = '';
     TRACK_ORDER.forEach((id) => {
       const t = getTrack(id);
-      const d = document.createElement('div'); d.className = 'trk' + (L.trackId === id ? ' sel' : '');
-      const cv = document.createElement('canvas'); cv.width = 200; cv.height = 110; drawTrackThumb(cv, t);
-      d.appendChild(cv); d.appendChild(document.createTextNode(t.def.name));
+      const d = trackCard(id, t, L.trackId === id);
       d.onclick = () => { click(); L.trackId = id; broadcastLobby(); }; tr.appendChild(d);
     });
   }
@@ -1574,6 +1598,17 @@ fixOwnedBuilds(); updateAcct(); updateMissionBadge();
 account.init().then(() => { fixOwnedBuilds(); updateAcct(); });
 
 // ganchos de depuración para pruebas automáticas
+// ---------- versión y novedades ----------
+setLabel($('btnVersion'), 'v' + VERSION);
+$('btnVersion').onclick = () => {
+  click();
+  $('clBody').innerHTML = CHANGELOG.map((e, i) => `<div class="clv${i ? '' : ' cur'}"><h4><span class="vtag">v${e.v}</span>${e.title}<small>${e.date}</small></h4><ul>${e.items.map((t) => `<li>${t}</li>`).join('')}</ul></div>`).join('');
+  $('changelog').classList.add('on'); $('clBody').scrollTop = 0;
+};
+$('btnClClose').onclick = () => { click(); $('changelog').classList.remove('on'); };
+$('changelog').onclick = (e) => { if (e.target.id === 'changelog') $('changelog').classList.remove('on'); };
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('changelog').classList.contains('on')) { e.stopPropagation(); $('changelog').classList.remove('on'); } }, true);
+
 window.__kart = { S, gfx, startRace, show, getTrack, buildSetup, openOnline, account };
 
 // enlace de invitación: ?sala=CODIGO
