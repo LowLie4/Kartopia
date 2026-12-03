@@ -1200,6 +1200,15 @@ async function createRoom() {
   }
 }
 
+/** Identificador fijo de este navegador: sirve para volver a tu kart si te desconectas a mitad de carrera. */
+function playerToken() {
+  try {
+    let t = localStorage.getItem('kartopia.ptoken');
+    if (!t) { t = Math.random().toString(36).slice(2, 12); localStorage.setItem('kartopia.ptoken', t); }
+    return t;
+  } catch { return ''; }
+}
+
 async function joinRoom() {
   if (!netAvailable()) return;
   const code = $('ocode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1212,7 +1221,7 @@ async function joinRoom() {
     S.online = { net, role: 'client', code, myPid: net.id, lobby: null };
     net.on('msg', (_, m) => clientOnMsg(m));
     net.on('hostLeft', () => { if (S.online && S.online.net === net) { leaveOnline(); ostatus('El anfitrión ha cerrado la sala.', true); show('online'); } });
-    net.toHost({ t: 'hello', name, build: S.builds[0] });
+    net.toHost({ t: 'hello', name, build: S.builds[0], tok: playerToken() });
     ostatus('Conectado. Esperando la sala…');
   } catch (e) {
     const why = e.message === 'timeout'
@@ -1256,8 +1265,10 @@ function hostOnMsg(pid, m) {
   if (m.t === 'hello') {
     if (L.players.length >= MAX_ONLINE && !L.players.some((p) => p.pid === pid)) { O.net.send(pid, { t: 'deny', reason: `La sala está llena (máximo ${MAX_ONLINE}).` }); O.net.kick(pid); return; }
     const playing = !!S.race;
+    const tok = typeof m.tok === 'string' ? m.tok.slice(0, 20) : '';
+    if (playing && tok && hostRejoin(pid, tok, m)) return;
     L.players = L.players.filter((p) => p.pid !== pid);
-    L.players.push({ pid, name: cleanName(String(m.name || '')), build: normBuild(m.build), ready: false, spectator: playing });
+    L.players.push({ pid, name: cleanName(String(m.name || '')), build: normBuild(m.build), ready: false, spectator: playing, tok });
     audio.sfx('gotItem');
     broadcastLobby();
     // partida en marcha: entra como espectador y juega cuando volváis a la sala
@@ -1336,6 +1347,10 @@ window.addEventListener('keydown', (e) => {
 
 function hostOnLeave(pid) {
   const O = S.online; if (!O) return;
+  // si se cae a mitad de carrera, apuntamos su kart para devolvérselo si vuelve a entrar
+  const pl = O.lobby.players.find((p) => p.pid === pid);
+  const kart = S.race?.karts.find((k) => k.pid === pid);
+  if (pl?.tok && kart && S.race.phase !== 'finished') (O.left ||= new Map()).set(pl.tok, { kartId: kart.id, name: pl.name, build: pl.build, race: S.race });
   O.lobby.players = O.lobby.players.filter((p) => p.pid !== pid);
   O.seen?.delete(pid);
   // su kart pasa a la IA
@@ -1343,6 +1358,31 @@ function hostOnLeave(pid) {
   if (S.race) S.race.karts.forEach(fix);
   if (S.cup?.racers) S.cup.racers.forEach(fix);
   broadcastLobby();
+}
+
+/**
+ * Un jugador que se había caído vuelve a entrar con la carrera en marcha: recupera su kart (que mientras tanto
+ * llevaba la IA) en el punto donde esté. Devuelve false si no hay nada que recuperar.
+ */
+function hostRejoin(pid, tok, m) {
+  const O = S.online, L = O.lobby, race = S.race;
+  const info = O.left?.get(tok);
+  if (!info || info.race !== race || race.phase === 'finished' || L.players.some((p) => p.tok === tok)) return false;
+  const k = race.karts.find((x) => x.id === info.kartId);
+  if (!k || k.pid) return false;
+  O.left.delete(tok);
+  const set = (r) => { if (r.id === k.id) { r.remote = true; r.isPlayer = true; r.pid = pid; } };
+  race.karts.forEach(set); if (S.cup?.racers) S.cup.racers.forEach(set); racersDef?.forEach(set);
+  const sr = O.startMsg.racers.find((r) => r.id === k.id); if (sr) { sr.pid = pid; sr.isPlayer = true; }
+  O.poses.delete(k.id); O.uses.delete(k.id); O.seen.set(pid, performance.now() + 4000);
+  L.players = L.players.filter((p) => p.pid !== pid);
+  L.players.push({ pid, name: info.name, build: info.build, ready: true, spectator: false, tok });
+  audio.sfx('gotItem');
+  broadcastLobby();
+  // lo que necesita para seguir donde estaba su kart
+  O.net.send(pid, { ...O.startMsg, resume: { id: k.id, x: k.x, z: k.z, y: k.y, heading: k.heading, speed: k.speed, lap: k.lap } });
+  feed(`🔌 <b>${escapeHtml(info.name)}</b> ha vuelto a la carrera`, 5);
+  return true;
 }
 
 function hostSendSnapshot(now) {
@@ -1390,7 +1430,14 @@ function clientStartRace(m) {
   S.play = m.play || { mode: 'carrera', custom: null };
   S.race = createRace(track, racers, Math.random, raceOpts(S.play.mode, S.play.custom));
   O.me = mine ? S.race.karts.find((k) => k.id === mine.id) : null;
-  O.buf = new SnapBuffer(0.1); O.useLock = 0; O.lastPose = 0; O.prevItem = false; O.bumpCd = 0;
+  O.buf = new SnapBuffer(0.1); O.useLock = 0; O.lastPose = 0; O.prevItem = false; O.bumpCd = 0; O.startDone = false;
+  // vuelta a una carrera empezada tras desconectarse: el kart sigue donde lo dejó la IA
+  const rs = m.resume;
+  if (O.me && rs && rs.id === O.me.id) {
+    Object.assign(O.me, { x: rs.x, z: rs.z, y: rs.y || 0, heading: rs.heading, speed: rs.speed || 0, lap: rs.lap });
+    const n = track.nearest(O.me.x, O.me.z, -1); O.me.hint = n.i; O.me.s = n.s; O.me.prevS = n.s; O.me.lateral = n.lateral;
+    S.race.phase = 'racing'; S.race.countdown = 0; O.startDone = true;
+  }
   gfx.setViews(S.humanIds);
   gfx.buildWorld(track, CHARACTERS);
   gfx.resetCamera(S.race);
@@ -1401,7 +1448,7 @@ function clientStartRace(m) {
   audio.init(); audio.startMusic(musicIdx(m.trackId));
   S.mmBase = document.createElement('canvas'); S.mmBase.width = 400; S.mmBase.height = 400;
   S.mmTf = drawTrackThumb(S.mmBase, track, { pad: 30, w: 10, fill: '#ffffffcc', outline: '#0009' });
-  flashMsg(O.spectator ? '👁 MODO ESPECTADOR' : track.def.name, 2.2);
+  flashMsg(O.spectator ? '👁 MODO ESPECTADOR' : m.resume ? '🔌 ¡DE VUELTA EN LA CARRERA!' : track.def.name, 2.2);
 }
 
 function clientOnSnap(snap) {

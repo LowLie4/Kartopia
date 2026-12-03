@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.20', date: '3 dic 2026', title: 'Volver a la carrera',
+    items: [
+      'Online: si se te cae la conexión o cierras la pestaña a mitad de carrera, vuelve a entrar a la sala (con el enlace o el código) y recuperas tu kart donde esté, con tus vueltas.',
+      'Mientras no estás, tu kart lo lleva la IA, como antes.',
+    ],
+  },
+  {
     v: '0.19', date: '3 dic 2026', title: 'Estadísticas',
     items: [
       'Logros → pestaña 📊 Estadísticas: partidas, victorias, podios, % de victorias, copas, partidas y victorias online, objetos usados, golpes dados y recibidos, derrapes morados y más.',

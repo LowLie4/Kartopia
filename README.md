@@ -26,7 +26,7 @@ También se puede entrar escribiendo el código de 5 letras en la pantalla Onlin
 **Si no se puede crear la sala:** desactiva el bloqueador de anuncios en la web del juego o prueba con otra red, porque algunas redes de empresa o universidad bloquean estas conexiones.
 
 - Si el anfitrión cierra la pestaña, la sala se cierra para todos.
-- Si un invitado se va a mitad de carrera, su kart pasa a la IA.
+- Si un invitado se va a mitad de carrera, su kart pasa a la IA. Si vuelve a entrar a la sala (mismo navegador) antes de que acabe, recupera su kart donde esté.
 - En algunas redes muy restrictivas (universidad, empresa, algunos datos móviles) la conexión directa puede fallar. Prueba con otra red o que haga de anfitrión otra persona.
 - Cuando ya solo quedan bots por llegar, la carrera termina y su tiempo se estima según por dónde iban (≈).
 - Si llegas a meta antes que otros jugadores, puedes ver su carrera: ← → cambia de jugador.
