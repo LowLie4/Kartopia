@@ -1109,7 +1109,7 @@ export class GameRenderer {
           const on = i < (k.balloons || 0);
           if (b.visible && !on) for (let j = 0; j < 14; j++) P.emit(k.x, k.y + 2.4, k.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0xffffff, 0.4);
           b.visible = on;
-          b.rotation.x = Math.sin(this.time * 3 + i) * 0.12 - Math.min(0.5, Math.abs(k.speed) * 0.012);
+          b.rotation.x = Math.sin(this.time * 3 + i) * 0.1 + 0.12 + Math.min(0.3, Math.abs(k.speed) * 0.01); // hacia delante (lejos de la cámara), no encima de ella
         });
       }
       u.blob.position.y = 0.03 - k.y;

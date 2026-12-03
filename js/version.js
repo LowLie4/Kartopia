@@ -2,6 +2,12 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.33', date: '3 dic 2026', title: 'Globos bien inclinados',
+    items: [
+      'Batalla de globos: los globos se inclinaban hacia la cámara y tapaban al piloto; ahora se inclinan hacia delante.',
+    ],
+  },
+  {
     v: '0.32', date: '3 dic 2026', title: 'Imágenes de las arenas',
     items: [
       'Las 5 arenas tienen imagen en la selección: Coliseo del Desierto, Plaza Neón, Gran Explanada, Lago Glaciar y Cañón Dorado.',
