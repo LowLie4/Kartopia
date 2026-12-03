@@ -51,6 +51,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
 
   const look = Math.round((9 + Math.max(0, k.speed) * 0.5) / tr.step);
   const i = Math.max(0, k.hint);
+  if (race.mode === 'battle') battleTurn(k, race, dt, rng);
   const dir = k.aiDir || 1; // batalla: la mitad de los karts da vueltas en sentido contrario
   const at = (j) => tr.samples[(((i + dir * j) % tr.N) + tr.N) % tr.N];
   const tgt = at(look);
@@ -135,6 +136,26 @@ export function aiControl(k, race, dt, rng = Math.random) {
     }
   }
   return ctrl;
+}
+
+/**
+ * Batalla: de vez en cuando la IA da media vuelta, sobre todo si el rival más cercano le queda más cerca
+ * yendo en sentido contrario (así no dan vueltas siempre en la misma dirección).
+ */
+function battleTurn(k, race, dt, rng) {
+  if (k.aiTurnT === undefined) k.aiTurnT = 3 + rng() * 6;
+  k.aiTurnT -= dt;
+  if (k.aiTurnT > 0 || k.spin > 0 || k.airborne) return;
+  k.aiTurnT = 5 + rng() * 8;
+  const L = race.track.length, dir = k.aiDir || 1;
+  let fwd = Infinity, bwd = Infinity;
+  for (const o of race.karts) {
+    if (o === k || o.out || o.ghost > 0) continue;
+    const da = mod(o.s - k.s, L); // distancia por la pista en el sentido normal del circuito
+    const f = dir > 0 ? da : L - da, b = L - f;
+    fwd = Math.min(fwd, f); bwd = Math.min(bwd, b);
+  }
+  if ((bwd < fwd * 0.7 && bwd < 90) || rng() < 0.2) { k.aiDir = -dir; k.aiTurnT += 2; }
 }
 
 /** Rival más cercano (no eliminado) delante (side = 1) o detrás (side = −1) a menos de maxD metros. */

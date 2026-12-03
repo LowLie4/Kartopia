@@ -35,6 +35,13 @@
   .sec h3 { font-family:'Bungee'; margin:0 0 10px; font-size:18px; color:var(--yellow); font-weight:400; }
   .opts { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
   /* carrera personalizada */
+  .steps { display:flex; gap:6px; margin:0 0 14px; }
+  .steps .st { flex:1; display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:12px; background:#ffffff10; border:2px solid #ffffff22;
+    font-weight:900; font-size:14px; opacity:.55; cursor:pointer; }
+  .steps .st b { width:26px; height:26px; border-radius:50%; background:#ffffff25; display:flex; align-items:center; justify-content:center; font-size:14px; flex:none; }
+  .steps .st.on { opacity:1; border-color:#ffd23f; background:#ffd23f22; } .steps .st.on b { background:#ffd23f; color:#3a1d00; }
+  .steps .st.done { opacity:.85; } .steps .st.done b { background:#7cff6b; color:#0b2a00; }
+  .steps .st.skip { display:none; }
   .custom h3 { display:flex; align-items:center; gap:8px; }
   .custom h3 svg.ico { width:24px; height:24px; }
   .cusrow { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 8px; }
@@ -240,6 +247,13 @@
   .vol b { width:48px; text-align:right; font-size:15px; opacity:.85; }
   .vol.chk input { width:22px; height:22px; accent-color:#ff2f86; cursor:pointer; } .vol.chk b { width:auto; flex:1; font-size:13px; opacity:.6; }
   .phud.modes .time { top:84px; }
+  .phud .bigtimer { position:absolute; left:50%; bottom:26px; transform:translateX(-50%); text-align:center; display:none; pointer-events:none;
+    font-family:'Bungee'; font-size:64px; line-height:1; color:#fff; -webkit-text-stroke:3px #3a0d5c; paint-order:stroke fill; text-shadow:0 4px 0 #0006; }
+  .phud .bigtimer.on { display:block; }
+  .phud .bigtimer small { display:block; font-size:19px; -webkit-text-stroke:1.5px #3a0d5c; margin-bottom:4px; letter-spacing:1px; }
+  .phud .bigtimer.warn { color:#ffd23f; }
+  .phud .bigtimer.danger { color:#ff4d6d; animation: dangerpulse .45s ease-in-out infinite alternate; }
+  .phud.half .bigtimer { font-size:40px; bottom:14px; } .phud.half .bigtimer small { font-size:13px; }
   .phud.half.modes .time { top:70px; }
   .phud .time { position:absolute; left:26px; top:56px; font-family:'Bungee'; font-size:18px; opacity:.92; -webkit-text-stroke:1.5px #3a0d5c; paint-order:stroke fill; }
   .phud .laptime { position:absolute; left:26px; top:80px; font-weight:900; font-size:13px; color:#9be7ff; text-shadow:0 1px 2px #000; }
@@ -590,26 +604,33 @@
 <div id="setup" class="screen bgfx">
   <div class="wrap">
     <div class="panel sec">
-      <h3 data-ico="trophy">Modo</h3>
+      <div class="steps" id="steps"></div>
+      <div id="stepMode">
+      <h3 data-ico="trophy">Modo de juego</h3>
       <div class="opts" id="modes"></div>
       <h3 data-ico="people">Jugadores</h3>
       <div class="opts" id="players"></div>
       <h3 data-ico="gauge">Dificultad</h3>
       <div class="opts" id="diffs"></div>
-      <h3 data-ico="flag">Tu kart</h3>
+      <div id="customSec" class="custom" style="margin-top:14px;display:none"></div>
+      </div>
+      <div id="stepKart">
+      <h3 data-ico="flag">Tu piloto y tu kart</h3>
       <div class="opts" id="picker"></div>
       <div class="gtabs" id="gtabs"></div>
       <div class="carousel"><div class="ggrid" id="ggrid"></div></div>
-      <div id="trackSec" style="margin-top:16px">
+      </div>
+      <div id="stepTrack">
+      <div id="trackSec">
         <h3 data-ico="mountain">Circuito</h3>
         <div class="tracks" id="tracks"></div>
       </div>
-      <div id="customSec" class="custom" style="margin-top:14px;display:none"></div>
       <div id="cronoSec" style="margin-top:14px;display:none">
         <h3 data-ico="stopwatch">Contrarreloj</h3>
         <div class="note" style="margin:0 0 8px">Tú solo contra el reloj, con 3 turbos (E). Tu mejor carrera queda grabada como fantasma.</div>
         <div class="opts" id="ghostOpts"></div>
         <div class="cronoinfo" id="cronoInfo"></div>
+      </div>
       </div>
     </div>
     <div class="panel sec" style="display:flex;flex-direction:column">

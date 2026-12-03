@@ -218,6 +218,29 @@ function opt(parent, text, selected, onClick, cls = 'sel', ico = null) {
   d.onclick = () => { click(); onClick(); }; parent.appendChild(d); return d;
 }
 
+/** Pasos del menú: 1 modo, 2 piloto y kart, 3 circuito (solo en los modos que lo eligen). */
+const lastStep = () => (PICKS_TRACK.has(S.mode) ? 3 : 2);
+function renderSteps() {
+  S.setupStep = Math.max(1, Math.min(S.setupStep || 1, lastStep()));
+  const names = ['Modo de juego', 'Piloto y kart', S.mode === 'batalla' ? 'Arena' : 'Circuito'];
+  const st = $('steps'); st.innerHTML = '';
+  names.forEach((n, i) => {
+    const d = document.createElement('div'); const k = i + 1;
+    d.className = 'st' + (k === S.setupStep ? ' on' : k < S.setupStep ? ' done' : '') + (k > lastStep() ? ' skip' : '');
+    d.innerHTML = `<b>${k < S.setupStep ? '✓' : k}</b>`; d.append(n);
+    d.onclick = () => { click(); goStep(k); };
+    st.appendChild(d);
+  });
+  ['stepMode', 'stepKart', 'stepTrack'].forEach((id, i) => { $(id).style.display = i + 1 === S.setupStep ? '' : 'none'; });
+  setLabel($('btnStart'), S.setupStep < lastStep() ? 'SIGUIENTE ▶' : '¡A CORRER!');
+  setLabel($('btnBack'), S.setupStep > 1 ? 'Atrás' : 'Volver');
+}
+function goStep(k) {
+  if (k === S.setupStep) return;
+  S.setupStep = k; buildSetup();
+  const p = $('stepMode').closest('.panel'); if (p) p.scrollTop = 0;
+}
+
 function buildSetup() {
   const modes = $('modes'); modes.innerHTML = '';
   MODES.forEach((m) => opt(modes, m.name, S.mode === m.id, () => { S.mode = m.id; buildSetup(); }, 'sel', m.ico));
@@ -259,6 +282,7 @@ function buildSetup() {
   renderStats($('stats'), b);
   $('ctrlHelp').innerHTML = quickHelp(S.players) + '<div class="qrow"><a href="#" data-ctl="1">Ver todos los controles</a></div>';
   $('ctrlHelp').querySelector('[data-ctl]').onclick = (e) => { e.preventDefault(); click(); openControls(S.players === 2 ? 'duo' : 'kb'); };
+  renderSteps();
 }
 
 /**
@@ -345,10 +369,11 @@ function drawTrackThumb(cv, t, opts = {}) {
   return tf;
 }
 
-$('btnPlay').onclick = () => { click(); buildSetup(); show('setup'); };
-$('btnBack').onclick = () => { click(); show('title'); };
+$('btnPlay').onclick = () => { click(); S.setupStep = 1; buildSetup(); show('setup'); };
+$('btnBack').onclick = () => { click(); if (S.setupStep > 1) goStep(S.setupStep - 1); else show('title'); };
 $('btnStart').onclick = () => {
   click();
+  if (S.setupStep < lastStep()) { goStep(S.setupStep + 1); return; }
   beginMode(S.mode, S.mode === 'batalla' ? S.arenaId : S.trackId);
 };
 $('btnResume').onclick = () => { click(); setPaused(false); };
@@ -441,12 +466,12 @@ function buildHUD(n) {
     d.innerHTML = '<div class="lap"></div><div class="tag"></div><div class="time"></div><div class="itembox"></div><div class="itembox2"></div><div class="itemname"></div>' +
       '<canvas class="minimap" width="400" height="400"></canvas><div class="coins"></div><div class="speed"></div><div class="pos"></div><div class="msg"></div><div class="rank"></div><div class="ink"><i></i><i></i><i></i><i></i><i></i></div>' +
       '<div class="warn"><b class="arrow">▲</b><span>🚀 ¡MISIL!</span><small></small></div><div class="draftbar"><i></i></div><div class="spec"></div>' +
-      '<div class="laptime"></div><div class="feed"></div><div class="speedfx"></div><div class="startq">Acelera cuando se encienda la 2ª luz → ¡turbo de salida! (antes, se ahoga el motor)</div>';
+      '<div class="laptime"></div><div class="bigtimer"></div><div class="feed"></div><div class="speedfx"></div><div class="startq">Acelera cuando se encienda la 2ª luz → ¡turbo de salida! (antes, se ahoga el motor)</div>';
     wrap.appendChild(d);
     const q = (c) => d.querySelector('.' + c);
     const h = { el: d, lap: q('lap'), tag: q('tag'), time: q('time'), item: q('itembox'), item2: q('itembox2'), itemname: q('itemname'), mm: q('minimap'),
       speed: q('speed'), pos: q('pos'), msg: q('msg'), rank: q('rank'), ink: q('ink'), warn: q('warn'), warnArrow: q('arrow'), warnDist: q('warn').querySelector('small'),
-      draft: q('draftbar'), laptime: q('laptime'), feed: q('feed'), speedfx: q('speedfx'), startq: q('startq'), lapStart: 0, lastLap: 0, bestLap: 0, shownPos: -1, draftFill: q('draftbar').querySelector('i'), spec: q('spec'), warnBeep: 0, rankKey: '', coins: q('coins'), lastCoins: -1, msgT: 0, lastIcon: '' };
+      draft: q('draftbar'), laptime: q('laptime'), bigtimer: q('bigtimer'), feed: q('feed'), speedfx: q('speedfx'), startq: q('startq'), lapStart: 0, lastLap: 0, bestLap: 0, shownPos: -1, draftFill: q('draftbar').querySelector('i'), spec: q('spec'), warnBeep: 0, rankKey: '', coins: q('coins'), lastCoins: -1, msgT: 0, lastIcon: '' };
     if (n > 1) { h.tag.textContent = `JUGADOR ${p + 1}`; h.tag.style.background = PCOLORS[p]; h.tag.style.color = '#14102a'; }
     else h.tag.style.display = 'none';
     S.hud.push(h);
@@ -765,9 +790,17 @@ function updateHUD(dt) {
       const key = `${race.mode}${Math.ceil(t)}|${act.length}|${lastOne}|${p.out}`;
       if (h.lapKey !== key) {
         h.lapKey = key;
-        h.lap.innerHTML = race.mode === 'survival'
-          ? `QUEDAN ${act.length}<small>${p.out ? '💀 eliminado' : lastOne ? `⚠️ ¡ERES EL ÚLTIMO! ${Math.ceil(t)} s` : `💀 cae el último en ${Math.ceil(t)} s`}</small>`
-          : `⏱ ${fmtTime(Math.max(0, t)).slice(0, -3)}<small>QUEDAN ${act.length}</small>`;
+        h.lap.innerHTML = `QUEDAN ${act.length}` + (p.out ? '<small>💀 eliminado</small>' : '');
+        // contador grande abajo en el centro
+        const bt = h.bigtimer, secs = Math.max(0, Math.ceil(t));
+        bt.classList.add('on');
+        if (race.mode === 'survival') {
+          bt.innerHTML = `<small>${p.out ? 'ELIMINADO · SIGUE MIRANDO' : lastOne ? '⚠️ ¡ERES EL ÚLTIMO!' : '💀 CAE EL ÚLTIMO EN'}</small>${secs} s`;
+          bt.classList.toggle('danger', lastOne); bt.classList.toggle('warn', !lastOne && secs <= 5);
+        } else {
+          bt.innerHTML = `<small>⏱ TIEMPO</small>${fmtTime(Math.max(0, t)).slice(0, -3)}`;
+          bt.classList.toggle('warn', t < 30); bt.classList.toggle('danger', t < 10);
+        }
         h.lap.classList.toggle('danger', lastOne && t < 8);
         if (race.mode === 'battle' && race.phase === 'racing' && t < 30 && !audio.intensity) { audio.finalLap(); flashMsg('⏱ ¡ÚLTIMOS 30 SEGUNDOS!', 1.6); }
         if (lastOne && Math.ceil(t) <= 5 && race.phase === 'racing') audio.sfx('warn');
@@ -1779,7 +1812,7 @@ $('settings').onclick = (e) => { if (e.target.id === 'settings') $('settings').c
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('settings').classList.contains('on')) { e.stopPropagation(); $('settings').classList.remove('on'); } }, true);
 $('btnCtlBack').onclick = () => { click(); show(CTL.back === 'pause' && !S.race ? 'title' : CTL.back); };
 $('btnRkBack').onclick = () => { click(); show('title'); };
-$('btnRkPlay').onclick = () => { click(); S.mode = 'crono'; S.trackId = RK.tab; buildSetup(); show('setup'); };
+$('btnRkPlay').onclick = () => { click(); S.mode = 'crono'; S.trackId = RK.tab; S.setupStep = 2; buildSetup(); show('setup'); };
 
 // ================= CUENTA Y TIENDA =================
 let lastCoins = account.coins;

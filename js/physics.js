@@ -165,7 +165,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
       // Carga según el volante: girando hacia el derrape carga rápido (1,4/s), recto más lento (0,5/s)
       // y con contravolante casi nada (0,12/s).
       const same = ctrl.steer * d.dir; // -1..1
-      const rate = same >= 0 ? 0.5 + 0.9 * same : 0.5 + 0.38 * same;
+      const rate = same >= 0 ? 0.5 + 0.9 * same : 0.5 + 0.15 * same; // hacia el derrape 1,4/s · recto 0,5 · contravolante 0,35
       d.charge += dt * rate * (st.drift || 1) * (kart.surf === 'hielo' ? 1.35 : 1);
     }
   }

@@ -2,6 +2,15 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.12', date: '3 dic 2026', title: 'Menú por pasos y ajustes',
+    items: [
+      'El menú de partida va ahora en 3 pasos: modo de juego → piloto y kart → circuito (las copas se saltan el último).',
+      'Derrape con contravolante: carga más despacio que girando hacia el derrape, pero ya no tan lento.',
+      'Batalla de globos: la IA da media vuelta para ir a por el rival más cercano, en vez de girar siempre en el mismo sentido.',
+      'Supervivencia y batalla: contador grande abajo en el centro de la pantalla (en rojo si eres el último).',
+    ],
+  },
+  {
     v: '0.11', date: '3 dic 2026', title: 'Modos nuevos, segunda ranura y logros',
     items: [
       'Segunda ranura de objeto: si coges una caja con un objeto en la mano, el nuevo se guarda y lo usas después del primero.',

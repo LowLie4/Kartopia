@@ -568,7 +568,7 @@ test('a stalled player cannot block the race: 30 s after the first human finishe
   assert.ok(b.finished && b.estimated && b.finishTime > a.finishTime);
 });
 
-test('drift charge: fast steering into the drift, slower straight, almost none counter-steering; purple level', async () => {
+test('drift charge: fast steering into the drift, slower straight, slower counter-steering; purple level', async () => {
   const { DRIFT_LV1, DRIFT_LV2, DRIFT_LV3 } = await import('../js/physics.js');
   const charge = (steerAfter) => {
     const k = kartAt(100, 0, 22);
@@ -578,7 +578,7 @@ test('drift charge: fast steering into the drift, slower straight, almost none c
     return k.drift.dir ? k.drift.charge : -1;
   };
   const into = charge(1), straight = charge(0), counter = charge(-1);
-  assert.ok(into > 1.25 && straight > 0.4 && straight < 0.6 && counter > 0.05 && counter < 0.2, `${into} ${straight} ${counter}`);
+  assert.ok(into > 1.25 && straight > 0.4 && straight < 0.6 && counter > 0.25 && counter < 0.45 && counter < straight, `${into} ${straight} ${counter}`);
   assert.ok(DRIFT_LV1 < DRIFT_LV2 && DRIFT_LV2 < DRIFT_LV3 && DRIFT_LV3 / 1.4 > 2.5, 'el morado cuesta más');
 });
 
