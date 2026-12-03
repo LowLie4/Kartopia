@@ -125,7 +125,7 @@ for (const id of Object.keys(TRACKS)) {
     const done = race.karts.filter((k) => k.finished).length;
     const avgLap = race.karts.filter((k) => k.finished).reduce((a, k) => a + k.finishTime, 0) / Math.max(1, done) / 3;
     assert.ok(done >= 6, `${id}: only ${done} finished in ${time.toFixed(0)}s, laps ${race.karts.map((k) => k.lap)}`);
-    assert.ok(avgLap < 80, `${id}: avg lap ${avgLap.toFixed(1)}s`);
+    assert.ok(avgLap < 80 * Math.max(1, t.length / 1800), `${id}: avg lap ${avgLap.toFixed(1)}s`); // las de la Copa Vértigo son más largas
   });
 }
 
@@ -473,8 +473,9 @@ test('hidden shortcuts can be driven end to end and save distance', async () => 
   for (const [id, t] of Object.entries(tracks)) {
     assert.ok(t.shortcuts.length >= 1, `${id} has a shortcut`);
     for (const sc of t.shortcuts) {
-      assert.ok(sc.len < sc.sTo - sc.sFrom - 30, `${id}: shortcut saves distance`);
-      const lat = sc.side * (t.half - 2.5);
+      // los caminos alternativos (Copa Vértigo) no tienen por qué ser más cortos: son otra opción
+      if (!sc.route) assert.ok(sc.len < sc.sTo - sc.sFrom - 30, `${id}: shortcut saves distance`);
+      const lat = sc.side * (t.half - sc.w / 2);
       const path = [];
       for (let s = sc.sFrom - 40; s < sc.sFrom; s += 4) { const p = t.sampleAt(s); path.push([p.x + p.nx * lat, p.z + p.nz * lat]); }
       path.push(...sc.pts);
@@ -493,7 +494,8 @@ test('hidden shortcuts can be driven end to end and save distance', async () => 
         prevS = k.s;
         if (wp === path.length - 1 && Math.hypot(path[wp][0] - k.x, path[wp][1] - k.z) < 6) break;
       }
-      assert.ok(events.includes('shortcut'), `${id}: shortcut event`);
+      assert.ok(events.includes(sc.route ? 'route' : 'shortcut'), `${id}: shortcut event`);
+      assert.ok(!events.includes('fall'), `${id}: no se cae del camino`);
       assert.equal(backJump, 0, `${id}: progress never jumps back`);
       const end = path[path.length - 1];
       assert.ok(Math.hypot(end[0] - k.x, end[1] - k.z) < 8, `${id}: reached the end (${k.x.toFixed(0)},${k.z.toFixed(0)})`);
@@ -1055,4 +1057,143 @@ test('open arena rules: everyone is a bit slower, the chaser keeps its edge, dro
   bomba.karts[1].bomb = 5;
   assert.ok(ruleTopMul(bomba, bomba.karts[1]) > ruleTopMul(bomba, bomba.karts[0]));
   assert.ok(DROP_LIFE <= 5);
+});
+
+// ---------- Copa Vértigo: alturas, vacío, dron, agua, plataformas ----------
+import { RESPAWN_TIME } from '../js/physics.js';
+import { fallPenalty, FALL_COINS } from '../js/race.js';
+const VDEF = (zones = [], extra = {}) => ({ id: 'vt', name: 'vt', width: 20, theme: 'playa',
+  control: [[0, 0, 0], [100, 0, 0], [200, 0, 8], [300, 0, 16], [380, 60, 16], [380, 160, 16], [300, 220, 8], [200, 220, 0], [100, 220, 0], [20, 160, 0], [-20, 80, 0]],
+  boostPads: [], ramps: [], itemRows: [0.05], shortcuts: [], zones, ...extra });
+function vKart(t, f, lateral = 0, speed = 0) {
+  const p = t.sampleAt(f * t.length);
+  const k = makeKart(0, STATS, p.x + p.nx * lateral, p.z + p.nz * lateral, p.heading);
+  k.speed = speed; k.hint = t.nearest(k.x, k.z, -1).i; k.y = k.gy = p.y; k.safeS = p.s;
+  return k;
+}
+function driveV(t, k, secs, c = {}) {
+  const ev = [];
+  for (let i = 0; i < secs * 60; i++) {
+    const p = t.sampleAt(k.s + 6);
+    const want = Math.atan2(p.x + p.nx * (c.lat || 0) - k.x, p.z + p.nz * (c.lat || 0) - k.z);
+    const steer = c.steer ?? Math.max(-1, Math.min(1, ((want - k.heading + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * 2));
+    stepKart(k, ctl({ throttle: c.throttle ?? 1, steer: -steer }), t, 1 / 60);
+    ev.push(...k.events); k.events.length = 0;
+    if (c.each) c.each(k, i);
+  }
+  return ev;
+}
+
+test('vertigo: normal tracks stay flat and walled; heights are smooth and never overshoot', () => {
+  for (const t of Object.values(tracks)) if (!t.def.special) assert.equal(t.special, false, t.def.id);
+  const t = buildTrack(VDEF());
+  assert.equal(t.special, true);
+  for (const p of t.samples) { assert.ok(p.y >= -0.01 && p.y <= 16.01); assert.ok(Math.abs(p.grade) < 0.15); }
+});
+
+test('vertigo: a kart drives up and down the hill glued to the road, slower uphill', () => {
+  const t = buildTrack(VDEF());
+  const k = vKart(t, 0.05, 0, 20);
+  let maxGap = 0, upS = 0, upN = 0, flatS = 0, flatN = 0;
+  driveV(t, k, 40, { each: (k) => {
+    if (k.respawn > 0) assert.fail('no debe caerse');
+    const p = t.sampleAt(k.s);
+    if (!k.airborne) maxGap = Math.max(maxGap, Math.abs(k.y - p.y));
+    if (p.grade > 0.06) { upS += k.speed; upN++; } else if (p.y === 0 && Math.abs(p.curv) < 0.05) { flatS += k.speed; flatN++; }
+  } });
+  assert.ok(maxGap < 0.6, `separado del suelo ${maxGap}`);
+  assert.ok(upN > 30 && flatN > 30);
+  assert.ok(upS / upN < flatS / flatN, 'cuesta arriba va más despacio');
+});
+
+test('vertigo: off a wall-less edge you fall, the drone brings you back on the road a moment later', () => {
+  const t = buildTrack(VDEF([{ from: 0.32, to: 0.46, edge: 'void' }]));
+  const k = vKart(t, 0.34, 0, 20);
+  let fellAt = -1, backAt = -1;
+  const ev = [];
+  for (let i = 0; i < 6 * 60 && backAt < 0; i++) {
+    stepKart(k, ctl({ throttle: 1, steer: fellAt < 0 ? -1 : 0 }), t, 1 / 60); ev.push(...k.events); k.events.length = 0;
+    if (k.respawn > 0 && fellAt < 0) fellAt = i;
+    if (fellAt >= 0 && backAt < 0 && !(k.respawn > 0)) backAt = i;
+  }
+  assert.ok(fellAt > 0, 'se cae');
+  assert.ok(ev.includes('fall') && ev.includes('respawn'));
+  assert.ok(Math.abs((backAt - fellAt) / 60 - RESPAWN_TIME) < 0.1);
+  const n = t.nearest(k.x, k.z, -1);
+  // recién dejado por el dron: sobre la pista (o ya conduciendo por ella)
+  assert.ok(Math.abs(n.lateral) < n.p.hw + 2 && k.y > n.p.y - 1);
+  // en un tramo con muro no te caes nunca
+  const w = buildTrack(VDEF([{ from: 0.32, to: 0.46, edge: 'void' }]));
+  const k2 = vKart(w, 0.6, 0, 20);
+  driveV(w, k2, 3, { steer: 1, each: (k) => assert.ok(!(k.respawn > 0)) });
+});
+
+test('vertigo: a gap needs a ramp and speed; too slow and you drop in', () => {
+  const t0 = buildTrack(VDEF());
+  const at = 0.38, gapLen = 12 / t0.length, rampEnd = at - 0.0005;
+  const def = VDEF([{ from: at, to: at + gapLen, gap: true }], { ramps: [rampEnd - 7 / t0.length] });
+  const t = buildTrack(def);
+  const fast = vKart(t, at - 0.04, 0, 26);
+  driveV(t, fast, 4, { each: (k) => assert.ok(!(k.respawn > 0), 'rápido lo salta') });
+  assert.ok(t.sampleAt(fast.s).s > (at + gapLen) * t.length);
+  const slow = vKart(t, at - 0.006, 0, 4);
+  let fell = false;
+  driveV(t, slow, 3, { throttle: 0.15, each: (k) => { if (k.respawn > 0) fell = true; } });
+  assert.ok(fell, 'despacio se cae al hueco');
+});
+
+test('vertigo: shallow water slows you down unless boosting; sinking platforms drop you', () => {
+  const t = buildTrack(VDEF([{ from: 0.66, to: 0.8, water: 'shallow' }]));
+  const dry = vKart(t, 0.82, 0, 0), wet = vKart(t, 0.67, 0, 0);
+  driveV(t, dry, 3); driveV(t, wet, 1.5);
+  assert.equal(wet.surf, 'agua');
+  assert.ok(wet.speed < dry.speed * 0.85, `${wet.speed} vs ${dry.speed}`);
+  const pt = buildTrack(VDEF([{ from: 0.66, to: 0.7, platform: { n: 1, period: 6 } }]));
+  const k = vKart(pt, 0.68, 0, 0);
+  let fell = false;
+  for (let i = 0; i < 7 * 60; i++) { pt.clock = i / 60; stepKart(k, ctl(), pt, 1 / 60); if (k.respawn > 0) fell = true; }
+  assert.ok(fell, 'la plataforma se hunde');
+});
+
+test('vertigo: falling costs your items and some coins; boxes work at any height', () => {
+  const t = buildTrack(VDEF([{ from: 0.32, to: 0.46, edge: 'void' }], { itemRows: [0.4] }));
+  const race = createRace(t, [{ id: 0, stats: STATS, isPlayer: true }], rng(3), { items: true });
+  const k = race.karts[0];
+  assert.ok(Math.abs(k.y - t.sampleAt(k.s).y) < 0.01);
+  k.item = 'misil'; k.item2 = 'platano'; k.coins = 8;
+  fallPenalty(race, k);
+  assert.equal(k.item, null); assert.equal(k.item2, null); assert.equal(k.coins, 8 - FALL_COINS);
+  // caja a 16 m de altura: pasar por ella da objeto
+  const b = race.boxes.find((b) => b.active);
+  race.phase = 'racing';
+  k.x = b.x; k.z = b.z; k.hint = t.nearest(k.x, k.z, -1).i; k.y = k.gy = t.heightAt(k.x, k.z, k.hint);
+  assert.ok(k.y > 10);
+  updateRace(race, 1 / 60, new Map());
+  assert.ok(k.item || k.roulette > 0, 'coge la caja en lo alto');
+});
+
+test('copa vértigo: 3 long tracks, nothing floating over gaps or platforms, respawn leaves room to take a run-up', async () => {
+  const { CUPS, zoneOfSample } = await import('../js/track.js');
+  const cup = CUPS.find((c) => c.id === 'copa4');
+  assert.deepEqual(cup.tracks, ['rio', 'pico', 'cielo']);
+  for (const id of cup.tracks) {
+    const t = tracks[id];
+    assert.ok(t.special && t.length > 2100, `${id}: larga (${t.length.toFixed(0)} m)`);
+    const bad = (x, z) => { const n = t.nearest(x, z, -1), zn = zoneOfSample(t, n.p); return !!(zn && (zn.gap || zn.platform)); };
+    for (const c of t.coins) { const p = t.sampleAt(c.s); assert.ok(!bad(p.x, p.z), `${id}: moneda sobre un hueco`); }
+    const race = createRace(t, [{ id: 0, stats: STATS, isPlayer: true }], rng(1), { items: true });
+    for (const b of race.boxes) assert.ok(!bad(b.x, b.z), `${id}: caja sobre un hueco`);
+    // cada hueco tiene una rampa justo antes (y nadie reaparece al borde de un hueco)
+    for (const z of t.zones.filter((z) => z.gap)) {
+      assert.ok(t.ramps.some((r) => { const d = z.s0 - (r.s + t.rampLen); return d >= -0.5 && d < 4; }), `${id}: rampa antes de ${z.name}`);
+      const k = race.karts[0];
+      k.safeS = z.s0 - 5; k.safeLat = 0; k.x = t.sampleAt(z.s0 + 5).x; k.z = t.sampleAt(z.s0 + 5).z; k.y = -10; k.s = z.s0 + 5;
+      k.respawn = 0; k.overVoid = true; k.gy = t.sampleAt(z.s0).y;
+      stepKart(k, ctl(), t, 1 / 60);
+      assert.ok(k.respawn > 0, `${id}: cae en ${z.name}`);
+      for (let i = 0; i < 200 && k.respawn > 0; i++) stepKart(k, ctl(), t, 1 / 60);
+      const back = z.s0 - k.s;
+      assert.ok(back > 45, `${id}: reaparece ${back.toFixed(0)} m antes de ${z.name}`);
+    }
+  }
 });

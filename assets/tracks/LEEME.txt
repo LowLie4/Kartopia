@@ -12,6 +12,9 @@ por ejemplo 640x360; se recorta al centro):
   mina.jpg      Mina Dorada
   castillo.jpg  Castillo Encantado
   espacio.jpg   Estación Orbital
+  rio.jpg       Río Salvaje
+  pico.jpg      Pico Glaciar
+  cielo.jpg     Islas del Cielo
 
 Arenas (mismo formato):
 

@@ -2,6 +2,15 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.35', date: '3 dic 2026', title: 'Copa Vértigo',
+    items: [
+      'Nueva copa con 3 circuitos más largos y con cuestas de verdad: Río Salvaje, Pico Glaciar e Islas del Cielo.',
+      'Tramos sin muro: si te caes al vacío o al agua, un dron te recoge y te deja en la pista, pero pierdes tus objetos y 5 monedas. La IA también se cae a veces.',
+      'Saltos entre zonas (hace falta velocidad), caminos alternativos para elegir, agua que frena y corrientes que empujan, rachas de viento, géiseres, plataformas que se hunden, bolas de nieve y gravedad lunar.',
+      'Vuelta final con sorpresa: en Río Salvaje se inunda la llanura y en Pico Glaciar el lago helado se agrieta.',
+    ],
+  },
+  {
     v: '0.34', date: '3 dic 2026', title: 'Selector de piloto más cómodo',
     items: [
       'Piloto y kart: personajes, karts, ruedas y colores ya no van en un carrusel horizontal con flechas. Ahora es una lista vertical que ocupa todo el panel y se baja con la rueda del ratón (también en la sala online).',

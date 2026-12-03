@@ -1,5 +1,5 @@
 // IA de los karts rivales. Lógica pura.
-import { wrapAngle, mod } from './track.js';
+import { wrapAngle, mod, edgeOf, platformDrop } from './track.js';
 import { obstacleTime, obstacleState } from './obstacles.js';
 
 /**
@@ -68,7 +68,13 @@ export function aiControl(k, race, dt, rng = Math.random) {
   if (prey) { const n = tr.nearest(prey.x, prey.z, prey.hint); off = Math.max(-lim, Math.min(lim, n.lateral)); }
   const dodge = dodgeObstacles(k, race, off);
   if (dodge) off = dodge.off;
-  const tx = tgt.x + tgt.nx * off, tz = tgt.z + tgt.nz * off;
+  let tx = tgt.x + tgt.nx * off, tz = tgt.z + tgt.nz * off;
+  // Copa Vértigo: bordes sin muro, caminos alternativos y plataformas que se hunden
+  let wait = false;
+  if (tr.special && race.mode !== 'battle') {
+    const v = vertigo(k, race, dt, rng, tgt, off, look * tr.step);
+    tx = v.tx; tz = v.tz; wait = v.wait;
+  }
   const want = Math.atan2(tx - k.x, tz - k.z);
   const diff = wrapAngle(want - k.heading);
   ctrl.steer = Math.max(-1, Math.min(1, -diff * 2.4));
@@ -77,6 +83,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
 
   if (Math.abs(diff) > 1.1 && k.speed > 12) { ctrl.brake = 1; ctrl.throttle = 0; }
   if (dodge?.slow && k.speed > 22) ctrl.throttle = 0; // no hay hueco: levantar un poco el pie
+  if (wait) { ctrl.throttle = 0; ctrl.brake = k.speed > 8 ? 0.6 : 0; } // la plataforma de delante está abajo: esperar (parado, sin dar marcha atrás)
 
   // ¿puede tomar la curva que viene con el giro disponible? si no, levantar o frenar
   let maxCurv = 0;
@@ -105,7 +112,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
   } else if (!k.airborne) k.aiTrickRoll = undefined;
 
   // atascado: marcha atrás
-  if (race.phase !== 'countdown' && k.speed < 2 && k.spin <= 0) k.aiStuck += dt; else k.aiStuck = 0;
+  if (race.phase !== 'countdown' && k.speed < 2 && k.spin <= 0 && !wait) k.aiStuck += dt; else k.aiStuck = 0;
   if (k.aiStuck > 1.2) { k.aiReverse = 1.0; k.aiStuck = 0; }
   if (k.aiReverse > 0) {
     k.aiReverse -= dt;
@@ -114,6 +121,62 @@ export function aiControl(k, race, dt, rng = Math.random) {
 
   aiItems(k, race, dt, rng, ctrl);
   return ctrl;
+}
+
+/**
+ * Copa Vértigo. Junto a un precipicio la IA se separa del borde (los buenos, más), pero a veces se le va
+ * (más a los flojos) y se cae. Antes de cada camino alternativo decide si lo coge, y entonces sigue su trazado.
+ * Los buenos pilotos esperan si la plataforma de delante está hundida.
+ */
+function vertigo(k, race, dt, rng, tgt, off, lookDist) {
+  const tr = race.track, skill = k.skill ?? 0.5;
+  let tx, tz;
+  // bordes sin muro: margen de seguridad, salvo un despiste de vez en cuando
+  const sideV = (sd) => edgeOf(tr, tgt, sd) !== 'wall';
+  const zi = tgt.zone;
+  if (zi !== k.aiZone) {
+    k.aiZone = zi;
+    k.aiSlip = (sideV(1) || sideV(-1)) && rng() < 0.03 + 0.13 * (1 - skill) ? (sideV(1) ? 1 : -1) * (0.8 + rng() * 0.6) : 0;
+    k.aiSlipT = 0.6 + rng() * 2;
+    k.aiWaitOk = rng() < 0.45 + skill * 0.5;
+  }
+  const m = 1.5 + skill * 2;
+  if (sideV(1)) off = Math.min(off, tgt.hw - m);
+  if (sideV(-1)) off = Math.max(off, -tgt.hw + m);
+  if (k.aiSlip) { k.aiSlipT -= dt; if (k.aiSlipT < 0) off += (tgt.hw + 9) * Math.sign(k.aiSlip) * Math.min(1, -k.aiSlipT * 2); if (k.aiSlipT < -1.5) k.aiSlip = 0; }
+  tx = tgt.x + tgt.nx * off; tz = tgt.z + tgt.nz * off;
+  // caminos alternativos (route): elegir uno al acercarse y seguirlo
+  k.aiRoutes ??= {};
+  tr.shortcuts.forEach((sc, idx) => {
+    if (!sc.route) return;
+    const da = mod(sc.sFrom - k.s, tr.length), lap = k.lap || 0;
+    if (da < 60 && k.aiRoutes[idx] !== lap) { k.aiRoutes[idx] = lap; k['aiTake' + idx] = rng() < (sc.ai ?? 0.5) * (0.6 + skill * 0.8); }
+    if (!k['aiTake' + idx]) return;
+    const q = tr.shortcutAt(k.x, k.z);
+    let along = -1;
+    if (q && q.idx === idx && q.d < sc.w / 2 + 3) along = q.t * sc.len + lookDist;
+    else if (da < lookDist + 2) along = lookDist - da;
+    if (along < 0) return;
+    if (along >= sc.len) { if (q && q.idx === idx && q.t > 0.97) k['aiTake' + idx] = false; return; }
+    let j = 0; while (j < sc.cum.length - 2 && sc.cum[j + 1] < along) j++;
+    const u = (along - sc.cum[j]) / (sc.cum[j + 1] - sc.cum[j] || 1);
+    tx = sc.pts[j][0] + (sc.pts[j + 1][0] - sc.pts[j][0]) * u; tz = sc.pts[j][1] + (sc.pts[j + 1][1] - sc.pts[j][1]) * u;
+  });
+  // plataformas: ¿la de delante estará abajo cuando llegue?
+  let wait = false;
+  const here = tr.sampleAt(k.s);
+  if (k.aiWaitOk && !(here.zone >= 0 && tr.zones[here.zone].platform)) { // ya encima: ¡a correr!
+    // ¿estarán todas arriba mientras paso por encima? (contando con que acelera hasta ~20 m/s)
+    const v = Math.max(20, k.speed), t0 = tr.clock || 0;
+    const isPl = (d) => { const p = tr.sampleAt(k.s + d); return p.zone >= 0 && !!tr.zones[p.zone].platform; };
+    let d0 = -1;
+    for (let d = 4; d <= 34; d += 3) if (isPl(d)) { d0 = d; break; } // solo se espera justo antes de la primera
+    if (d0 > 0) for (let d = d0; d <= d0 + 110 && isPl(d); d += 3) {
+      const p = tr.sampleAt(k.s + d);
+      if (platformDrop(tr, p, t0 + d / v) < -0.05 || platformDrop(tr, p, t0 + d / v + 0.35) < -0.05) { wait = true; break; }
+    }
+  }
+  return { tx, tz, wait };
 }
 
 /** Cuándo y hacia dónde usar el objeto que lleva. */

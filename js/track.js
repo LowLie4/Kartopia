@@ -171,6 +171,81 @@ export const TRACKS = {
       { type: 'piston', at: 0.49, lane: -0.35, phase: 0.2 }, { type: 'piston', at: 0.49, lane: 0.35, phase: 0.7 },
       { type: 'piston', at: 0.76, lane: -0.6, phase: 0.5 }, { type: 'piston', at: 0.765, lane: 0, phase: 0.1 }, { type: 'piston', at: 0.76, lane: 0.6, phase: 0.8 }],
   },
+  // ---------- Copa Vértigo: pistas largas con alturas, precipicios sin muro, agua, saltos y caminos alternativos ----------
+  rio: {
+    id: 'rio',
+    name: 'Río Salvaje',
+    width: 20,
+    theme: 'rio',
+    special: true,
+    control: [[0, 0, 4], [130, 0, 4], [250, -30, 4], [350, 0, 4], [430, 70, 8], [460, 180, 16], [420, 290, 16], [320, 345, 16], [230, 360, 16],
+      [140, 370, 8], [50, 410, 7], [-60, 390, 6], [-130, 330, 6], [-165, 230, 4], [-180, 140, 2], [-140, 55, 2], [-75, 12, 4]],
+    boostPads: [0.97, { at: 0.27, lane: 0.5, w: 7 }, { at: 0.5, lane: 0, w: 8 }, { at: 0.64, lane: -0.4, w: 7 }],
+    ramps: [{ at: 0.085, lane: -0.4, w: 11 }, 0.5195],
+    itemRows: [0.06, 0.24, 0.42, 0.66, 0.87],
+    shortcuts: [{ from: 0.705, to: 0.81, side: 1, w: 10, bulge: 24, rise: 5, route: true, edge: 'void', ai: 0.5, name: 'Sendero de las rocas' }],
+    zones: [
+      { from: 0.125, to: 0.175, name: 'Vado del río', water: 'shallow', current: 3 },
+      { from: 0.345, to: 0.515, name: 'Cornisa del cañón', width: 0.9, edge: 'void', edgeSide: -1 },
+      { from: 0.5228, to: 0.5288, name: 'Salto de la cascada', gap: true },
+      { from: 0.595, to: 0.69, name: 'Orilla del río', edge: 'water', edgeSide: -1, weather: 'hojas' },
+      { from: 0.715, to: 0.8, name: 'Rápidos', water: 'shallow', current: -3.5 },
+      { from: 0.83, to: 0.93, name: 'Llanura inundable', final: { water: true } },
+    ],
+  },
+  pico: {
+    id: 'pico',
+    name: 'Pico Glaciar',
+    width: 20,
+    theme: 'pico',
+    special: true,
+    obstacleSkin: 'nieve',
+    control: [[0, 0, 0], [119, 0, 0], [204, 17, 2], [255, 77, 6], [230, 145, 10], [153, 162, 13], [102, 213, 16], [145, 272, 20], [230, 281, 24],
+      [298, 247, 28], [366, 255, 30], [408, 315, 30], [383, 383, 27], [306, 408, 21], [221, 400, 14], [136, 408, 8], [51, 383, 4], [-25, 349, 4],
+      [-85, 298, 4], [-136, 230, 6], [-161, 153, 6], [-127, 85, 4], [-153, 26, 2], [-93, -13, 0], [-42, -7, 0]],
+    boostPads: [0.97, { at: 0.2, lane: 0.5, w: 7 }, { at: 0.36, lane: -0.5, w: 7 }, { at: 0.6, lane: 0, w: 8 }, { at: 0.86, lane: 0.4, w: 7 }],
+    ramps: [{ at: 0.08, lane: 0.4, w: 11 }, 0.6106],
+    itemRows: [0.05, 0.25, 0.35, 0.59, 0.73, 0.88],
+    shortcuts: [{ from: 0.655, to: 0.752, side: 1, w: 10, bulge: 22, rise: 3, route: true, ai: 0.4, name: 'Orilla del lago' }],
+    zones: [
+      { from: 0.12, to: 0.38, name: 'Puerto de montaña', weather: 'nieve' },
+      { from: 0.4, to: 0.47, name: 'Cresta del viento', width: 0.85, edge: 'void', wind: { f: 3.5, period: 5 }, weather: 'ventisca' },
+      { from: 0.49, to: 0.585, name: 'Ladera del alud', weather: 'nieve' },
+      { from: 0.6135, to: 0.6184, name: 'Grieta del glaciar', gap: true },
+      { from: 0.665, to: 0.75, name: 'Lago helado', width: 1.3, surface: 'hielo', final: { holes: 6, r: 3 } },
+      { from: 0.755, to: 0.81, name: 'Fuentes termales' },
+      { from: 0.84, to: 0.95, name: 'Descenso en espiral' },
+    ],
+    obstacles: [{ type: 'roca', at: 0.505 }, { type: 'roca', at: 0.535, phase: 0.5 }, { type: 'roca', at: 0.565, phase: 0.25, period: 3.6 }],
+    geysers: [{ at: 0.765, lane: -0.45 }, { at: 0.785, lane: 0.45, phase: 0.5 }, { at: 0.8, lane: 0, phase: 0.25 }],
+  },
+  cielo: {
+    id: 'cielo',
+    name: 'Islas del Cielo',
+    width: 20,
+    theme: 'cielo',
+    special: true,
+    abyss: true,
+    control: [[0, 0, 20], [150, 0, 20], [276, -34, 20], [379, 12, 16], [425, 115, 18], [425, 230, 22], [368, 322, 24], [253, 345, 24], [138, 345, 24],
+      [46, 391, 30], [-69, 414, 30], [-172, 368, 26], [-230, 276, 22], [-230, 173, 20], [-207, 81, 18], [-149, 23, 20], [-75, 0, 20]],
+    boostPads: [0.97, { at: 0.14, lane: 0, w: 8 }, { at: 0.595, lane: 0, w: 8 }, { at: 0.87, lane: 0, w: 8 }],
+    ramps: [{ at: 0.06, lane: -0.4, w: 11 }, 0.1582, 0.6118, 0.8928],
+    itemRows: [0.05, 0.22, 0.36, 0.53, 0.72, 0.85],
+    shortcuts: [{ from: 0.7, to: 0.8, side: 1, w: 9, bulge: 20, rise: 4, route: true, edge: 'void', ai: 0.45, name: 'Atajo del arcoíris' }],
+    zones: [
+      { from: 0.1, to: 0.161, name: 'Borde de la isla', edge: 'void' },
+      { from: 0.1612, to: 0.1672, name: 'Salto entre islas', gap: true },
+      { from: 0.19, to: 0.26, name: 'Chorros de aire' },
+      { from: 0.28, to: 0.39, name: 'Puente del viento', width: 0.75, surface: 'madera', edge: 'void', wind: { f: -3.5, period: 6 } },
+      { from: 0.44, to: 0.475, name: 'Plataformas flotantes', edge: 'void', platform: { n: 3, period: 7, lag: 0.22 } },
+      { from: 0.58, to: 0.615, name: 'Gravedad lunar', gravity: 0.5, edge: 'void', weather: 'burbujas' },
+      { from: 0.615, to: 0.627, name: 'Gran salto', gap: true, gravity: 0.5 },
+      { from: 0.627, to: 0.66, name: 'Gravedad lunar', gravity: 0.5, edge: 'void', weather: 'burbujas' },
+      { from: 0.82, to: 0.896, name: 'Islotes', width: 0.85, edge: 'void' },
+      { from: 0.896, to: 0.902, name: 'Último salto', gap: true },
+    ],
+    geysers: [{ at: 0.2, lane: -0.4 }, { at: 0.22, lane: 0.4, phase: 0.5 }, { at: 0.24, lane: 0, phase: 0.25 }],
+  },
 };
 
 /**
@@ -242,12 +317,13 @@ export const OPEN_ORDER = ['explanada', 'glaciar', 'canon'];
 /** Escala de los circuitos (los puntos de control se definen a escala 1). */
 export const TRACK_SCALE = 1.25;
 
-export const TRACK_ORDER = ['playa', 'volcan', 'ciudad', 'neon', 'navidad', 'selva', 'mina', 'castillo', 'espacio'];
+export const TRACK_ORDER = ['playa', 'volcan', 'ciudad', 'neon', 'navidad', 'selva', 'mina', 'castillo', 'espacio', 'rio', 'pico', 'cielo'];
 /** Copas de 3 carreras. */
 export const CUPS = [
   { id: 'copa', name: 'Copa Arcoíris', tracks: ['playa', 'volcan', 'ciudad'] },
   { id: 'copa2', name: 'Copa Estrella', tracks: ['neon', 'navidad', 'selva'] },
   { id: 'copa3', name: 'Copa Trueno', tracks: ['mina', 'castillo', 'espacio'] },
+  { id: 'copa4', name: 'Copa Vértigo', tracks: ['rio', 'pico', 'cielo'] },
 ];
 
 function cr(p0, p1, p2, p3, t) {
@@ -264,12 +340,20 @@ export function wrapAngle(a) {
 
 export function buildTrack(def) {
   if (def.open) return buildOpenArena(def);
-  const cp = def.control.map(([x, z]) => [x * TRACK_SCALE, z * TRACK_SCALE]);
+  // puntos de control [x, z] o [x, z, altura]: la altura (en metros, sin escalar) hace subidas y bajadas
+  const cp = def.control.map(([x, z, y = 0]) => [x * TRACK_SCALE, z * TRACK_SCALE, y]);
   const n = cp.length;
   const dense = [];
   for (let i = 0; i < n; i++) {
     const p0 = cp[(i - 1 + n) % n], p1 = cp[i], p2 = cp[(i + 1) % n], p3 = cp[(i + 2) % n];
-    for (let k = 0; k < 60; k++) dense.push(cr(p0, p1, p2, p3, k / 60));
+    // altura: curva suave que nunca se pasa (Hermite monótona), sin escalones entre puntos ni baches raros
+    const tan = (a, b, c) => { const d0 = b - a, d1 = c - b; return d0 * d1 <= 0 ? 0 : Math.sign(d0) * Math.min((Math.abs(d0) + Math.abs(d1)) / 2, 3 * Math.min(Math.abs(d0), Math.abs(d1))); };
+    const m1 = tan(p0[2], p1[2], p2[2]), m2 = tan(p1[2], p2[2], p3[2]);
+    for (let k = 0; k < 60; k++) {
+      const t = k / 60, xz = cr(p0, p1, p2, p3, t), t2 = t * t, t3 = t2 * t;
+      const y = (2 * t3 - 3 * t2 + 1) * p1[2] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[2] + (t3 - t2) * m2;
+      dense.push([xz[0], xz[1], y]);
+    }
   }
   // longitudes acumuladas
   const cum = [0];
@@ -287,14 +371,15 @@ export function buildTrack(def) {
     while (cum[j + 1] < s) j++;
     const a = dense[j], b = dense[(j + 1) % dense.length];
     const t = (s - cum[j]) / (cum[j + 1] - cum[j] || 1);
-    pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
   }
   const samples = pts.map((p, k) => {
     const a = pts[(k - 1 + N) % N], b = pts[(k + 1) % N];
     let tx = b[0] - a[0], tz = b[1] - a[1];
     const l = Math.hypot(tx, tz) || 1;
     tx /= l; tz /= l;
-    return { x: p[0], z: p[1], tx, tz, nx: -tz, nz: tx, s: k * step, heading: Math.atan2(tx, tz) };
+    // grade: pendiente (subida por metro) en el sentido de la marcha
+    return { x: p[0], z: p[1], y: p[2], grade: (b[2] - a[2]) / (2 * step), tx, tz, nx: -tz, nz: tx, s: k * step, heading: Math.atan2(tx, tz) };
   });
   // curvatura (cambio de rumbo en 15 m) para la IA y el decorado
   for (let k = 0; k < N; k++) {
@@ -334,7 +419,90 @@ export function buildTrack(def) {
   track.shortcuts = (def.shortcuts || []).map((sc) => buildShortcut(track, sc));
   track.shortcutAt = (x, z) => shortcutAt(track, x, z);
   track.obstacles = buildObstacles(track, def.obstacles);
+  addSpecial(track);
   return track;
+}
+
+// ---------- Copa Vértigo: alturas, vacío, agua, viento, géiseres, plataformas ----------
+// Zonas nuevas (además de las de siempre):
+//   edge: 'void' | 'water'   sin muro: si te sales caes al vacío o al agua (edgeSide: 1 o −1 = solo ese lado)
+//   gap: true                no hay suelo en todo el ancho (salto obligatorio)
+//   water: 'shallow'         agua poco profunda que frena (salvo con turbo)
+//   current: m/s             corriente que empuja hacia un lado (+ = hacia la normal)
+//   wind: { f, period }      rachas de viento lateral (f en m/s, con signo)
+//   platform: { n, period, lag }  n plataformas seguidas que se hunden por turnos (hay que pasar cuando están arriba)
+//   final: { water, holes }  cambios en la vuelta final: el agua sube (water) o el hielo se rompe (holes = nº de agujeros)
+// geysers: [{ at, lane, period, phase }] chorros que te lanzan por los aires.
+export const FALL_DEPTH = 5, GEYSER_R = 2.4, GEYSER_VY = 15, PLATFORM_DROP = 12;
+function addSpecial(track) {
+  const def = track.def;
+  track.clock = 0; track.finalOn = false;
+  track.special = !!(def.special || track.samples.some((p) => p.y) || track.zones.some((z) => z.edge || z.gap || z.water || z.current || z.wind || z.platform || z.final));
+  track.geysers = (def.geysers || []).map((g, i) => {
+    const s = g.at * track.length, p = track.sampleAt(s), lat = (g.lane || 0) * p.hw;
+    return { i, s, lat, x: p.x + p.nx * lat, z: p.z + p.nz * lat, y: p.y, period: g.period || 4, phase: g.phase || 0 };
+  });
+  // agujeros del hielo (vuelta final): repartidos por la zona en un patrón fijo
+  track.holes = [];
+  for (const z of track.zones) {
+    if (!z.final?.holes) continue;
+    const len = mod(z.s1 - z.s0, track.length);
+    for (let i = 0; i < z.final.holes; i++) {
+      const s = z.s0 + len * (i + 0.5) / z.final.holes, p = track.sampleAt(s);
+      const lat = [-0.55, 0.15, 0.6, -0.2, 0.4, -0.6][i % 6] * p.hw;
+      track.holes.push({ x: p.x + p.nx * lat, z: p.z + p.nz * lat, y: p.y, r: z.final.r || 3.2, zone: z.i });
+    }
+  }
+  track.heightAt = (x, z, hint) => heightAt(track, x, z, hint);
+}
+/** Zona de una muestra (o null). */
+export const zoneOfSample = (track, p) => (p.zone >= 0 ? track.zones[p.zone] : null);
+/** Qué hay al lado de la pista en ese punto: 'wall' (muro), 'void' (vacío) o 'water' (agua profunda). side: +1 / −1. */
+export function edgeOf(track, p, side) {
+  const z = zoneOfSample(track, p);
+  if (!z || !(z.edge || z.gap)) return 'wall';
+  if (z.gap) return 'void';
+  return !z.edgeSide || z.edgeSide === side ? z.edge : 'wall';
+}
+/** Geiser: 0..1 de su ciclo; sale el chorro al principio del ciclo (ERUPT) y avisa al final. */
+export const GEYSER_ERUPT = 0.22;
+export function geyserPhase(g, t) { return mod(t / g.period + g.phase, 1); }
+/** Hundimiento de la plataforma en la que está la muestra (0 = arriba; −PLATFORM_DROP = abajo del todo). */
+export function platformDrop(track, p, t) {
+  const z = zoneOfSample(track, p);
+  if (!z?.platform) return 0;
+  const len = mod(z.s1 - z.s0, track.length), f = mod(p.s - z.s0, track.length) / len;
+  const n = z.platform.n || 3, i = Math.min(n - 1, Math.floor(f * n));
+  // cada plataforma va un poco por detrás de la anterior: a buena velocidad se pasa «surfeando» la ola
+  const u = mod(t / (z.platform.period || 6) - i * (z.platform.lag ?? 0.18), 1);
+  // arriba el 68 % del ciclo; baja, se queda abajo y vuelve a subir
+  if (u < 0.68) return 0;
+  if (u < 0.76) return -PLATFORM_DROP * (u - 0.68) / 0.08;
+  if (u < 0.9) return -PLATFORM_DROP;
+  return -PLATFORM_DROP * (1 - (u - 0.9) / 0.1);
+}
+/** Índice de plataforma (para dibujarlas). */
+export function platformIndex(track, p) {
+  const z = zoneOfSample(track, p);
+  if (!z?.platform) return -1;
+  const len = mod(z.s1 - z.s0, track.length), n = z.platform.n || 3;
+  return Math.min(n - 1, Math.floor(mod(p.s - z.s0, track.length) / len * n));
+}
+/** Altura del suelo de la pista (o del camino alternativo) en (x, z); para objetos y cajas. */
+function heightAt(track, x, z, hint) {
+  const sc = track.shortcuts.length ? track.shortcutAt(x, z) : null;
+  const n = track.nearest(x, z, hint);
+  if (sc && sc.d < sc.w / 2 + 1 && Math.abs(n.lateral) > n.p.hw - 0.5) return sc.y;
+  return n.p.y || 0;
+}
+/** Igual que heightAt, guardando la pista en el objeto (o._gh) para que la próxima búsqueda sea rápida. 0 en pistas llanas. */
+export function groundAt(track, x, z, o) {
+  if (!track.special) return 0;
+  const n = track.nearest(x, z, o?._gh ?? -1);
+  if (o) o._gh = n.i;
+  const sc = track.shortcuts.length ? track.shortcutAt(x, z) : null;
+  if (sc && sc.d < sc.w / 2 + 1 && Math.abs(n.lateral) > n.p.hw - 0.5) return sc.y;
+  return n.p.y || 0;
 }
 
 export function mod(a, m) { return ((a % m) + m) % m; }
@@ -406,7 +574,7 @@ export const SC_W = 7;
 function buildShortcut(track, sc) {
   const { half } = track;
   const A = track.sampleAt(sc.from * track.length), B = track.sampleAt(sc.to * track.length);
-  const side = sc.side || 1, lat = side * (half - 2.5), out = side * (sc.bulge ?? 19);
+  const side = sc.side || 1, lat = side * (half - (sc.w ? sc.w / 2 : 2.5)), out = side * (sc.bulge ?? 19);
   const P0 = [A.x + A.nx * lat, A.z + A.nz * lat], P3 = [B.x + B.nx * lat, B.z + B.nz * lat];
   const hl = 0.33 * Math.hypot(P3[0] - P0[0], P3[1] - P0[1]); // asas largas: sale casi en tangente, sin curvas cerradas
   const P1 = [P0[0] + A.nx * out + A.tx * hl, P0[1] + A.nz * out + A.tz * hl];
@@ -429,8 +597,10 @@ function buildShortcut(track, sc) {
     for (let s = s0 - 10; s <= s1 + 10; s += track.step) { const p = track.sampleAt(s), d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; bs = s; } }
     last = Math.max(last, Math.min(bs, s1 + 5)); sAt.push(last);
   }
-  return { ...sc, side, pts, cum, len, sAt, sFrom: sc.from * track.length, sTo: sc.to * track.length,
-    box: [Math.min(...xs) - SC_W, Math.max(...xs) + SC_W, Math.min(...zs) - SC_W, Math.max(...zs) + SC_W] };
+  // alturas del camino: de la altura de la salida a la de la llegada, con una joroba opcional (rise)
+  const w = sc.w || SC_W, ys = pts.map((_, i) => { const t = i / n; return A.y + (B.y - A.y) * t + (sc.rise || 0) * Math.sin(Math.PI * t); });
+  return { ...sc, side, w, ys, pts, cum, len, sAt, sFrom: sc.from * track.length, sTo: sc.to * track.length,
+    box: [Math.min(...xs) - w, Math.max(...xs) + w, Math.min(...zs) - w, Math.max(...zs) + w] };
 }
 /** El atajo más cercano a (x, z): { idx, d (distancia al eje), t (0..1 a lo largo), px, pz } o null. */
 function shortcutAt(track, x, z) {
@@ -443,7 +613,7 @@ function shortcutAt(track, x, z) {
       const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz;
       const u = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2));
       const px = ax + vx * u, pz = az + vz * u, d = Math.hypot(x - px, z - pz);
-      if (!best || d < best.d) best = { idx, d, px, pz, t: (sc.cum[i] + Math.sqrt(l2) * u) / sc.len, s: sc.sAt[i] + (sc.sAt[i + 1] - sc.sAt[i]) * u };
+      if (!best || d < best.d) best = { idx, d, px, pz, w: sc.w, y: sc.ys[i] + (sc.ys[i + 1] - sc.ys[i]) * u, t: (sc.cum[i] + Math.sqrt(l2) * u) / sc.len, s: sc.sAt[i] + (sc.sAt[i + 1] - sc.sAt[i]) * u };
     }
   });
   return best;
@@ -489,7 +659,8 @@ export function minSelfDistance(track, gapSamples = 80) {
 function placeCoins(track) {
   const L = track.length, out = [];
   const busy = [...track.ramps.map((r) => r.s), ...track.boostPads.map((b) => b.s), ...track.itemRows];
-  const near = (s) => s < 25 || s > L - 15 || busy.some((b) => Math.abs(mod(s - b + L / 2, L) - L / 2) < 16);
+  const noGround = (s) => { const z = track.zoneAt?.(s); return !!(z && (z.gap || z.platform)); }; // huecos y plataformas (Copa Vértigo)
+  const near = (s) => s < 25 || s > L - 15 || busy.some((b) => Math.abs(mod(s - b + L / 2, L) - L / 2) < 16) || noGround(s - 8) || noGround(s) || noGround(s + 8);
   const lanes = [-0.22, 0.12, -0.05, 0.25, -0.15, 0.05];
   let row = 0;
   for (let s0 = 30; s0 < L - 20; s0 += 50) {

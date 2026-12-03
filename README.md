@@ -1,11 +1,16 @@
 # Kartopía 🏁
 
-Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts, 4 tipos de ruedas y 10 colores combinables, 9 circuitos en 3 copas, atajos secretos, obstáculos, derrapes con mini-turbo, rebufo, turbo de salida, monedas, trucos en rampa, 16 objetos, contrarreloj con fantasmas, ranking online, misiones diarias y tienda con cuentas para desbloquear personajes, karts, ruedas y colores.
+Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts, 4 tipos de ruedas y 10 colores combinables, 12 circuitos en 4 copas, cuestas y precipicios, atajos secretos, obstáculos, derrapes con mini-turbo, rebufo, turbo de salida, monedas, trucos en rampa, 16 objetos, contrarreloj con fantasmas, ranking online, misiones diarias y tienda con cuentas para desbloquear personajes, karts, ruedas y colores.
 
 **Circuitos:**
 - **Copa Arcoíris:** Bahía Soleada, Cráter Ardiente y Ciudad Nocturna.
 - **Copa Estrella:** Autopista Neón, Valle Nevado y Templo Perdido. Son más largos, con horquillas, chicanes y turbos que solo ocupan parte del carril.
 - **⚡ Copa Trueno:** Mina Dorada (rocas que cruzan la pista rodando), Castillo Encantado (mazas con pinchos que se balancean) y Estación Orbital (pistones que caen sobre los carriles; su sombra se pone roja justo antes).
+- **🏔️ Copa Vértigo:** tres circuitos más largos (unos 2,2-2,5 km) con subidas y bajadas de verdad:
+  - **Río Salvaje:** vados con corriente que te empuja de lado, una cornisa sobre el cañón sin muro, el salto de la cascada, una orilla donde te puedes caer al río y unos rápidos que se pueden evitar por el *Sendero de las rocas* (más alto y sin muro). En la vuelta final se inunda la llanura.
+  - **Pico Glaciar:** puerto de montaña, la *Cresta del viento* (sin muros y con rachas de viento; las banderas avisan), bolas de nieve que bajan rodando por la ladera, el salto de la grieta, un lago helado que resbala (en la vuelta final se agrieta y salen agujeros) o la *Orilla del lago* para rodearlo, y fuentes termales con géiseres que te lanzan por los aires.
+  - **Islas del Cielo:** islas flotando sobre las nubes unidas por saltos, el *Puente del viento*, plataformas que se hunden por turnos (su luz se pone amarilla antes de bajar y roja abajo), gravedad lunar con un salto enorme y el *Atajo del arcoíris*.
+  - **Si te caes** al vacío o al agua, un dron te recoge y te deja en la pista en un par de segundos, pero **pierdes tus objetos y 5 monedas**. Para los saltos hace falta coger velocidad: despacio te quedas corto. El agua poco profunda frena (salvo con turbo). La IA también se cae a veces.
 
 En una copa, cada carrera empieza con la parrilla en el orden en que acabasteis la anterior (el ganador, delante).
 
@@ -47,6 +52,7 @@ También se puede entrar escribiendo el código de 5 letras en la pantalla Onlin
 - **Turbo de salida:** pisa el acelerador cuando se enciende la 2.ª luz del semáforo. Mientras aceleras en la parrilla sale humo del tubo de escape (negro si has pisado demasiado pronto y se va a ahogar el motor).
 - **Atajos secretos:** cada circuito tiene un camino de tierra escondido detrás de unos matorrales, por un hueco del muro. Ahorra unos 50 m, pero la tierra frena un poco (con turbo no).
 - **Saltos:** algunas rampas solo ocupan un lado de la pista.
+- **Caminos alternativos (Copa Vértigo):** en algunos tramos puedes elegir por dónde ir; cada camino tiene su riesgo (sin muro, agua, hielo…).
 - **Contravolante:** derrapando, girar hacia el otro lado abre la curva, pero el kart sigue girando un poco hacia el lado del derrape.
 - **Rebufo:** ponte justo detrás de otro kart; cuando se llena la barra, sales con un mini-turbo.
 - **Derrape:** chocar con otro kart ya no lo cancela.
@@ -133,7 +139,8 @@ js/zones.js       zonas de cada circuito: túneles, puentes, decorado, luz y cli
 js/version.js     número de versión e historial de novedades (añade las nuevas arriba)
 js/physics.js     física arcade de los karts
 js/race.js        vueltas, posiciones, objetos, choques, contrarreloj, reglas de las arenas
-js/obstacles.js   obstáculos móviles de la Copa Trueno
+js/obstacles.js   obstáculos móviles de la Copa Trueno (y las bolas de nieve de Pico Glaciar)
+js/vertigo3d.js   Copa Vértigo (dibujo): acantilados, agua, plataformas, géiseres, grietas, banderas y el dron
 js/icons.js       iconos SVG de los menús
 js/controls.js    pantalla de controles (tabla única de teclas y botones)
 assets/           fondos de los menús (bg-menu, bg-night, bg-podium) y fuentes (licencia OFL)

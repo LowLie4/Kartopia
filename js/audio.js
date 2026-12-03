@@ -26,6 +26,12 @@ const STYLES = [
   { key: 51, bpm: 138, prog: [0, -4, -2, -7], minor: true, lead: 'sawtooth', leadCut: 2000, pad: 'sawtooth', bassPat: [0, 0, 0, null, 0, 0, 0, null, -2, -2, -2, null, -4, -4, -5, null], swing: 0, drums: 'epic' },
   // espacio: arpegios cósmicos
   { key: 59, bpm: 172, prog: [0, 7, 5, 2], minor: false, lead: 'sine', leadCut: 5000, pad: 'sawtooth', bassPat: [0, null, 12, null, 7, null, 12, null, 0, null, 12, null, 7, 12, 14, 12], swing: 0, drums: 'synth', arp: true },
+  // río salvaje: aventura con percusión y bajo saltarín
+  { key: 58, bpm: 158, prog: [0, 5, 3, 7], minor: false, lead: 'square', leadCut: 3400, pad: 'triangle', bassPat: [0, null, 7, 12, null, 7, 0, null, 5, null, 12, 5, null, 7, 12, 7], swing: 0.06, drums: 'tribal' },
+  // pico glaciar: frío y épico, con campanas
+  { key: 50, bpm: 150, prog: [0, -4, -2, 3], minor: true, lead: 'triangle', leadCut: 5200, pad: 'sawtooth', bassPat: [0, null, 0, null, 7, null, 0, null, -2, null, -2, null, 5, null, 3, null], swing: 0, drums: 'epic', bells: true },
+  // islas del cielo: ligero y luminoso, arpegios
+  { key: 62, bpm: 164, prog: [0, 4, 5, 7], minor: false, lead: 'sine', leadCut: 6000, pad: 'triangle', bassPat: [0, null, 12, null, 4, null, 12, null, 5, null, 12, null, 7, null, 14, 12], swing: 0.1, drums: 'pop', arp: true },
 ];
 
 export class GameAudio {
@@ -172,6 +178,11 @@ export class GameAudio {
       case 'eliminated': this.arp([392, 370, 349, 330], 0.16, 'square', 0.16, 0.3, { verb: 0.6, cut: 2000, detune: 12 }); this.tone(98, 0.9, 'sawtooth', 0.12, 0.5, 0.5, { cut: 600 }); break;
       case 'elimOther': this.tone(330, 0.18, 'square', 0.08, 0.6, 0, { cut: 2000 }); break;
       case 'achievement': this.arp([784, 1046, 1318, 1568, 2093], 0.07, 'triangle', 0.18, 0.4, { verb: 0.8, detune: 6 }); this.tone(523, 0.6, 'sine', 0.12, 0, 0.1); break;
+      // Copa Vértigo
+      case 'fall': this.tone(700, 0.9, 'triangle', 0.18, 0.25, 0, { verb: 0.6 }); this.noiseBurst(0.7, 0.1, 1200, 'bandpass', 0.1, 0.4); break;
+      case 'splash': this.noiseBurst(0.6, 0.45, 1500, 'lowpass', 0, 0.5); this.tone(220, 0.3, 'sine', 0.2, 0.5); break;
+      case 'drone': this.tone(180, 1.2, 'sawtooth', 0.06, 1.15, 0, { cut: 900, detune: 30 }); this.tone(270, 1.2, 'square', 0.03, 1.1, 0, { cut: 700 }); break;
+      case 'geyser': this.noiseBurst(0.9, 0.35, 3000, 'highpass', 0, 0.4); this.tone(300, 0.5, 'sine', 0.12, 2.5); break;
       case 'chat': this.tone(1046, 0.06, 'sine', 0.12); this.tone(1568, 0.1, 'sine', 0.1, 0, 0.06, { verb: 0.3 }); break;
     }
   }

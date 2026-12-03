@@ -79,7 +79,13 @@ export function surfaceMaterial(kind) {
 export const surfaceAt = (track, k) => { const z = track.zones[track.samples[k].zone]; return (z && z.surface) || ''; };
 export const zoneAtK = (track, k) => track.zones[track.samples[mod(k, track.N)].zone] || null;
 /** ¿Se puede poner decorado periódico del tema junto al tramo k? (en túneles y puentes no) */
-export const sideFree = (track, k) => { if (track.open) return false; /* explanada: no hay «lado de dentro» */ const z = zoneAtK(track, k); return !z || (!z.tunnel && !z.bridge && !z.ownSides); };
+export const sideFree = (track, k) => {
+  if (track.open) return false; /* explanada: no hay «lado de dentro» */
+  const z = zoneAtK(track, k);
+  // Copa Vértigo: nada junto a la pista donde está elevada o no tiene muro (flotaría en el aire)
+  if (track.special && (track.samples[mod(k, track.N)].y > 0.3 || track.def.abyss || (z && (z.edge || z.gap || z.platform || z.water)))) return false;
+  return !z || (!z.tunnel && !z.bridge && !z.ownSides);
+};
 
 // ---------- puentes: el suelo tiene un hueco (cauce) bajo el tramo ----------
 /** Rectángulos de cauce bajo cada puente: {c:[x,z], t:[tx,tz], n:[nx,nz], hl, e1, e2, zone}. */
@@ -184,7 +190,7 @@ function along(track, z, every, fn, margin = 0) {
   const [k0, k1] = zoneK(track, z), st = Math.max(1, Math.round(every / track.step)), mk = Math.round(margin / track.step);
   for (let k = k0 + mk; k <= k1 - mk; k += st) fn(track.samples[mod(k, track.N)], k, (k - k0) / Math.max(1, k1 - k0));
 }
-const at = (p, lat, y = 0) => new THREE.Vector3(p.x + p.nx * lat, y, p.z + p.nz * lat);
+const at = (p, lat, y = 0) => new THREE.Vector3(p.x + p.nx * lat, y + (p.y || 0), p.z + p.nz * lat); // y sobre la pista
 /** Malla instanciada a partir de una lista de matrices/colores. */
 function instanced(scene, geo, mat, items, set, shadow = true) {
   if (!items.length) return null;

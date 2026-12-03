@@ -1,6 +1,6 @@
 // Kartopía — bucle principal, menús y HUD (1 jugador o 2 en pantalla dividida).
 import { TRACKS, TRACK_ORDER, CUPS, ARENAS, ARENA_ORDER, OPEN_ORDER, buildTrack, wrapAngle } from './track.js';
-import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers, ruleTopMul, CROWN_GOAL } from './race.js';
+import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers, ruleTopMul, CROWN_GOAL, trackClock, FALL_COINS } from './race.js';
 import { aiControl, rubberBand } from './ai.js';
 import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
 import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
@@ -33,7 +33,7 @@ const DIFFS = [
   { id: 'dificil', name: 'Difícil', skill: [0.97, 1.02] },
 ];
 const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)', ico: 'trophy' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)', ico: 'star' },
-  { id: 'copa3', name: 'Copa Trueno (3 carreras)', ico: 'bolt' }, { id: 'carrera', name: 'Carrera rápida', ico: 'flag' },
+  { id: 'copa3', name: 'Copa Trueno (3 carreras)', ico: 'bolt' }, { id: 'copa4', name: 'Copa Vértigo (3 carreras)', ico: 'mountain' }, { id: 'carrera', name: 'Carrera rápida', ico: 'flag' },
   { id: 'supervivencia', name: 'Supervivencia (cae el último)', ico: 'skull' }, { id: 'batalla', name: 'Batalla de globos', ico: 'balloon' },
   { id: 'corona', name: 'Rey de la corona', ico: 'crown' }, { id: 'cazamonedas', name: 'Caza de monedas', ico: 'coin' },
   { id: 'infeccion', name: 'Infección', ico: 'virus' }, { id: 'bombacaliente', name: 'Bomba caliente', ico: 'bomb' },
@@ -690,6 +690,11 @@ function handleEvents(race) {
       case 'bombPass': if (mine) { audio.sfx('warn'); flashMsg('💣 ¡TE HAN PASADO LA BOMBA!', 1.3, hi); } if (humanIdx(e.from) >= 0) { audio.sfx('catch'); flashMsg('💣 ¡BOMBA PASADA!', 1, humanIdx(e.from)); } break;
       case 'bombBoom': audio.sfx('boom'); if (mine) { $('flash').style.opacity = 0.7; setTimeout(() => { $('flash').style.opacity = 0; }, 140); } break;
       case 'catch': if (mine) { audio.sfx('catch'); if (e.again) flashMsg('🪃 ¡OTRO TIRO!', 0.9, hi); } break;
+      // Copa Vértigo: caídas, dron, géiseres y caminos
+      case 'fall': case 'splash': if (mine) { audio.sfx(e.type); gfx.addShake(e.kart, 0.3); flashMsg(`${e.type === 'splash' ? '🌊 ¡AL AGUA!' : '😱 ¡AL VACÍO!'} −🎁 −${FALL_COINS} 🪙`, 1.6, hi); } else if (near(e.kart, 30)) audio.sfx(e.type); break;
+      case 'drone': if (mine) audio.sfx('drone'); break;
+      case 'geyser': if (mine) { audio.sfx('geyser'); flashMsg('💨 ¡GÉISER!', 0.7, hi); } break;
+      case 'route': if (mine) flashMsg('🔀 ¡CAMINO ALTERNATIVO!', 0.9, hi); break;
       case 'trick': if (mine) audio.sfx('trick'); break;
       case 'trickBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡TRUCO!', 0.8, hi); } break;
       case 'driftCancel': if (mine) audio.sfx('driftCancel'); break;
@@ -1553,6 +1558,7 @@ function clientOnSnap(snap) {
 function clientStep(dt) {
   const O = S.online, race = S.race, me = O.me;
   race.time += dt;
+  trackClock(race);
   if (!me) return; // espectador
   if (O.useLock > 0) O.useLock -= dt;
   tickItemTimers(me, dt);

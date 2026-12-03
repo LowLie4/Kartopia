@@ -48,11 +48,12 @@ export function obstacleState(o, t) {
 
 /** ¿El kart choca con el obstáculo? (el pistón es cuadrado; los otros, esferas). */
 export function hitsObstacle(o, st, k) {
-  if (!st.danger || k.y > 3.5) return false;
+  const ky = k.y - (o.p.y || 0); // altura sobre el suelo del obstáculo (y de obstacleState es relativa)
+  if (!st.danger || ky > 3.5) return false;
   if (o.type === 'piston') {
     const dx = k.x - st.x, dz = k.z - st.z;
     const a = Math.abs(dx * o.p.tx + dz * o.p.tz), b = Math.abs(dx * o.p.nx + dz * o.p.nz);
     return a < st.r + 0.9 && b < st.r + 0.9;
   }
-  return (k.x - st.x) ** 2 + (k.z - st.z) ** 2 < (st.r + 1.1) ** 2 && Math.abs(k.y + 0.8 - st.y) < st.r + 1.2;
+  return (k.x - st.x) ** 2 + (k.z - st.z) ** 2 < (st.r + 1.1) ** 2 && Math.abs(ky + 0.8 - st.y) < st.r + 1.2;
 }

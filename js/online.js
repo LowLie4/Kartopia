@@ -8,7 +8,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // Eventos del anfitrión que interesan a los invitados (sonidos, mensajes y efectos sobre su kart)
 export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal', 'eliminated', 'balloon', 'zap', 'cloudPass', 'catch', 'chat',
-  'crown', 'crownDrop', 'coinDrop', 'infect', 'bombGet', 'bombPass', 'bombBoom']);
+  'crown', 'crownDrop', 'coinDrop', 'infect', 'bombGet', 'bombPass', 'bombBoom', 'fall', 'splash', 'respawn', 'geyser']);
 export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang', 'platano'];
 
 /** Instantánea del anfitrión → invitados. */
@@ -21,7 +21,7 @@ export function encodeSnap(race, events) {
       k.finished ? 1 : 0, r2(k.finishTime), k.offroad ? 1 : 0, r2(k._steer || 0), k.airborne ? 1 : 0, k.coins || 0, r2(k.trickAnim || 0), r2(k.star || 0), r2(k.ink || 0),
       r2(Math.max(0, k.magnet || 0)), r2(Math.max(0, k.ghost || 0)), r2(Math.max(0, k.frozen || 0)),
       k.item2 ? ITEM_IDS.indexOf(k.item2) : -1, r2(k.roulette2 || 0), r2(Math.max(0, k.cloud || 0)), k.out ? 1 : 0, k.balloons || 0,
-      r1(k.score || 0), (k.crown ? 1 : 0) | (k.infected ? 2 : 0), r1(Math.max(0, k.bomb || 0))]),
+      r1(k.score || 0), (k.crown ? 1 : 0) | (k.infected ? 2 : 0), r1(Math.max(0, k.bomb || 0)), r2(Math.max(0, k.respawn || 0))]),
     b: race.boxes.map((b) => (b.active ? 1 : 0)).join(''),
     c: (race.coins || []).map((c) => (c.active ? 1 : 0)).join(''),
     p: race.projectiles.map((p) => [p.id, Math.max(0, PROJ_TYPES.indexOf(p.type)), r2(p.x), r2(p.y), r2(p.z), r3(p.heading || 0), r2(p.t), p.fuse || 0, p.target ?? -1]),
@@ -37,15 +37,17 @@ export function encodeSnap(race, events) {
 /** Pose de un kart que conduce un invitado → anfitrión. */
 export function encodePose(k) {
   return [r2(k.x), r2(k.z), r2(k.y), r3(k.heading), r2(k.speed), r2(k.slide), r2(k.tilt), k.drift.dir, r2(k.drift.charge),
-    r2(k.boost), r2(k.spin), k.offroad ? 1 : 0, k.airborne ? 1 : 0, r2(k._steer || 0), r2(k.trickAnim || 0)];
+    r2(k.boost), r2(k.spin), k.offroad ? 1 : 0, k.airborne ? 1 : 0, r2(k._steer || 0), r2(k.trickAnim || 0), r2(Math.max(0, k.respawn || 0))];
 }
 
 export function applyPose(k, a, track) {
   [k.x, k.z, k.y, k.heading, k.speed, k.slide, k.tilt] = a;
   k.drift.dir = a[7]; k.drift.charge = a[8]; k.boost = a[9]; k.spin = a[10];
   k.offroad = !!a[11]; k.airborne = !!a[12]; k._steer = a[13]; k.trickAnim = Number.isFinite(a[14]) ? a[14] : 0;
+  k.respawn = a[15] || 0; // lo lleva el dron (Copa Vértigo)
   const n = track.nearest(k.x, k.z, k.hint);
   k.hint = n.i; k.s = n.s; k.lateral = n.lateral;
+  k.gy = track.special ? track.heightAt(k.x, k.z, n.i) : 0;
 }
 
 /** Campos que decide el anfitrión (también para el kart propio del invitado). */
@@ -68,7 +70,7 @@ export function applyInterpolated(k, a, b, f) {
   k.speed = L(5); k.slide = L(6); k.tilt = L(7);
   k.drift.dir = b[8]; k.drift.charge = b[9]; k.boost = b[10]; k.spin = b[11];
   applyHostFields(k, b, false);
-  k.offroad = !!b[21]; k._steer = b[22]; k.airborne = !!b[23]; k.trickAnim = b[25] || 0;
+  k.offroad = !!b[21]; k._steer = b[22]; k.airborne = !!b[23]; k.trickAnim = b[25] || 0; k.respawn = b[39] || 0;
 }
 
 /**

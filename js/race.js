@@ -204,6 +204,9 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
     const p = track.sampleAt(c.s);
     return { x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, active: true, t: 0 };
   });
+  // pistas con alturas (Copa Vértigo): cada kart empieza sobre el suelo que pisa
+  track.clock = 0; track.finalOn = false;
+  if (track.special) for (const k of karts) { k.y = k.gy = track.heightAt(k.x, k.z, -1); k.safeS = track.nearest(k.x, k.z, -1).s; }
   const timeTrial = !!opts.timeTrial;
   if (timeTrial) {
     boxes.length = 0;
@@ -256,12 +259,14 @@ function finishRanked(race, score) {
   race.phase = 'ending'; race.endTimer = END_DELAY;
 }
 
+/** Altura del kart sobre el suelo que pisa (en la Copa Vértigo el suelo sube y baja). */
+export const hgt = (k) => k.y - (k.gy || 0);
 function emit(race, type, kart, extra) { race.events.push({ type, kart: kart?.id ?? -1, ...extra }); }
 
 export const HIT_IMMUNITY = 1.3;
 export const COINS_LOST_ON_HIT = 3, COIN_RESPAWN = 10;
 export function hitKart(race, k, cause, by = -1) {
-  if (k.out) return false;
+  if (k.out || k.respawn > 0) return false;
   if (k.spin > 0 || k.star > 0 || k.ghost > 0 || race.time - (k.lastHit ?? -99) < HIT_IMMUNITY) return false;
   if (k.shield > 0) { k.shield = 0; k.lastHit = race.time - HIT_IMMUNITY + 0.3; emit(race, 'block', k); return false; }
   k.lastHit = race.time;
@@ -440,7 +445,7 @@ function updateItems(race, dt) {
   for (const b of race.boxes) {
     if (!b.active) { b.t -= dt; if (b.t <= 0) b.active = true; continue; }
     for (const k of karts) {
-      if (k.y > 2.5 || k.out) continue;
+      if (hgt(k) > 2.5 || k.out || k.respawn > 0) continue;
       if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.4 ** 2) {
         b.active = false; b.t = race.rule && race.rule !== 'globos' ? RULE_BOX_RESPAWN : 3;
         emit(race, 'box', k);
@@ -461,7 +466,7 @@ function updateItems(race, dt) {
   for (const c of race.coins) {
     if (!c.active) { c.t -= dt; if (c.t <= 0) c.active = true; continue; }
     for (const k of karts) {
-      if (k.y > 2.5 || k.spin > 0 || k.out) continue;
+      if (hgt(k) > 2.5 || k.spin > 0 || k.out || k.respawn > 0) continue;
       const r = k.magnet > 0 ? MAGNET_COIN_R : 1.9; // el imán atrae las monedas cercanas
       if ((k.x - c.x) ** 2 + (k.z - c.z) ** 2 < r ** 2) {
         c.active = false;
@@ -504,7 +509,7 @@ function updateItems(race, dt) {
   for (const h of race.hazards) {
     h.t += dt;
     for (const k of karts) {
-      if (h.dead || k.y > 1 || stepped.has(k)) continue;
+      if (h.dead || hgt(k) > 1 || stepped.has(k)) continue;
       if (k.id === h.owner && h.t < 1) continue;
       if ((k.x - h.x) ** 2 + (k.z - h.z) ** 2 < (h.type === 'platano' ? 1.6 : 2.0) ** 2) { hitKart(race, k, h.type || 'aceite', h.owner); h.dead = true; stepped.add(k); }
     }
@@ -533,7 +538,7 @@ function updateItems(race, dt) {
         // un misil con objetivo atraviesa a los demás: solo explota contra a quien persigue
         if (tgt && !tgt.out && k !== tgt) continue;
         if (k.out) continue;
-        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.0 ** 2 && Math.abs(k.y - 0) < 3) {
+        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.0 ** 2 && Math.abs(hgt(k)) < 3) {
           hitKart(race, k, 'misil', p.owner); p.dead = true;
           race.effects.push({ id: race.nextId++, type: 'boom', x: p.x, z: p.z, t: 0, life: 0.6, r: 3 });
           emit(race, 'boom', k);
@@ -552,7 +557,7 @@ function updateItems(race, dt) {
       }
       for (const k of karts) {
         if (k.id === p.owner && p.t < 0.5) continue;
-        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.0 ** 2 && Math.abs(k.y) < 2.5) {
+        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.0 ** 2 && Math.abs(hgt(k)) < 2.5) {
           hitKart(race, k, 'hielo', p.owner); p.dead = true;
           race.effects.push({ id: race.nextId++, type: 'ice', x: p.x, z: p.z, t: 0, life: 0.6, r: 3 });
           break;
@@ -595,7 +600,7 @@ function updateItems(race, dt) {
       }
       for (const k of karts) {
         if (k.id === p.owner || k.out || p.hits.includes(k.id)) continue;
-        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.8 ** 2 && Math.abs(k.y) < 2.5) { // gira y es ancho: radio de golpe 2,8 m
+        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.8 ** 2 && Math.abs(hgt(k)) < 2.5) { // gira y es ancho: radio de golpe 2,8 m
           p.hits.push(k.id); hitKart(race, k, 'boomerang', p.owner);
         }
       }
@@ -621,7 +626,7 @@ function updateItems(race, dt) {
         p.x -= n.p.nx * push; p.z -= n.p.nz * push; p.vx *= 0.3; p.vz *= 0.3;
       }
       // si alguien la toca antes de tiempo, le explota a él
-      const touched = karts.some((k) => !(k.id === p.owner && p.t < 0.5) && p.y < 2.2 && Math.abs(k.y - p.y) < 2.5 &&
+      const touched = karts.some((k) => !(k.id === p.owner && p.t < 0.5) && p.y < 2.2 && Math.abs(hgt(k) - p.y) < 2.5 &&
         (k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.0 ** 2);
       if (p.t >= p.fuse || touched) {
         p.dead = true;
@@ -680,7 +685,7 @@ function collideKarts(race) {
   const R = 1.8;
   for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
     const a = ks[i], b = ks[j];
-    if (a.out || b.out || Math.abs(a.y - b.y) > 1.2 || a.ghost > 0 || b.ghost > 0) continue; // el fantasma atraviesa a los demás
+    if (a.out || b.out || a.respawn > 0 || b.respawn > 0 || Math.abs(a.y - b.y) > 1.2 || a.ghost > 0 || b.ghost > 0) continue; // el fantasma atraviesa a los demás
     const dx = b.x - a.x, dz = b.z - a.z;
     const d2 = dx * dx + dz * dz;
     if (d2 > R * R || d2 === 0) continue;
@@ -729,9 +734,25 @@ function contactRule(race, a, b) {
  * Avanza la carrera.
  * @param controls Map id -> controller
  */
+/** Reloj de los eventos de la pista (géiseres, viento, plataformas) y última vuelta (riada, grietas). */
+export function trackClock(race) {
+  const t = race.track;
+  if (!t.special) return;
+  t.clock = obstacleTime(race);
+  t.finalOn = race.mode === 'race' && race.laps > 1 && race.karts.some((k) => !k.out && k.lap >= race.laps - 1);
+}
+
+/** Te has caído: el dron te recoge, pero pierdes los objetos y unas monedas. */
+export const FALL_COINS = 5;
+export function fallPenalty(race, k) {
+  k.item = null; k.item2 = null; k.roulette = 0; k.roulette2 = 0; k.itemStock = 0;
+  k.coins = Math.max(0, (k.coins || 0) - FALL_COINS);
+}
+
 export function updateRace(race, dtIn, controls) {
   const dt = clampDt(dtIn);
   race.time += dt;
+  trackClock(race);
   const L = race.track.length;
   if (race.phase === 'countdown') {
     const before = Math.ceil(race.countdown);
@@ -779,11 +800,15 @@ export function updateRace(race, dtIn, controls) {
     } else { stepKart(k, c, race.track, dt); if (race.phase === 'racing' || race.phase === 'ending') updateDraft(k, race.karts, dt); }
     for (const e of k.events) emit(race, e, k);
     k.events.length = 0;
+    // caída (también la de los invitados, que llega en su pose)
+    const falling = k.respawn > 0;
+    if (falling && !k.wasFalling) fallPenalty(race, k);
+    k.wasFalling = falling;
     if (!k.remote) tickItemTimers(k, dt);
     if (k.magnet > 0) magnetSteal(race, k, dt);
     // objetos
     const btn = !!(c.item || c.itemBack);
-    if (btn && !k.prevItemBtn && k.item && k.itemCooldown <= 0 && k.spin <= 0) useItem(race, k, !c.item && !!c.itemBack);
+    if (btn && !k.prevItemBtn && k.item && k.itemCooldown <= 0 && k.spin <= 0 && !(k.respawn > 0)) useItem(race, k, !c.item && !!c.itemBack);
     k.prevItemBtn = btn;
     // vueltas
     const ch = race.mode === 'battle' ? 0 : advanceLap(k, k.s, L); // en las arenas no hay vueltas
@@ -839,7 +864,7 @@ function updateModeRules(race, dt, humans) {
 function updateArenaRule(race, dt, act, noHumans) {
   const rule = race.rule;
   for (const k of race.karts) { if (k.crownCd > 0) k.crownCd -= dt; if (k.bombCd > 0) k.bombCd -= dt; }
-  const touch = (k, x, z, r) => !k.out && k.y < 2.5 && (k.x - x) ** 2 + (k.z - z) ** 2 < r * r;
+  const touch = (k, x, z, r) => !k.out && hgt(k) < 2.5 && (k.x - x) ** 2 + (k.z - z) ** 2 < r * r;
   if (rule === 'corona') {
     const c = race.crown, h = race.karts.find((k) => k.crown && !k.out);
     if (h) { h.score = Math.min(CROWN_GOAL, (h.score || 0) + dt); c.x = h.x; c.z = h.z; }
