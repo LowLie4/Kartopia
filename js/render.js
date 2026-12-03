@@ -1088,7 +1088,7 @@ export class GameRenderer {
           if (Math.random() < 0.7) P.emit(k.x + (Math.random() - 0.5) * 2.2, k.y + 3.6, k.z + (Math.random() - 0.5) * 2.2, 0, -12, 0, 0x9fd8ff, 0.25);
         }
       }
-      this.updateRuleKart(k, m, u, P);
+      this.updateRuleKart(k, m, u, P, race);
       // globos de la batalla
       if (race.mode === 'battle' && (race.rule || 'globos') === 'globos' && !u.balloons) {
         u.balloons = new THREE.Group();
@@ -1383,7 +1383,7 @@ export class GameRenderer {
   }
 
   /** Marcas de las reglas sobre cada kart: corona, bomba (parpadea más deprisa al final) e infección. */
-  updateRuleKart(k, m, u, P) {
+  updateRuleKart(k, m, u, P, race) {
     if (k.crown && !u.crown) { u.crown = this.makeCrown(); u.crown.position.y = 3.1; m.add(u.crown); }
     if (u.crown) { u.crown.visible = !!k.crown; if (k.crown) u.crown.rotation.y = this.time * 1.5; }
     if (k.bomb > 0 && !u.bomb) {
@@ -1401,17 +1401,62 @@ export class GameRenderer {
         if (Math.random() < 0.6) P.emit(k.x, k.y + 4.4, k.z, (Math.random() - 0.5) * 3, 3, (Math.random() - 0.5) * 3, Math.random() < 0.5 ? 0xffd23f : 0xff6a00, 0.3);
       }
     }
-    if (k.infected && !u.virus) {
-      u.virus = new THREE.Mesh(new THREE.SphereGeometry(2.3, 16, 12), new THREE.MeshBasicMaterial({ color: 0x6aff3a, transparent: true, opacity: 0.18, depthWrite: false }));
-      u.virus.position.y = 1; m.add(u.virus);
+    // infección: el kart se vuelve verde «zombi» (brillo que late), aura y anillo en el suelo y un virus flotando encima;
+    // los sanos llevan un anillo azul claro para distinguirlos de un vistazo
+    const infMode = race.rule === 'infeccion';
+    if (infMode && !u.inf) u.inf = this.makeInfectionFx(m);
+    if (u.inf) {
+      const on = !!k.infected, f = u.inf;
+      if (on !== f.on) { f.on = on; this.tintKart(u, on); }
+      f.aura.visible = f.ring.visible = f.bug.visible = on;
+      f.safe.visible = !on;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 5 + k.id);
+      if (on) {
+        f.aura.material.opacity = 0.22 + pulse * 0.16; const as = 1 + pulse * 0.08; f.aura.scale.set(as, as * 0.75, as);
+        f.ring.material.opacity = 0.55 + pulse * 0.35; f.ring.rotation.y = this.time * 1.5; f.ring.scale.setScalar(1 + pulse * 0.15);
+        f.bug.position.y = 4 + Math.sin(this.time * 3 + k.id) * 0.25; f.bug.rotation.set(this.time * 1.3, this.time * 2, 0);
+        for (const mt of f.mats) mt.emissiveIntensity = 0.35 + pulse * 0.35;
+        if (Math.random() < 0.5) P.emit(k.x + (Math.random() - 0.5) * 2.4, k.y + 0.8 + Math.random(), k.z + (Math.random() - 0.5) * 2.4, 0, 2.5 + Math.random() * 2, 0, Math.random() < 0.6 ? 0x7cff4a : 0xd4ff7a, 0.6);
+      } else f.safe.material.opacity = 0.35 + pulse * 0.15;
     }
-    if (u.virus) {
-      u.virus.visible = !!k.infected;
-      if (k.infected) {
-        u.virus.material.opacity = 0.14 + Math.sin(this.time * 5 + k.id) * 0.06;
-        if (Math.random() < 0.35) P.emit(k.x + (Math.random() - 0.5) * 2, k.y + 1.5, k.z + (Math.random() - 0.5) * 2, 0, 2.5, 0, 0x7ee05a, 0.5);
+  }
+
+  /** Efectos de la infección colgados del kart (aura, anillo, virus y anillo de «sano»). */
+  makeInfectionFx(m) {
+    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+    const aura = new THREE.Mesh(new THREE.SphereGeometry(2.4, 20, 14), new THREE.MeshBasicMaterial({ color: 0x3dff2a, opacity: 0.3, ...add }));
+    aura.position.y = 1; aura.scale.y = 0.75;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.1, 2.9, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5cff3a, opacity: 0.8, side: THREE.DoubleSide, ...add }));
+    ring.position.y = 0.08;
+    const safe = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.6, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fd8ff, opacity: 0.4, side: THREE.DoubleSide, ...add }));
+    safe.position.y = 0.07;
+    // virus: bola verde con pinchos
+    const bug = new THREE.Group();
+    const vm = new THREE.MeshStandardMaterial({ color: 0x5ee03a, emissive: 0x2fbf1a, emissiveIntensity: 0.7, roughness: 0.4, flatShading: true });
+    bug.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), vm));
+    const tipG = new THREE.SphereGeometry(0.13, 8, 6), tipM = new THREE.MeshStandardMaterial({ color: 0xd4ff7a, emissive: 0x9aff3a, emissiveIntensity: 0.8 });
+    for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [0.6, 0.6, 0.6], [-0.6, -0.6, 0.6], [0.6, -0.6, -0.6], [-0.6, 0.6, -0.6]]) {
+      const l = Math.hypot(x, y, z), t = new THREE.Mesh(tipG, tipM); t.position.set(x / l * 0.7, y / l * 0.7, z / l * 0.7); bug.add(t);
+    }
+    for (const o of [aura, ring, safe, bug]) { o.visible = false; m.add(o); }
+    return { aura, ring, safe, bug, mats: [], on: false };
+  }
+
+  /** Tiñe el kart y el piloto de verde (o devuelve sus colores). Clona los materiales la primera vez (son compartidos). */
+  tintKart(u, on) {
+    const green = new THREE.Color(0x4dff3a), mats = [];
+    u.vis.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!o.userData.ownMat) { o.material = Array.isArray(o.material) ? o.material.map((x) => x.clone()) : o.material.clone(); o.userData.ownMat = true;
+        for (const mt of Array.isArray(o.material) ? o.material : [o.material]) { mt.userData.op0 = mt.opacity; mt.userData.wasT = mt.transparent; } }
+      for (const mt of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!mt.color || !mt.emissive) continue;
+        if (!mt.userData.col0) { mt.userData.col0 = mt.color.clone(); mt.userData.em0 = mt.emissive.clone(); mt.userData.ei0 = mt.emissiveIntensity; }
+        if (on) { mt.color.copy(mt.userData.col0).lerp(green, 0.6); mt.emissive.setHex(0x1fbf12); mats.push(mt); }
+        else { mt.color.copy(mt.userData.col0); mt.emissive.copy(mt.userData.em0); mt.emissiveIntensity = mt.userData.ei0; }
       }
-    }
+    });
+    u.inf.mats = mats;
   }
 
   syncSet(list, map, create, update) {

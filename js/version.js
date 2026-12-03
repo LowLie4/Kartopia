@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.29', date: '3 dic 2026', title: 'Infectados que se ven de lejos',
+    items: [
+      'Infección: los infectados se vuelven verdes de arriba abajo (kart y piloto, con un brillo que late), llevan un aura verde, un anillo brillante en el suelo y un virus flotando encima, y van soltando chispas verdes.',
+      'Los que siguen sanos llevan un anillo azul claro bajo el kart, así se distingue a simple vista quién es quién.',
+    ],
+  },
+  {
     v: '0.28', date: '3 dic 2026', title: 'Flecha de dirección en el mini-mapa',
     items: [
       'En las arenas, el mini-mapa muestra con una flecha hacia dónde mira cada kart (la tuya, grande y amarilla). Así es más fácil orientarse en la Gran Explanada.',
