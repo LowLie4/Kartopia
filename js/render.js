@@ -1,6 +1,6 @@
 // Render 3D con Three.js: pista, decorado, karts, objetos, partículas y cámara.
 import * as THREE from 'three';
-import { DRIFT_LV1, DRIFT_LV2, TRICK_WINDOW } from './physics.js';
+import { DRIFT_LV1, DRIFT_LV2, DRIFT_LV3, TRICK_WINDOW } from './physics.js';
 import { makeKartMesh } from './models.js';
 import { SC_W } from './track.js';
 import { obstacleTime, obstacleState, PISTON_UP, PISTON_HALF } from './obstacles.js';
@@ -432,14 +432,15 @@ export class GameRenderer {
       }
     }
     // salida
+    const arena = !!track.def.arena;
     const sl = strip(track, -1, 2, (p) => [off(p, p.hw, 0.06), off(p, -p.hw, 0.06)], 3, new THREE.MeshBasicMaterial({ map: tex.checker, side: THREE.DoubleSide }));
-    scene.add(sl);
+    if (!arena) scene.add(sl);
     const p0 = samples[0];
     const gate = new THREE.Group();
     const postM = std(0xdddddd, { metalness: 0.5 });
     for (const s of [1, -1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 8, 10), postM); m.position.set(s * (Wl + 0.8), 4, 0); m.castShadow = true; gate.add(m); }
     const ban = new THREE.Mesh(new THREE.BoxGeometry(Wl * 2 + 2, 1.6, 0.4), [postM, postM, postM, postM,
-      new THREE.MeshBasicMaterial({ map: bannerTex('★ META ★') }), new THREE.MeshBasicMaterial({ map: bannerTex('★ META ★') })]);
+      new THREE.MeshBasicMaterial({ map: bannerTex(arena ? '★ BATALLA ★' : '★ META ★') }), new THREE.MeshBasicMaterial({ map: bannerTex(arena ? '★ BATALLA ★' : '★ META ★') })]);
     ban.position.y = 7.6; gate.add(ban);
     gate.position.set(p0.x, 0, p0.z);
     gate.rotation.y = p0.heading + Math.PI;
@@ -979,6 +980,8 @@ export class GameRenderer {
     for (const k of race.karts) {
       const m = this.kartMeshes.get(k.id);
       const u = m.userData;
+      m.visible = !k.out; // eliminado (supervivencia / batalla)
+      if (k.out) continue;
       m.position.set(k.x, k.y, k.z);
       m.rotation.y = k.heading;
       // el morro apunta hacia el interior de la curva (derrapando a la derecha mira a la derecha)
@@ -1017,6 +1020,49 @@ export class GameRenderer {
         u.mag.position.y = 3.4; m.add(u.mag);
       }
       if (u.mag) { u.mag.visible = k.magnet > 0; u.mag.rotation.y = this.time * 3; }
+      // nube tormentosa encima del kart (parpadea cuando va a caer el rayo)
+      if (k.cloud > 0 && !u.cloud) {
+        u.cloud = new THREE.Group();
+        const cm = new THREE.MeshStandardMaterial({ color: 0x4a4f63, roughness: 1, emissive: 0x20223a, emissiveIntensity: 0.4, flatShading: true });
+        for (const [x, y, z, r] of [[0, 0, 0, 1.1], [0.9, -0.1, 0.2, 0.8], [-0.9, -0.05, -0.1, 0.85], [0.3, 0.45, -0.3, 0.75], [-0.3, 0.3, 0.5, 0.7]]) {
+          const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), cm); b.position.set(x, y, z); u.cloud.add(b);
+        }
+        u.cloud.userData.mat = cm;
+        u.cloud.position.y = 4.4; m.add(u.cloud);
+      }
+      if (u.cloud) {
+        u.cloud.visible = k.cloud > 0;
+        if (k.cloud > 0) {
+          u.cloud.rotation.y = this.time * 0.8;
+          u.cloud.position.y = 4.4 + Math.sin(this.time * 3) * 0.15;
+          const warn = k.cloud < 2 && Math.sin(this.time * (k.cloud < 1 ? 40 : 18)) > 0.3;
+          u.cloud.userData.mat.emissive.setHex(warn ? 0xfff27a : 0x20223a);
+          if (Math.random() < 0.7) P.emit(k.x + (Math.random() - 0.5) * 2.2, k.y + 3.6, k.z + (Math.random() - 0.5) * 2.2, 0, -12, 0, 0x9fd8ff, 0.25);
+        }
+      }
+      // globos de la batalla
+      if (race.mode === 'battle' && !u.balloons) {
+        u.balloons = new THREE.Group();
+        const col = [0xff4d6d, 0xffd23f, 0x38b6ff];
+        for (let i = 0; i < 3; i++) {
+          const b = new THREE.Group();
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), new THREE.MeshStandardMaterial({ color: col[i], roughness: 0.25, metalness: 0.1, emissive: col[i], emissiveIntensity: 0.15 }));
+          ball.scale.y = 1.2; ball.position.y = 0.9;
+          const str = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2), std(0xffffff)); str.position.y = 0.1;
+          b.add(ball, str); b.position.set((i - 1) * 0.5, 2.1, -1.5); b.rotation.z = (i - 1) * 0.3; b.scale.setScalar(0.55);
+          u.balloons.add(b);
+        }
+        m.add(u.balloons);
+      }
+      if (u.balloons) {
+        u.balloons.visible = race.mode === 'battle';
+        u.balloons.children.forEach((b, i) => {
+          const on = i < (k.balloons || 0);
+          if (b.visible && !on) for (let j = 0; j < 14; j++) P.emit(k.x, k.y + 2.4, k.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0xffffff, 0.4);
+          b.visible = on;
+          b.rotation.x = Math.sin(this.time * 3 + i) * 0.12 - Math.min(0.5, Math.abs(k.speed) * 0.012);
+        });
+      }
       u.blob.position.y = 0.03 - k.y;
       u.blob.scale.setScalar(Math.max(0.4, 1 - k.y * 0.15) * sc);
       for (let i = 0; i < 4; i++) {
@@ -1031,7 +1077,7 @@ export class GameRenderer {
       const fx = Math.sin(k.heading), fz = Math.cos(k.heading), rx = Math.cos(k.heading), rz = -Math.sin(k.heading);
       const backX = k.x - fx * 1.3, backZ = k.z - fz * 1.3;
       if (k.drift.dir && k.y < 0.5) {
-        const c = k.drift.charge >= DRIFT_LV2 ? 0xff7a1a : k.drift.charge >= DRIFT_LV1 ? 0x38b6ff : 0xffffcc;
+        const c = k.drift.charge >= DRIFT_LV3 ? 0xb64dff : k.drift.charge >= DRIFT_LV2 ? 0xff7a1a : k.drift.charge >= DRIFT_LV1 ? 0x38b6ff : 0xffffcc;
         for (const s of [1, -1]) if (Math.random() < 0.8) P.emit(backX + rx * s * 0.9 * sc, 0.25, backZ + rz * s * 0.9 * sc,
           (Math.random() - 0.5) * 3 - fx * 2, 2 + Math.random() * 2, (Math.random() - 0.5) * 3 - fz * 2, c, 0.35);
       }
@@ -1070,6 +1116,11 @@ export class GameRenderer {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), new THREE.MeshStandardMaterial({ color: 0x15121a, roughness: 0.05, metalness: 0.6 }));
         m.scale.set(1, 0.45, 1); return m;
       }
+      if (p.type === 'boomerang') {
+        const g = new THREE.Group(), mat = std(0xff9f1c, { emissive: 0x7a3a00 });
+        for (const a of [0.55, -0.55]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 1.5), mat); arm.position.set(Math.sin(a) * 0.6, 0, Math.cos(a) * 0.6); arm.rotation.y = a; g.add(arm); }
+        g.scale.setScalar(1.4); return g;
+      }
       const g = new THREE.Group();
       g.add(new THREE.Mesh(new THREE.SphereGeometry(0.6, 14, 10), std(0x1a1a1a, { metalness: 0.4 })));
       const f = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4), std(0xcccccc)); f.position.y = 0.7; g.add(f);
@@ -1084,6 +1135,9 @@ export class GameRenderer {
         if (Math.random() < 0.7) P.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0xdff6ff, 0.35);
       } else if (p.type === 'charco') {
         m.rotation.y += 0.2;
+      } else if (p.type === 'boomerang') {
+        m.rotation.y = this.time * 22; m.position.y = 1.1;
+        if (Math.random() < 0.5) P.emit(p.x, 1.1, p.z, 0, 0.5, 0, 0xffc46b, 0.25);
       } else {
         const blink = p.fuse - p.t < 0.6 ? Math.sin(this.time * 40) > 0 : Math.sin(this.time * 12) > 0;
         m.children[0].material.emissive?.setHex(blink ? 0xff2020 : 0x000000);
@@ -1098,6 +1152,15 @@ export class GameRenderer {
     for (const e of race.effects) if (e.type === 'ice' && !this._iceDone?.has(e.id)) {
       (this._iceDone ??= new Set()).add(e.id);
       for (let i = 0; i < 30; i++) P.emit(e.x, 1, e.z, (Math.random() - 0.5) * 12, Math.random() * 8, (Math.random() - 0.5) * 12, Math.random() < 0.5 ? 0xbfeaff : 0xffffff, 0.7);
+    }
+    for (const e of race.effects) if (e.type === 'zap' && !this._zapDone?.has(e.id)) {
+      (this._zapDone ??= new Set()).add(e.id);
+      // rayo: columna de luz que se apaga enseguida
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 30, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff6a0, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+      bolt.position.set(e.x, 15, e.z); this.scene.add(bolt);
+      let t = 0; const fade = () => { t += 0.05; bolt.material.opacity = 0.95 * (1 - t / 0.5); bolt.scale.x = bolt.scale.z = 1 + t * 2; if (t < 0.5) setTimeout(fade, 30); else { this.scene.remove(bolt); bolt.geometry.dispose(); bolt.material.dispose(); } };
+      fade();
+      for (let i = 0; i < 30; i++) P.emit(e.x, 1.5, e.z, (Math.random() - 0.5) * 14, Math.random() * 9, (Math.random() - 0.5) * 14, Math.random() < 0.5 ? 0xfff27a : 0xffffff, 0.6);
     }
     this.syncSet(race.effects.filter((e) => e.type === 'boom'), this.effMeshes, () =>
       new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), new THREE.MeshBasicMaterial({ color: 0xffa020, transparent: true, depthWrite: false })),
@@ -1127,9 +1190,16 @@ export class GameRenderer {
     if (this.outer && this.track.def.theme === 'volcan') this.outer.material.color.setHSL(0.04, 1, 0.45 + Math.sin(this.time * 1.5) * 0.05);
   }
 
+  /** Cámara de llegada: la vista que sigue a este kart da una vuelta a su alrededor con confeti. */
+  finishCam(kartId) {
+    for (const v of this.views) if (v.id === kartId) { v.fin = { id: kartId, t: 0, a0: null }; }
+  }
+
   updateView(v, race, dt) {
     const cam = v.camera;
     const f = race.karts.find((k) => k.id === v.id) || race.karts[0];
+    if (v.fin && v.fin.id === f.id && v.fin.t < 5.5) { this.orbitView(v, f, dt); return; }
+    if (v.fin) { v.fin = null; v.camHeading = f.heading; }
     if (f.spin <= 0) v.camHeading += ((((f.heading - v.camHeading) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 7);
     const ch = v.camHeading;
     const dist = 7.2, hgt = 3.1;
@@ -1145,8 +1215,31 @@ export class GameRenderer {
     v.focus = f;
   }
 
+  orbitView(v, f, dt) {
+    const cam = v.camera, F = v.fin, P = this.particles;
+    F.t += dt;
+    if (F.a0 == null) F.a0 = f.heading;
+    const e = Math.min(1, F.t / 1.2), ease = e * e * (3 - 2 * e);
+    // de detrás del kart a verlo de frente, y sigue girando despacio
+    const ang = F.a0 + ease * Math.PI * 0.9 + Math.max(0, F.t - 1.2) * 0.35;
+    const dist = 7.2 - ease * 1.6, hgt = 3.1 - ease * 1.2;
+    const want = new THREE.Vector3(f.x - Math.sin(ang) * dist, f.y + hgt, f.z - Math.cos(ang) * dist);
+    cam.position.lerp(want, 1 - Math.exp(-dt * 8));
+    cam.lookAt(f.x, f.y + 1.1, f.z);
+    cam.fov += (62 - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix();
+    // confeti
+    const n = F.t < 0.15 ? 18 : Math.random() < 0.8 ? 2 : 0;
+    const cols = [0xff2f86, 0xffd23f, 0x38b6ff, 0x7cff6b, 0xffffff, 0xb64dff];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 4;
+      P.emit(f.x + Math.cos(a) * r, f.y + 5 + Math.random() * 3, f.z + Math.sin(a) * r, (Math.random() - 0.5) * 4, -1 - Math.random() * 2, (Math.random() - 0.5) * 4, cols[(Math.random() * cols.length) | 0], 1.6);
+    }
+    v.focus = f;
+  }
+
   resetCamera(race) {
     for (const v of this.views) {
+      v.fin = null;
       const f = race.karts.find((k) => k.id === v.id) || race.karts[0];
       v.camHeading = f.heading; v.camInit = false; v.shake = 0;
     }

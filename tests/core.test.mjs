@@ -225,7 +225,7 @@ function fire(race, k, it, back) {
   const c = new Map([[k.id, ctl(back ? { itemBack: true } : { item: true })]]);
   updateRace(race, 1 / 60, c);
 }
-function place(race, k, s, lat = 0) {
+function putK(race, k, s, lat = 0) {
   const p = tr.sampleAt(s); k.x = p.x + p.nx * lat; k.z = p.z + p.nz * lat; k.heading = p.heading; k.speed = 0;
   k.hint = tr.nearest(k.x, k.z, -1).i; k.s = s; k.prevS = s; k.progress = s;
 }
@@ -242,7 +242,7 @@ test('position tables: leader gets weak items, last places get catch-up/attack i
 
 test('oil: X drops it behind, E throws it ahead (lands as a puddle)', () => {
   const race = itemRace(1), k = race.karts[0];
-  place(race, k, 300);
+  putK(race, k, 300);
   fire(race, k, 'aceite', true);
   assert.equal(race.hazards.length, 1);
   const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
@@ -258,7 +258,7 @@ test('oil: X drops it behind, E throws it ahead (lands as a puddle)', () => {
 
 test('bomb: E throws forward, X drops it behind', () => {
   const race = itemRace(1), k = race.karts[0];
-  place(race, k, 300);
+  putK(race, k, 300);
   const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
   fire(race, k, 'bomba', false);
   fire(race, k, 'bomba', true);
@@ -269,7 +269,7 @@ test('bomb: E throws forward, X drops it behind', () => {
 test('missile: E targets the kart ahead, X the kart behind', () => {
   const race = itemRace(3);
   const [a, b, c] = race.karts;
-  place(race, a, 400); place(race, b, 300); place(race, c, 200);
+  putK(race, a, 400); putK(race, b, 300); putK(race, c, 200);
   updateRace(race, 1 / 60, new Map());
   fire(race, b, 'misil', false);
   fire(race, b, 'misil', true);
@@ -282,7 +282,7 @@ test('missile: E targets the kart ahead, X the kart behind', () => {
 test('comet: invincible autopilot boost that knocks others over', () => {
   const race = itemRace(2);
   const [a, b] = race.karts;
-  place(race, a, 300, 0); place(race, b, 500, 5);
+  putK(race, a, 300, 0); putK(race, b, 500, 5);
   fire(race, a, 'cometa', false);
   assert.ok(a.star > 0);
   assert.equal(hitKart(race, a, 'x'), false);
@@ -299,12 +299,12 @@ test('comet: invincible autopilot boost that knocks others over', () => {
 test('ink hits only the karts ahead; coin bag adds 3 capped at 10', () => {
   const race = itemRace(3);
   const [a, b, c] = race.karts;
-  place(race, a, 400); place(race, b, 300); place(race, c, 200);
+  putK(race, a, 400); putK(race, b, 300); putK(race, c, 200);
   updateRace(race, 1 / 60, new Map());
   fire(race, c, 'tinta', false);
   assert.ok(a.ink > 0 && b.ink > 0 && !(c.ink > 0));
-  c.coins = 9; fire(race, c, 'monedas', false);
-  assert.equal(c.coins, 10);
+  c.coins = 19; fire(race, c, 'monedas', false);
+  assert.equal(c.coins, 20);
   b.coins = 2; fire(race, b, 'monedas', false);
   assert.equal(b.coins, 5);
 });
@@ -312,7 +312,7 @@ test('ink hits only the karts ahead; coin bag adds 3 capped at 10', () => {
 test('AI drops bomb behind when someone is close behind and nobody ahead', () => {
   const race = itemRace(2);
   const [a, b] = race.karts;
-  place(race, a, 400); place(race, b, 392);
+  putK(race, a, 400); putK(race, b, 392);
   a.item = 'bomba'; a.aiItemHold = 0; a.skill = 1;
   const c = aiControl(a, race, 1 / 60, rng(3));
   assert.ok(c.itemBack && !c.item);
@@ -326,7 +326,7 @@ test('race ends when only bots are left, with ordered estimated times', () => {
   const [h, a, b, c] = race.karts;
   const L = tr.length;
   h.finished = true; h.finishTime = 100;
-  place(race, a, L - 60); a.lap = 2; place(race, b, 200); b.lap = 2 - 1; place(race, c, 700); c.lap = 1;
+  putK(race, a, L - 60); a.lap = 2; putK(race, b, 200); b.lap = 2 - 1; putK(race, c, 700); c.lap = 1;
   for (const k of [a, b, c]) k.startProgress = -10;
   updateRace(race, 1 / 60, new Map());
   assert.equal(race.phase, 'ending');
@@ -342,7 +342,7 @@ test('race ends when only bots are left, with ordered estimated times', () => {
 test('a bomb explodes on whoever touches it before the fuse', () => {
   const race = itemRace(2);
   const [a, b] = race.karts;
-  place(race, a, 300); place(race, b, 500);
+  putK(race, a, 300); putK(race, b, 500);
   fire(race, a, 'bomba', true);
   const bomb = race.projectiles[0];
   for (let i = 0; i < 40; i++) updateRace(race, 1 / 60, new Map());
@@ -364,7 +364,7 @@ test('slipstream: staying right behind another kart charges a mini-turbo', () =>
 test('bumping another kart does not cancel a drift', () => {
   const race = itemRace(2);
   const [a, b] = race.karts;
-  place(race, a, 300, 0); place(race, b, 300.8, 1);
+  putK(race, a, 300, 0); putK(race, b, 300.8, 1);
   a.speed = 9; a.drift.dir = 1; a.drift.charge = 0.5; a.prevDriftBtn = true;
   b.speed = 2;
   for (let i = 0; i < 10; i++) updateRace(race, 1 / 60, new Map([[0, ctl({ drift: true, throttle: 1, steer: 1 })], [1, ctl()]]));
@@ -497,7 +497,7 @@ test('driving the normal road past a shortcut never counts it', async () => {
 test('ice ball freezes the kart ahead', () => {
   const race = itemRace(2);
   const [a, b] = race.karts;
-  place(race, a, 300); place(race, b, 318);
+  putK(race, a, 300); putK(race, b, 318);
   fire(race, a, 'hielo');
   let hit = null;
   for (let i = 0; i < 90 && !hit; i++) { updateRace(race, 1 / 60, new Map()); hit = race.events.find((e) => e.type === 'hit'); race.events.length = 0; }
@@ -508,7 +508,7 @@ test('ice ball freezes the kart ahead', () => {
 test('ghost steals the item of a kart ahead and cannot be hit', () => {
   const race = itemRace(3);
   const [a, b, c] = race.karts;
-  place(race, a, 300); place(race, b, 340); place(race, c, 380);
+  putK(race, a, 300); putK(race, b, 340); putK(race, c, 380);
   b.item = 'misil';
   fire(race, a, 'fantasma');
   assert.equal(a.item, 'misil'); assert.equal(b.item, null);
@@ -519,7 +519,7 @@ test('ghost steals the item of a kart ahead and cannot be hit', () => {
 test('magnet pulls you to the kart ahead and steals coins', () => {
   const race = itemRace(2);
   const [a, b] = race.karts;
-  place(race, a, 300); place(race, b, 303);
+  putK(race, a, 300); putK(race, b, 303);
   b.coins = 5; a.coins = 0;
   fire(race, a, 'iman');
   for (let i = 0; i < 10; i++) updateRace(race, 1 / 60, new Map());
@@ -566,4 +566,135 @@ test('a stalled player cannot block the race: 30 s after the first human finishe
   assert.equal(race.phase, 'finished');
   assert.ok(t > FINISH_GRACE - 0.5 && t < FINISH_GRACE + 1, `ended after ${t.toFixed(1)} s`);
   assert.ok(b.finished && b.estimated && b.finishTime > a.finishTime);
+});
+
+test('drift charge: fast steering into the drift, slower straight, almost none counter-steering; purple level', async () => {
+  const { DRIFT_LV1, DRIFT_LV2, DRIFT_LV3 } = await import('../js/physics.js');
+  const charge = (steerAfter) => {
+    const k = kartAt(100, 0, 22);
+    stepKart(k, ctl({ throttle: 1, steer: 1, drift: true }), tr, 1 / 60); // empieza el derrape a la derecha/izquierda
+    const p = tr.sampleAt(100); // se recoloca en el centro de la pista en cada paso para no tocar los muros
+    for (let i = 0; i < 60; i++) { k.x = p.x; k.z = p.z; k.heading = p.heading; k.speed = 22; stepKart(k, ctl({ throttle: 1, steer: steerAfter, drift: true }), tr, 1 / 60); }
+    return k.drift.dir ? k.drift.charge : -1;
+  };
+  const into = charge(1), straight = charge(0), counter = charge(-1);
+  assert.ok(into > 1.25 && straight > 0.4 && straight < 0.6 && counter > 0.05 && counter < 0.2, `${into} ${straight} ${counter}`);
+  assert.ok(DRIFT_LV1 < DRIFT_LV2 && DRIFT_LV2 < DRIFT_LV3 && DRIFT_LV3 / 1.4 > 2.5, 'el morado cuesta más');
+});
+
+// ---------- objetos nuevos, segunda ranura y modos ----------
+import { ARENAS } from '../js/track.js';
+import { ELIM_EVERY, BATTLE_TIME, BALLOONS, CLOUD_TIME } from '../js/race.js';
+const racersN = (n, human = -1) => Array.from({ length: n }, (_, i) => ({ id: i, name: 'k' + i, stats: STATS, skill: 0.9 + i * 0.01, isPlayer: i === human }));
+const NOC = { steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false };
+function go(race) { race.phase = 'racing'; race.countdown = 0; }
+
+test('second item slot: a box while holding an item fills slot 2, which moves up after using slot 1', () => {
+  const race = createRace(tr, racersN(2), rng(4)); go(race);
+  const k = race.karts[0]; k.item = 'turbo';
+  const b = race.boxes[0]; k.x = b.x; k.z = b.z; k.y = 0;
+  for (let i = 0; i < 90; i++) updateRace(race, 1 / 60, new Map([[0, NOC], [1, NOC]]));
+  assert.ok(k.item2 && ITEM_IDS.includes(k.item2), 'slot 2 filled');
+  const second = k.item2;
+  updateRace(race, 1 / 60, new Map([[0, { ...NOC, item: true }], [1, NOC]]));
+  assert.equal(k.item, second); assert.equal(k.item2, null);
+});
+
+test('missile with a target flies past other karts and reaches it from far away', () => {
+  const race = createRace(tr, racersN(5), rng(5)); go(race);
+  const [shooter, ...rest] = race.karts;
+  putK(race, shooter, 100); rest.forEach((k, i) => putK(race, k, 140 + i * 30, 0)); // la víctima es la última (220 m)
+  const victim = rest[rest.length - 1];
+  for (const k of race.karts) k.progress = k.s;
+  race.projectiles.push({ id: 99, type: 'misil', x: shooter.x, z: shooter.z, y: 0.8, heading: shooter.heading, speed: 44, owner: 0, target: victim.id, t: 0, life: 11, hint: shooter.hint, dir: 1 });
+  let hit = null;
+  for (let i = 0; i < 60 * 11 && !hit; i++) { updateRace(race, 1 / 60, new Map()); hit = race.karts.find((k) => k.spin > 0); }
+  assert.equal(hit, victim);
+});
+
+test('boomerang hits a kart on the way out and comes back', () => {
+  const race = createRace(tr, racersN(2), rng(6)); go(race);
+  const [a, b] = race.karts; putK(race, a, 200); putK(race, b, 218);
+  a.item = 'boomerang';
+  updateRace(race, 1 / 60, new Map([[0, { ...NOC, item: true }], [1, NOC]]));
+  assert.equal(race.projectiles[0]?.type, 'boomerang');
+  let t = 0, hitB = false;
+  while (race.projectiles.length && t < 5) { updateRace(race, 1 / 60, new Map([[0, NOC], [1, NOC]])); t += 1 / 60; hitB ||= b.spin > 0; }
+  assert.ok(hitB, 'hit b'); assert.ok(t < 4, 'came back or expired in time');
+  assert.equal(a.spin > 0, false, 'never hits its owner');
+});
+
+test('storm cloud passes on contact and strikes whoever holds it at the end', () => {
+  const race = createRace(tr, racersN(2), rng(7)); go(race);
+  const [a, b] = race.karts; putK(race, a, 200, 3); putK(race, b, 260, -3);
+  a.item = 'nube';
+  updateRace(race, 1 / 60, new Map([[0, { ...NOC, item: true }], [1, NOC]]));
+  assert.ok(a.cloud > CLOUD_TIME - 0.2);
+  for (let i = 0; i < 60; i++) updateRace(race, 1 / 60, new Map());
+  putK(race, b, 200, 3.5); b.x = a.x + 1; b.z = a.z; // choque
+  updateRace(race, 1 / 60, new Map());
+  assert.ok(b.cloud > 0 && !(a.cloud > 0), 'passed to b');
+  putK(race, b, 300); // lejos para que no la devuelva
+  for (let i = 0; i < 60 * CLOUD_TIME && !(b.shrink > 0); i++) updateRace(race, 1 / 60, new Map());
+  assert.ok(b.shrink > 0 && b.spin > 0 && !(a.shrink > 0));
+});
+
+test('magnet pulls in nearby coins', () => {
+  const race = createRace(tr, racersN(1), rng(8)); go(race);
+  const k = race.karts[0], c = race.coins[0];
+  k.x = c.x + 9; k.z = c.z; k.y = 0;
+  updateRace(race, 1 / 60, new Map());
+  assert.equal(c.active, true);
+  k.magnet = 2; k.x = c.x + 9; k.z = c.z;
+  updateRace(race, 1 / 60, new Map());
+  assert.equal(c.active, false);
+});
+
+test('custom race options: allowed items, coin limit, laps and speed', () => {
+  const r1 = createRace(tr, racersN(2), rng(9), { items: ['boomerang', 'nube'], maxCoins: 0, laps: 5, speed: 1.3 });
+  assert.equal(r1.coins.length, 0); assert.equal(r1.laps, 5);
+  assert.ok(Math.abs(r1.karts[0].stats.top - STATS.top * 1.3) < 1e-9);
+  for (let i = 0; i < 40; i++) assert.ok(['boomerang', 'nube'].includes(rollItem(i % 8, 8, Math.random, r1.items)));
+  const r2 = createRace(tr, racersN(2), rng(9), { items: [] });
+  assert.equal(r2.boxes.length, 0);
+});
+
+test('survival: the last kart is eliminated every interval until one is left', () => {
+  const race = createRace(tr, racersN(6), rng(10), { mode: 'survival' });
+  const c = new Map(); let t = 0, elim = 0;
+  while (race.phase !== 'finished' && t < ELIM_EVERY * 8) {
+    for (const k of race.karts) { k.topMul = rubberBand(k, null); c.set(k.id, aiControl(k, race, 1 / 60, Math.random)); }
+    updateRace(race, 1 / 60, c); t += 1 / 60;
+    elim += race.events.filter((e) => e.type === 'eliminated').length; race.events.length = 0;
+  }
+  assert.equal(race.phase, 'finished');
+  assert.equal(elim, 5);
+  const order = standings(race);
+  assert.ok(!order[0].out && order.slice(1).every((k) => k.out));
+  for (let i = 2; i < order.length; i++) assert.ok(order[i - 1].outAt >= order[i].outAt, 'later elimination ranks higher');
+});
+
+test('survival ends at once when the only human is eliminated', () => {
+  const race = createRace(tr, racersN(4, 0), rng(11), { mode: 'survival', elimEvery: 2 });
+  go(race); race.karts.forEach((k) => putK(race, k, k.id === 0 ? 20 : 120 + k.id * 10)); // el humano va el último
+  for (let i = 0; i < 60 * 2.2; i++) updateRace(race, 1 / 60, new Map());
+  assert.ok(race.karts[0].out); assert.ok(race.phase === 'ending' || race.phase === 'finished');
+});
+
+test('battle: AI karts pop balloons in an arena and the match ends with a winner', () => {
+  const arena = buildTrack(ARENAS.coliseo);
+  const race = createRace(arena, racersN(6), rng(12), { mode: 'battle' });
+  assert.equal(race.coins.length, 0);
+  assert.ok(race.karts.every((k) => k.balloons === BALLOONS));
+  assert.ok(race.karts.some((k) => k.aiDir === -1));
+  const c = new Map(); let t = 0;
+  while (race.phase !== 'finished' && t < BATTLE_TIME + 10) {
+    for (const k of race.karts) c.set(k.id, aiControl(k, race, 1 / 60, Math.random));
+    updateRace(race, 1 / 60, c); t += 1 / 60;
+  }
+  assert.equal(race.phase, 'finished');
+  const order = standings(race);
+  const popped = race.karts.reduce((a, k) => a + BALLOONS - k.balloons, 0);
+  assert.ok(popped >= 4, `balloons popped ${popped}`);
+  assert.ok(!order[0].out && order[0].balloons >= order[1].balloons);
 });

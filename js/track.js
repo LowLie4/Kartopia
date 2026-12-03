@@ -173,6 +173,27 @@ export const TRACKS = {
   },
 };
 
+/**
+ * Arenas del modo batalla: anillos muy anchos (se puede ir en los dos sentidos), sin atajos ni obstáculos.
+ */
+export const ARENAS = {
+  coliseo: {
+    id: 'coliseo', name: 'Coliseo del Desierto', arena: true, width: 32, theme: 'mina',
+    control: [[0, 0], [60, 0], [105, 10], [125, 45], [120, 90], [95, 120], [50, 128], [0, 128], [-50, 120], [-75, 90], [-80, 45], [-60, 10]],
+    boostPads: [{ at: 0.2, lane: 0.55, w: 7 }, { at: 0.45, lane: -0.55, w: 7 }, { at: 0.7, lane: 0.55, w: 7 }, { at: 0.95, lane: -0.55, w: 7 }],
+    ramps: [], itemRows: [0.08, 0.33, 0.58, 0.83], shortcuts: [],
+    zones: [{ from: 0.4, to: 0.6, name: 'Galería de cristales', deco: 'cristales' }],
+  },
+  plaza: {
+    id: 'plaza', name: 'Plaza Neón', arena: true, width: 30, theme: 'neon',
+    control: [[0, 0], [70, -10], [120, 10], [130, 60], [100, 92], [60, 84], [20, 104], [-30, 110], [-70, 80], [-72, 30], [-40, 0]],
+    boostPads: [{ at: 0.15, lane: -0.5, w: 7 }, { at: 0.4, lane: 0.5, w: 7 }, { at: 0.65, lane: -0.5, w: 7 }, { at: 0.9, lane: 0.5, w: 7 }],
+    ramps: [], itemRows: [0.05, 0.3, 0.55, 0.8], shortcuts: [],
+    zones: [{ from: 0.55, to: 0.75, name: 'Autopista', deco: 'autopista' }],
+  },
+};
+export const ARENA_ORDER = ['coliseo', 'plaza'];
+
 /** Escala de los circuitos (los puntos de control se definen a escala 1). */
 export const TRACK_SCALE = 1.25;
 
@@ -365,11 +386,11 @@ function placeCoins(track) {
   const near = (s) => s < 25 || s > L - 15 || busy.some((b) => Math.abs(mod(s - b + L / 2, L) - L / 2) < 16);
   const lanes = [-0.22, 0.12, -0.05, 0.25, -0.15, 0.05];
   let row = 0;
-  for (let s0 = 30; s0 < L - 20; s0 += 42) {
+  for (let s0 = 30; s0 < L - 20; s0 += 50) {
     if (near(s0) || near(s0 + 9)) continue;
     const wm = track.samples[Math.floor(s0 / track.step) % track.N].wm ?? 1;
     const lat = lanes[row++ % lanes.length] * track.width * wm;
-    for (let j = 0; j < 4; j++) out.push({ s: s0 + j * 3, lat });
+    for (let j = 0; j < 3; j++) out.push({ s: s0 + j * 3, lat });
   }
   return out;
 }

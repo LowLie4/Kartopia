@@ -18,6 +18,7 @@ export class Input {
     this.taps = new Set();
     this.enabled = false;
     window.addEventListener('keydown', (e) => {
+      if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; // escribiendo (chat, nombre…): no conduce
       if (this.enabled && GAME_KEYS.has(e.code)) e.preventDefault();
       if (!this.keys.has(e.code)) { this.pressed.add(e.code); this.taps.add(e.code); }
       this.keys.add(e.code);

@@ -3,8 +3,8 @@ import { wrapAngle, mod, SC_W } from './track.js';
 
 export const MAX_DT = 1 / 30;
 export const GRAVITY = 28;
-export const DRIFT_LV1 = 0.9, DRIFT_LV2 = 2.0;
-export const MAX_COINS = 10, COIN_BONUS = 0.005; // +0,5 % de velocidad punta por moneda (máx. +5 %)
+export const DRIFT_LV1 = 0.9, DRIFT_LV2 = 2.0, DRIFT_LV3 = 3.7; // azul, naranja, morado
+export const MAX_COINS = 20, COIN_BONUS = 0.006; // +0,6 % de velocidad punta por moneda (máx. +12 %)
 export const TRICK_WINDOW = 0.45; // último 45 % de la rampa (o justo al despegar) para el truco
 
 export function clampDt(dt) { return Math.max(0, Math.min(dt, MAX_DT)); }
@@ -157,12 +157,16 @@ export function stepKart(kart, ctrl, track, dtIn) {
   } else {
     // tras un choque con otro kart el derrape aguanta aunque baje algo la velocidad
     if (!ctrl.drift || kart.speed < (kart.bumpGrace > 0 ? 3 : 8)) {
-      if (d.charge >= DRIFT_LV2) { kart.boost = Math.max(kart.boost, 1.1 * (st.turbo || 1)); kart.events.push('miniturbo2'); }
+      if (d.charge >= DRIFT_LV3) { kart.boost = Math.max(kart.boost, 1.75 * (st.turbo || 1)); kart.events.push('miniturbo3'); }
+      else if (d.charge >= DRIFT_LV2) { kart.boost = Math.max(kart.boost, 1.1 * (st.turbo || 1)); kart.events.push('miniturbo2'); }
       else if (d.charge >= DRIFT_LV1) { kart.boost = Math.max(kart.boost, 0.6 * (st.turbo || 1)); kart.events.push('miniturbo1'); }
       d.dir = 0; d.charge = 0;
     } else {
+      // Carga según el volante: girando hacia el derrape carga rápido (1,4/s), recto más lento (0,5/s)
+      // y con contravolante casi nada (0,12/s).
       const same = ctrl.steer * d.dir; // -1..1
-      d.charge += dt * (0.8 + 0.6 * Math.max(0, same)) * (st.drift || 1) * (kart.surf === 'hielo' ? 1.35 : 1);
+      const rate = same >= 0 ? 0.5 + 0.9 * same : 0.5 + 0.38 * same;
+      d.charge += dt * rate * (st.drift || 1) * (kart.surf === 'hielo' ? 1.35 : 1);
     }
   }
 

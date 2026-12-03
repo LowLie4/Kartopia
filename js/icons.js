@@ -48,6 +48,11 @@ export const ICONS = {
   sound: svg(`<path ${O} fill="#fff" d="M4 12h6l7-6v20l-7-6H4z"/><path ${O} fill="none" d="M21 11a6 6 0 0 1 0 10M24 7a11 11 0 0 1 0 18"/>`),
   eye: svg(`<path ${O} fill="#fff" d="M2 16c4-7 9-10 14-10s10 3 14 10c-4 7-9 10-14 10S6 23 2 16z"/><circle ${O} cx="16" cy="16" r="5" fill="#3f8cff"/><circle cx="16" cy="16" r="2" fill="#0d1b4f"/>`),
   lock: svg(`<path ${O} fill="none" stroke-width="3" d="M10 14V10a6 6 0 0 1 12 0v4"/><rect ${O} x="6" y="14" width="20" height="15" rx="3" fill="#ffd23f"/>`),
+  skull: svg(`<path ${O} fill="#f3f0ff" d="M16 3C9 3 5 8 5 14c0 4 2 6 4 7v5h14v-5c2-1 4-3 4-7 0-6-4-11-11-11z"/><circle cx="11.5" cy="14.5" r="3" fill="#0d1b4f"/><circle cx="20.5" cy="14.5" r="3" fill="#0d1b4f"/><path ${O} fill="none" d="M13 26v-3M16 26v-3M19 26v-3"/>`),
+  balloon: svg(`<path ${O} fill="none" d="M16 22c-1 3 2 4 0 8"/><ellipse ${O} cx="16" cy="12" rx="9" ry="10" fill="#ff4d6d"/><path fill="#fff9" d="M11 8a5 5 0 0 1 4-3v3z"/><path ${O} fill="#ff4d6d" d="M14 22h4l-2 2.5z"/>`),
+  sliders: svg(`<path ${O} fill="none" stroke-width="3" d="M5 9h22M5 16h22M5 23h22"/><circle ${O} cx="11" cy="9" r="3.4" fill="#ffd23f"/><circle ${O} cx="21" cy="16" r="3.4" fill="#7fe3ff"/><circle ${O} cx="14" cy="23" r="3.4" fill="#ff4d6d"/>`),
+  medal: svg(`<path ${O} fill="#7fe3ff" d="M9 3h6l3 8h-6zM23 3h-6l-3 8h6z"/><circle ${O} cx="16" cy="20" r="9" fill="#ffc928"/><path fill="#fff6" stroke="#0d1b4f" stroke-width="1.6" stroke-linejoin="round" d="M16 15l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z"/>`),
+  chat: svg(`<path ${O} fill="#fff" d="M4 6h24v15H14l-6 6v-6H4z"/><circle cx="11" cy="13.5" r="1.8" fill="#0d1b4f"/><circle cx="16" cy="13.5" r="1.8" fill="#0d1b4f"/><circle cx="21" cy="13.5" r="1.8" fill="#0d1b4f"/>`),
 };
 
 /** Rellena todos los elementos con data-ico="nombre" con su icono (una vez). */

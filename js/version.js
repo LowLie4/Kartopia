@@ -2,6 +2,33 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.11', date: '3 dic 2026', title: 'Modos nuevos, segunda ranura y logros',
+    items: [
+      'Segunda ranura de objeto: si coges una caja con un objeto en la mano, el nuevo se guarda y lo usas después del primero.',
+      'Objetos nuevos: ⛈️ Nube tormentosa (pásasela a otro chocando antes de que te caiga el rayo) y 🪃 Boomerang (va y vuelve golpeando a todos).',
+      'El imán ahora también atrae las monedas cercanas.',
+      'El misil ya no se pierde por el camino: atraviesa a los demás karts, acelera si está lejos y dura más, así que si te avisa, te llega.',
+      'Modo 💀 Supervivencia: cada 25 s cae eliminado el último hasta que solo queda uno.',
+      'Modo 🎈 Batalla de globos en dos arenas nuevas (Coliseo del Desierto y Plaza Neón).',
+      'Modo 🎛️ Personalizada: elige vueltas, rivales, velocidad, límite de monedas y qué objetos salen.',
+      'Online: votación de circuito (se sortea entre los votados) y chat en la sala y en carrera (Enter).',
+      '22 logros con premio en monedas (botón Logros en la portada).',
+      'Audio renovado: música más completa y distinta en cada circuito, que se acelera y sube de intensidad en la última vuelta, y efectos nuevos.',
+      'Menú de Ajustes con el volumen de la música y de los efectos por separado (M sigue silenciando todo).',
+      'Cámara de llegada: al cruzar la meta la cámara gira alrededor de tu kart con confeti.',
+    ],
+  },
+  {
+    v: '0.10', date: '3 dic 2026', title: 'Monedas, derrape morado y objeto a la vista',
+    items: [
+      'Ahora puedes llevar hasta 20 monedas y cada una da algo más de velocidad punta (+0,6 %, hasta +12 %).',
+      'Hay menos monedas repartidas por los circuitos.',
+      'El objeto que llevas se ve en grande arriba en el centro, y brilla cuando está listo para usar.',
+      'Derrape: las chispas cargan rápido si giras hacia el lado del derrape, más despacio si vas recto y casi nada con contravolante.',
+      'Nuevo nivel de derrape morado (ultra turbo), después del naranja: cuesta más de cargar pero da el turbo más largo.',
+    ],
+  },
+  {
     v: '0.9', date: '3 dic 2026', title: 'Zonas, karts nuevos y mapas renovados',
     items: [
       'Cada circuito tiene ahora zonas distintas con su propia luz, clima y suelo: túneles, puentes, cuevas, bosques, lagos helados…',

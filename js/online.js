@@ -7,18 +7,19 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // Eventos del anfitrión que interesan a los invitados (sonidos, mensajes y efectos sobre su kart)
-export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal']);
-export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo'];
+export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal', 'eliminated', 'balloon', 'zap', 'cloudPass', 'catch', 'chat']);
+export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang'];
 
 /** Instantánea del anfitrión → invitados. */
 export function encodeSnap(race, events) {
   return {
-    t: 's', tm: r3(race.time), ph: race.phase, cd: r2(race.countdown), rt: r2(race.raceTime), gt: race.graceT != null ? r2(race.graceT) : -1,
+    t: 's', tm: r3(race.time), ph: race.phase, cd: r2(race.countdown), rt: r2(race.raceTime), gt: race.graceT != null ? r2(race.graceT) : -1, mt: r2(race.modeT || 0),
     k: race.karts.map((k) => [k.id, r2(k.x), r2(k.z), r2(k.y), r3(k.heading), r2(k.speed), r2(k.slide), r2(k.tilt),
       k.drift.dir, r2(k.drift.charge), r2(k.boost), r2(k.spin), r2(k.shrink), r2(k.shield),
       k.item ? ITEM_IDS.indexOf(k.item) : -1, r2(k.roulette), k.lap, r1(k.progress), k.place,
       k.finished ? 1 : 0, r2(k.finishTime), k.offroad ? 1 : 0, r2(k._steer || 0), k.airborne ? 1 : 0, k.coins || 0, r2(k.trickAnim || 0), r2(k.star || 0), r2(k.ink || 0),
-      r2(Math.max(0, k.magnet || 0)), r2(Math.max(0, k.ghost || 0)), r2(Math.max(0, k.frozen || 0))]),
+      r2(Math.max(0, k.magnet || 0)), r2(Math.max(0, k.ghost || 0)), r2(Math.max(0, k.frozen || 0)),
+      k.item2 ? ITEM_IDS.indexOf(k.item2) : -1, r2(k.roulette2 || 0), r2(Math.max(0, k.cloud || 0)), k.out ? 1 : 0, k.balloons || 0]),
     b: race.boxes.map((b) => (b.active ? 1 : 0)).join(''),
     c: (race.coins || []).map((c) => (c.active ? 1 : 0)).join(''),
     p: race.projectiles.map((p) => [p.id, Math.max(0, PROJ_TYPES.indexOf(p.type)), r2(p.x), r2(p.y), r2(p.z), r3(p.heading || 0), r2(p.t), p.fuse || 0, p.target ?? -1]),
@@ -45,11 +46,12 @@ export function applyPose(k, a, track) {
 /** Campos que decide el anfitrión (también para el kart propio del invitado). */
 export function applyHostFields(k, a, keepItem) {
   k.shrink = a[12]; k.shield = a[13];
-  if (!keepItem) k.item = a[14] >= 0 ? ITEM_IDS[a[14]] : null;
+  if (!keepItem) { k.item = a[14] >= 0 ? ITEM_IDS[a[14]] : null; k.item2 = a[31] >= 0 ? ITEM_IDS[a[31]] : null; }
   k.roulette = a[15]; k.lap = a[16]; k.progress = a[17]; k.place = a[18];
   k.finished = !!a[19]; k.finishTime = a[20]; k.coins = a[24] || 0;
   k.star = a[26] || 0; k.ink = a[27] || 0;
   k.magnet = a[28] || 0; k.ghost = a[29] || 0; k.frozen = a[30] || 0;
+  k.roulette2 = a[32] || 0; k.cloud = a[33] || 0; k.out = !!a[34]; k.balloons = a[35] || 0;
 }
 
 /** Estado visual completo de un kart ajeno, interpolado entre dos instantáneas. */

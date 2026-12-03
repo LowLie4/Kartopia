@@ -87,44 +87,6 @@ Los obstáculos de la Copa Trueno también te hacen trompo; con la cometa o el f
 
 Cada carrera da monedas (menos que antes, para que cueste más desbloquearlo todo): según tu puesto, las monedas que cojas en pista, la dificultad, el bonus online y el puesto final de la copa. Con ellas desbloqueas en la **🛒 Tienda** personajes, karts, ruedas y colores. Al empezar tienes 4 personajes, 2 karts, 2 ruedas y 4 colores, más 300 monedas.
 
-- **Sin configurar nada**, todo el mundo juega como invitado y el monedero se guarda en su navegador.
-- **Con cuentas** (inicio de sesión con nombre y contraseña), el monedero se guarda en una base de datos gratuita de [Supabase](https://supabase.com) y sirve desde cualquier PC.
-
-### Activar las cuentas (unos 5 minutos, gratis)
-
-1. Crea una cuenta en supabase.com → **New project** (elige región Europa y una contraseña de base de datos cualquiera).
-2. En el proyecto: **SQL Editor → New query**, pega todo el contenido de `supabase/schema.sql` y pulsa **Run**.
-3. **Authentication → Sign In / Providers → Email**: desactiva **Confirm email** (los nombres de piloto se convierten en correos ficticios `nombre@kartopia.app`).
-4. **Project Settings → API**: copia la **Project URL** y la clave **anon public**, y pégalas en `js/config.js`.
-5. Sube los cambios a GitHub. En la web aparecerá **👤 Invitado** arriba a la derecha: pulsa ahí → **Crear cuenta**.
-
-Mientras no hagas estos pasos, el formulario de inicio de sesión avisa de que las cuentas no están activadas; todo lo demás (tienda, misiones y contrarreloj) funciona guardándose en el navegador.
-
-**Si ya tenías Supabase activado:** vuelve a ejecutar `supabase/schema.sql` entero (SQL Editor → pegar → Run). Se puede repetir sin perder datos, y añade lo necesario para el ranking, los fantasmas del récord y las misiones.
-
-La clave `anon` es pública y puede ir en GitHub: la seguridad la ponen las reglas del SQL. Cada jugador solo puede leer su propio perfil, y nadie puede cambiar sus monedas directamente. Comprar y cobrar pasa por funciones del servidor, que ponen los precios y limitan a 600 monedas por carrera, una carrera cada 30 s y 6000 monedas al día. Las monedas de cada carrera las calcula el navegador, así que alguien con conocimientos podría hacer trampas, pero solo dentro de esos límites.
-
-Si cambias precios en `js/shop.js`, ejecuta `node tools/gen-prices.mjs` y pega la salida en la lista de precios de `supabase/schema.sql`; luego vuelve a ejecutar el SQL en Supabase. Hay un test que avisa si no coinciden.
-
-## Publicarlo en GitHub Pages
-
-1. En GitHub: **New repository** → nombre `kartopia` → **Public** → *Create repository*.
-2. En el repositorio vacío: **uploading an existing file**. Arrastra **todo el contenido** de la carpeta `kartopia` (`index.html`, `js/`, `vendor/`…), no la carpeta en sí. Pulsa **Commit changes**.
-3. **Settings → Pages** → *Source: Deploy from a branch* → rama `main`, carpeta `/ (root)` → **Save**.
-4. En 1–2 minutos estará en `https://TU-USUARIO.github.io/kartopia/`.
-
-Con git desde la terminal:
-
-```bash
-cd kartopia
-git init -b main
-git add .
-git commit -m "Kartopía"
-git remote add origin https://github.com/TU-USUARIO/kartopia.git
-git push -u origin main
-```
-
-Después activa Pages como en el paso 3.
 
 ## Probar en local
 

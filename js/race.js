@@ -5,7 +5,7 @@ import { obstacleTime, obstacleState, hitsObstacle } from './obstacles.js';
 
 export const LAPS = 3;
 export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
-export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma'];
+export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma', 'nube', 'boomerang'];
 export const ITEM_INFO = {
   misil: { name: 'Misil', icon: '🚀' },
   aceite: { name: 'Mancha de aceite', icon: '🛢️' },
@@ -19,30 +19,44 @@ export const ITEM_INFO = {
   hielo: { name: 'Bola de hielo', icon: '🧊' },
   iman: { name: 'Imán', icon: '🧲' },
   fantasma: { name: 'Fantasma', icon: '👻' },
+  nube: { name: 'Nube tormentosa', icon: '⛈️' },
+  boomerang: { name: 'Boomerang', icon: '🪃' },
 };
 /** Objetos que se pueden lanzar hacia delante (E) o hacia atrás (X). */
-export const DIRECTIONAL = new Set(['misil', 'aceite', 'bomba', 'hielo']);
+export const DIRECTIONAL = new Set(['misil', 'aceite', 'bomba', 'hielo', 'boomerang']);
 export const STAR_TIME = 3.2, INK_TIME = 4.5;
 // Objetos nuevos: la bola de hielo rebota por la pista y congela; el imán te arrastra hacia el de delante y le roba
 // monedas; el fantasma te vuelve intangible y le quita su objeto a uno de los que van delante.
 export const FREEZE_TIME = 1.6, MAGNET_TIME = 3, MAGNET_RANGE = 70, GHOST_TIME = 3.5;
+// Nube tormentosa: te da un empujoncito, pero si no se la pasas a otro chocando con él, al acabarse te cae un rayo.
+// Boomerang: sale recto, da la vuelta y vuelve a ti golpeando a todos los que pilla por el camino (ida y vuelta).
+// Imán: además de arrastrarte hacia el de delante, atrae las monedas que tengas cerca.
+export const CLOUD_TIME = 7, BOOMERANG_OUT = 0.75, BOOMERANG_LIFE = 3.4, MAGNET_COIN_R = 13;
+/** Modos: carrera normal, supervivencia (cada ELIM_EVERY s se elimina al último) y batalla (globos). */
+export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
 
 // Probabilidades por tramo de la clasificación: el primero recibe objetos defensivos y flojos;
 // los de atrás, objetos para remontar (cometa, turbo) o para atacar a los de delante (misil, rayo, tinta).
 export const ITEM_TABLES = {
-  lider:  { monedas: 28, aceite: 28, escudo: 24, bomba: 14, hielo: 6 },
-  cabeza: { aceite: 20, bomba: 18, misil: 13, escudo: 13, monedas: 13, turbo: 11, hielo: 12 },
-  medio:  { misil: 20, turbo: 20, bomba: 11, tinta: 11, escudo: 8, aceite: 6, monedas: 4, hielo: 10, iman: 10, fantasma: 8 },
-  cola:   { turbo: 20, cometa: 19, misil: 16, rayo: 12, tinta: 12, bomba: 3, iman: 12, fantasma: 10 },
+  lider:  { monedas: 26, aceite: 26, escudo: 22, bomba: 13, hielo: 6, boomerang: 7 },
+  cabeza: { aceite: 18, bomba: 16, misil: 12, escudo: 12, monedas: 12, turbo: 10, hielo: 11, boomerang: 12, nube: 6 },
+  medio:  { misil: 18, turbo: 18, bomba: 10, tinta: 10, escudo: 7, aceite: 5, monedas: 4, hielo: 9, iman: 9, fantasma: 7, boomerang: 10, nube: 8 },
+  cola:   { turbo: 19, cometa: 18, misil: 15, rayo: 11, tinta: 11, bomba: 3, iman: 11, fantasma: 9, nube: 6 },
 };
+/** Batalla: no hay posiciones, así que todos reciben objetos para atacar o defenderse. */
+export const BATTLE_TABLE = { misil: 15, bomba: 14, aceite: 11, hielo: 12, boomerang: 16, escudo: 10, turbo: 8, nube: 8, fantasma: 6 };
 export function itemTier(pos, n) {
   if (pos <= 0 || n <= 1) return 'lider';
   const f = pos / (n - 1);
   return f < 0.4 ? 'cabeza' : f < 0.75 ? 'medio' : 'cola';
 }
-/** Elige objeto según posición (0 = primero). */
-export function rollItem(pos, n, rng = Math.random) {
-  const t = Object.entries(ITEM_TABLES[itemTier(pos, n)]);
+/**
+ * Elige objeto según posición (0 = primero). allowed: lista de objetos permitidos (carrera personalizada) o null;
+ * battle: usa la tabla de batalla.
+ */
+export function rollItem(pos, n, rng = Math.random, allowed = null, battle = false) {
+  let t = Object.entries(battle ? BATTLE_TABLE : ITEM_TABLES[itemTier(pos, n)]);
+  if (allowed) { t = t.filter(([id]) => allowed.includes(id)); if (!t.length) t = allowed.map((id) => [id, 1]); }
   let r = rng() * t.reduce((a, [, w]) => a + w, 0);
   for (const [id, w] of t) { r -= w; if (r < 0) return id; }
   return t[0][0];
@@ -67,31 +81,39 @@ export const GHOST_HZ = 10;
  */
 export function createRace(track, racers, rng = Math.random, opts = {}) {
   const L = track.length;
+  const mode = opts.mode || 'race', battle = mode === 'battle';
+  const sp = opts.speed || 1;
   const karts = racers.map((r, idx) => {
     const row = Math.floor(idx / 2);
-    const s = mod(-8 - row * 6, L);
+    // batalla: repartidos por la arena, la mitad mirando hacia cada lado
+    const s = battle ? mod((idx / racers.length) * L + 5, L) : mod(-8 - row * 6, L);
     const p = track.sampleAt(s);
-    const lat = (idx % 2 === 0 ? 1 : -1) * 3.2;
-    const k = makeKart(r.id, r.stats, p.x + p.nx * lat, p.z + p.nz * lat, p.heading);
+    const lat = battle ? (idx % 2 === 0 ? 1 : -1) * 4 : (idx % 2 === 0 ? 1 : -1) * 3.2;
+    const stats = sp !== 1 ? { ...r.stats, top: r.stats.top * sp, accel: r.stats.accel * sp, handling: r.stats.handling * (1 + (sp - 1) * 0.6) } : r.stats;
+    const dir = battle && idx % 2 === 1 ? -1 : 1;
+    const k = makeKart(r.id, stats, p.x + p.nx * lat, p.z + p.nz * lat, dir < 0 ? wrapAngle(p.heading + Math.PI) : p.heading);
     Object.assign(k, {
       name: r.name, char: r.char, build: r.build, color: r.color, isPlayer: !!r.isPlayer, remote: !!r.remote, pid: r.pid, label: r.label, skill: r.skill ?? 1,
       lap: -1, prevS: s, progress: -L + s, startProgress: -L + s, finished: false, finishTime: 0, place: idx,
-      item: null, roulette: 0, itemCooldown: 0, prevItemBtn: false,
+      item: null, roulette: 0, item2: null, roulette2: 0, itemCooldown: 0, prevItemBtn: false, cloud: 0, out: false,
+      balloons: battle ? (opts.balloons || BALLOONS) : 0, aiDir: dir,
       aiOff: lat, aiOffT: 0, aiOffTarget: lat, aiStuck: 0, aiReverse: 0, aiItemHold: 1 + rng() * 2,
     });
     k.hint = track.nearest(k.x, k.z, -1).i;
     k.s = s;
     return k;
   });
+  const items = Array.isArray(opts.items) ? opts.items.filter((id) => ITEM_IDS.includes(id)) : null;
+  const maxCoins = battle ? 0 : opts.maxCoins ?? MAX_COINS;
   const boxes = [];
-  for (const s of track.itemRows) {
+  if (!items || items.length) for (const s of track.itemRows) {
     const p = track.sampleAt(s);
     for (const f of [-0.33, -0.11, 0.11, 0.33]) {
       const w = track.width * (p.wm ?? 1);
       boxes.push({ x: p.x + p.nx * f * w, z: p.z + p.nz * f * w, active: true, t: 0 });
     }
   }
-  const coins = (track.coins || []).map((c) => {
+  const coins = (maxCoins > 0 ? track.coins || [] : []).map((c) => {
     const p = track.sampleAt(c.s);
     return { x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, active: true, t: 0 };
   });
@@ -103,17 +125,44 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
   return {
     track, karts, boxes, coins, projectiles: [], hazards: [], effects: [],
     time: 0, raceTime: 0, phase: 'countdown', countdown: 3.999, endTimer: -1,
-    events: [], rng, laps: LAPS, finishCount: 0, nextId: 1,
+    events: [], rng, laps: mode === 'race' ? opts.laps || LAPS : 999, finishCount: 0, nextId: 1,
+    mode, items, maxCoins, elimEvery: opts.elimEvery || ELIM_EVERY, modeT: mode === 'survival' ? opts.elimEvery || ELIM_EVERY : mode === 'battle' ? opts.timeLimit || BATTLE_TIME : 0,
     timeTrial, ghostRec: timeTrial ? [] : null, ghostAcc: 0, ghosts: [],
   };
 }
 
 export function standings(race) {
+  // grupos: 0 = han llegado / ganador, 1 = siguen en juego, 2 = eliminados (el último en caer, mejor)
+  const grp = (k) => (k.out ? 2 : k.finished ? 0 : 1);
   return [...race.karts].sort((a, b) => {
-    if (a.finished !== b.finished) return a.finished ? -1 : 1;
-    if (a.finished) return a.finishTime - b.finishTime || a.id - b.id;
+    const ga = grp(a), gb = grp(b);
+    if (ga !== gb) return ga - gb;
+    if (ga === 0) return a.finishTime - b.finishTime || a.id - b.id;
+    if (ga === 2) return b.outAt - a.outAt || a.id - b.id;
+    if (race.mode === 'battle') return b.balloons - a.balloons || (b.pops || 0) - (a.pops || 0) || a.id - b.id;
     return b.progress - a.progress || a.id - b.id;
   });
+}
+/** Karts que siguen en juego (no eliminados). */
+export const activeKarts = (race) => race.karts.filter((k) => !k.out);
+/** Elimina un kart (supervivencia o batalla): desaparece de la pista. */
+export function eliminate(race, k, outAt = race.raceTime) {
+  if (k.out) return;
+  k.out = true; k.finished = true; k.finishTime = race.raceTime; k.outAt = outAt;
+  k.item = k.item2 = null; k.roulette = k.roulette2 = 0; k.cloud = 0; k.speed = 0;
+  emit(race, 'eliminated', k, { left: activeKarts(race).length });
+}
+/**
+ * Cierra una partida de supervivencia o batalla: el mejor de los que quedan gana y el resto queda eliminado
+ * en orden (score: mayor = mejor).
+ */
+function finishRanked(race, score) {
+  const act = activeKarts(race).sort((a, b) => score(b) - score(a) || a.id - b.id);
+  act.forEach((k, i) => {
+    if (i === 0) { k.finished = true; k.finishTime = race.raceTime; race.finishCount++; emit(race, 'finish', k, { place: 1 }); }
+    else eliminate(race, k, race.raceTime - i * 0.001);
+  });
+  race.phase = 'ending'; race.endTimer = END_DELAY;
 }
 
 function emit(race, type, kart, extra) { race.events.push({ type, kart: kart?.id ?? -1, ...extra }); }
@@ -121,6 +170,7 @@ function emit(race, type, kart, extra) { race.events.push({ type, kart: kart?.id
 export const HIT_IMMUNITY = 1.3;
 export const COINS_LOST_ON_HIT = 3, COIN_RESPAWN = 10;
 export function hitKart(race, k, cause, by = -1) {
+  if (k.out) return false;
   if (k.spin > 0 || k.star > 0 || k.ghost > 0 || race.time - (k.lastHit ?? -99) < HIT_IMMUNITY) return false;
   if (k.shield > 0) { k.shield = 0; k.lastHit = race.time - HIT_IMMUNITY + 0.3; emit(race, 'block', k); return false; }
   k.lastHit = race.time;
@@ -129,8 +179,31 @@ export function hitKart(race, k, cause, by = -1) {
   const lost = Math.min(COINS_LOST_ON_HIT, k.coins || 0);
   k.coins = (k.coins || 0) - lost;
   emit(race, 'hit', k, { cause, lost, by });
+  if (race.mode === 'battle' && race.phase === 'racing') {
+    k.balloons = Math.max(0, k.balloons - 1);
+    const att = race.karts.find((o) => o.id === by && o !== k); if (att) att.pops = (att.pops || 0) + 1;
+    emit(race, 'balloon', k, { left: k.balloons, by });
+    if (k.balloons <= 0) eliminate(race, k);
+  }
   return true;
 }
+
+/** A quién apunta un objeto: en carrera, al de delante (o detrás); en batalla, al rival más cercano por ese lado. */
+function targetFor(race, k, back, order, pos) {
+  if (race.mode !== 'battle') return back ? order[pos + 1] || null : pos > 0 ? order[pos - 1] : null;
+  const fx = Math.sin(k.heading) * (back ? -1 : 1), fz = Math.cos(k.heading) * (back ? -1 : 1);
+  let best = null, bd = Infinity;
+  for (const o of race.karts) {
+    if (o === k || o.out) continue;
+    const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz);
+    const ahead = (dx * fx + dz * fz) / (d || 1);
+    const score = d * (ahead > 0.2 ? 1 : 3); // prefiere los que tiene por ese lado
+    if (score < bd) { bd = score; best = o; }
+  }
+  return best;
+}
+/** Pasa el objeto de la segunda ranura a la primera. */
+function shiftItem(k) { if (!k.item && k.item2) { k.item = k.item2; k.item2 = null; } }
 
 /** back = true: lanzar hacia atrás (tecla X); si no, hacia delante (tecla E). */
 function useItem(race, k, back = false) {
@@ -138,6 +211,7 @@ function useItem(race, k, back = false) {
   k.item = null;
   k.itemCooldown = 0.4;
   if (k.itemStock > 0) { k.itemStock--; k.item = it; } // contrarreloj: varios turbos
+  else shiftItem(k); // segunda ranura
   const fx = Math.sin(k.heading), fz = Math.cos(k.heading);
   const order = standings(race);
   const pos = order.indexOf(k);
@@ -162,10 +236,10 @@ function useItem(race, k, back = false) {
       break;
     case 'misil': {
       // hacia delante persigue al de delante; hacia atrás, al de detrás
-      const target = back ? order[pos + 1] : pos > 0 ? order[pos - 1] : null;
+      const target = targetFor(race, k, back, order, pos);
       const h = back ? wrapAngle(k.heading + Math.PI) : k.heading, sg = back ? -1 : 1;
       race.projectiles.push({ id: race.nextId++, type: 'misil', x: k.x + fx * 2.2 * sg, z: k.z + fz * 2.2 * sg, y: 0.8, heading: h,
-        speed: 44, owner: k.id, target: target ? target.id : -1, t: 0, life: 7, hint: k.hint, dir: sg });
+        speed: 44, owner: k.id, target: target ? target.id : -1, t: 0, life: 11, hint: k.hint, dir: sg });
       break;
     }
     case 'tinta':
@@ -185,21 +259,32 @@ function useItem(race, k, back = false) {
       break;
     }
     case 'iman': {
-      const tgt = pos > 0 ? order[pos - 1] : null;
+      const tgt = targetFor(race, k, false, order, pos);
       k.magnet = MAGNET_TIME; k.magnetTarget = tgt ? tgt.id : -1;
       if (!tgt) k.boost = Math.max(k.boost, 0.8); // el primero no tiene a quién pegarse: un empujoncito
       break;
     }
     case 'fantasma': {
       k.ghost = GHOST_TIME; k.spin = 0;
-      // roba el objeto del más cercano por delante que tenga uno
-      for (let i = pos - 1; i >= 0; i--) {
-        const o = order[i];
+      // roba el objeto del más cercano por delante que tenga uno (en batalla, del rival más cercano)
+      const victims = race.mode === 'battle'
+        ? race.karts.filter((o) => o !== k && !o.out).sort((a, b) => Math.hypot(a.x - k.x, a.z - k.z) - Math.hypot(b.x - k.x, b.z - k.z))
+        : order.slice(0, Math.max(0, pos)).reverse();
+      if (k.item && k.item2) break; // no tienes dónde guardarlo
+      for (const o of victims) {
         if (!o.item || o.roulette > 0 || o.finished) continue;
-        k.item = o.item; o.item = null;
-        emit(race, 'stolen', o, { by: k.id, item: k.item });
+        const got = o.item; o.item = null; shiftItem(o);
+        if (!k.item) k.item = got; else k.item2 = got;
+        emit(race, 'stolen', o, { by: k.id, item: got });
         break;
       }
+      break;
+    }
+    case 'nube': k.cloud = CLOUD_TIME; k.cloudCd = 0.8; break;
+    case 'boomerang': {
+      const sg = back ? -1 : 1;
+      race.projectiles.push({ id: race.nextId++, type: 'boomerang', x: k.x + fx * 2.2 * sg, z: k.z + fz * 2.2 * sg, y: 1,
+        heading: back ? wrapAngle(k.heading + Math.PI) : k.heading, speed: Math.max(40, v + 14), owner: k.id, t: 0, hits: [], hint: k.hint });
       break;
     }
     case 'rayo':
@@ -221,14 +306,13 @@ function updateItems(race, dt) {
   for (const b of race.boxes) {
     if (!b.active) { b.t -= dt; if (b.t <= 0) b.active = true; continue; }
     for (const k of karts) {
-      if (k.y > 2.5) continue;
+      if (k.y > 2.5 || k.out) continue;
       if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.4 ** 2) {
         b.active = false; b.t = 3;
         emit(race, 'box', k);
-        if (!k.item && k.roulette <= 0) {
-          k.roulette = 1.2;
-          k.pendingItem = rollItem(order.indexOf(k), karts.length, race.rng);
-        }
+        const roll = () => rollItem(order.indexOf(k), karts.length, race.rng, race.items, race.mode === 'battle');
+        if (!k.item && k.roulette <= 0) { k.roulette = 1.2; k.pendingItem = roll(); }
+        else if (!k.item2 && k.roulette2 <= 0 && !(k.itemStock > 0)) { k.roulette2 = 1.2; k.pendingItem2 = roll(); } // segunda ranura
         break;
       }
     }
@@ -237,10 +321,11 @@ function updateItems(race, dt) {
   for (const c of race.coins) {
     if (!c.active) { c.t -= dt; if (c.t <= 0) c.active = true; continue; }
     for (const k of karts) {
-      if (k.y > 2.5 || k.spin > 0) continue;
-      if ((k.x - c.x) ** 2 + (k.z - c.z) ** 2 < 1.9 ** 2) {
+      if (k.y > 2.5 || k.spin > 0 || k.out) continue;
+      const r = k.magnet > 0 ? MAGNET_COIN_R : 1.9; // el imán atrae las monedas cercanas
+      if ((k.x - c.x) ** 2 + (k.z - c.z) ** 2 < r ** 2) {
         c.active = false; c.t = COIN_RESPAWN;
-        if ((k.coins || 0) < MAX_COINS) k.coins = (k.coins || 0) + 1;
+        if ((k.coins || 0) < race.maxCoins) k.coins = (k.coins || 0) + 1;
         emit(race, 'coin', k, { n: k.coins });
         break;
       }
@@ -250,6 +335,25 @@ function updateItems(race, dt) {
     if (k.roulette > 0) {
       k.roulette -= dt;
       if (k.roulette <= 0) { k.item = k.pendingItem; k.pendingItem = null; emit(race, 'gotItem', k, { item: k.item }); }
+    }
+    if (k.roulette2 > 0) {
+      k.roulette2 -= dt;
+      if (k.roulette2 <= 0) {
+        if (!k.item && k.roulette <= 0) k.item = k.pendingItem2; else k.item2 = k.pendingItem2;
+        k.pendingItem2 = null; emit(race, 'gotItem', k, { item: k.item2 || k.item, slot: 2 });
+      }
+    }
+    // nube tormentosa: al acabarse le cae un rayo a quien la lleve
+    if (k.cloud > 0) {
+      k.cloud -= dt; if (k.cloudCd > 0) k.cloudCd -= dt;
+      if (k.spin <= 0) k.boost = Math.max(k.boost, 0.08);
+      if (k.cloud <= 0) {
+        k.cloud = 0;
+        race.effects.push({ id: race.nextId++, type: 'zap', x: k.x, z: k.z, t: 0, life: 0.5, r: 2 });
+        emit(race, 'zap', k);
+        if (k.shield > 0 || k.star > 0) { if (k.shield > 0) { k.shield = 0; emit(race, 'block', k); } }
+        else { k.shrink = 4; hitKart(race, k, 'nube', k.cloudFrom ?? -1); }
+      }
     }
     if (k.itemCooldown > 0) k.itemCooldown -= dt;
   }
@@ -276,10 +380,16 @@ function updateItems(race, dt) {
       const want = Math.atan2(tx - p.x, tz - p.z);
       const diff = wrapAngle(want - p.heading);
       p.heading = wrapAngle(p.heading + Math.max(-1, Math.min(1, diff)) * 6 * dt);
+      // lejos de su objetivo acelera para alcanzarle (si no, se quedaba sin combustible por el camino)
+      const far = !tgt || (tgt.x - p.x) ** 2 + (tgt.z - p.z) ** 2 > 60 ** 2;
+      p.speed += ((far ? 54 : 44) - p.speed) * Math.min(1, 2 * dt);
       p.x += Math.sin(p.heading) * p.speed * dt;
       p.z += Math.cos(p.heading) * p.speed * dt;
       for (const k of karts) {
         if (k.id === p.owner && p.t < 0.6) continue;
+        // un misil con objetivo atraviesa a los demás: solo explota contra a quien persigue
+        if (tgt && !tgt.out && k !== tgt) continue;
+        if (k.out) continue;
         if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.0 ** 2 && Math.abs(k.y - 0) < 3) {
           hitKart(race, k, 'misil', p.owner); p.dead = true;
           race.effects.push({ id: race.nextId++, type: 'boom', x: p.x, z: p.z, t: 0, life: 0.6, r: 3 });
@@ -306,6 +416,28 @@ function updateItems(race, dt) {
         }
       }
       if (p.t > p.life) p.dead = true;
+    } else if (p.type === 'boomerang') {
+      const own = karts.find((k) => k.id === p.owner);
+      if (p.t > BOOMERANG_OUT && own && !own.out) { // vuelta: gira hacia el dueño
+        const want = Math.atan2(own.x - p.x, own.z - p.z);
+        p.heading = wrapAngle(p.heading + Math.max(-1, Math.min(1, wrapAngle(want - p.heading))) * 7 * dt);
+        p.ret = true;
+        if (p.t > BOOMERANG_OUT + 0.4 && (own.x - p.x) ** 2 + (own.z - p.z) ** 2 < 3 ** 2) { p.dead = true; emit(race, 'catch', own); }
+      } else if (p.t > BOOMERANG_OUT) p.heading = wrapAngle(p.heading + 3.2 * dt);
+      p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt;
+      const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
+      if (Math.abs(n.lateral) > n.p.wl - 0.8) { // rebota en el muro
+        const push = n.lateral - Math.sign(n.lateral) * (n.p.wl - 0.8);
+        p.x -= n.p.nx * push; p.z -= n.p.nz * push;
+        if (!p.ret) p.heading = wrapAngle(2 * n.p.heading - p.heading);
+      }
+      for (const k of karts) {
+        if (k.id === p.owner || k.out || p.hits.includes(k.id)) continue;
+        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.2 ** 2 && Math.abs(k.y) < 2.5) {
+          p.hits.push(k.id); hitKart(race, k, 'boomerang', p.owner);
+        }
+      }
+      if (p.t > BOOMERANG_LIFE) p.dead = true;
     } else if (p.type === 'charco') {
       p.vy -= GRAV_B * dt; p.y += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
@@ -386,7 +518,7 @@ function collideKarts(race) {
   const R = 1.8;
   for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) {
     const a = ks[i], b = ks[j];
-    if (Math.abs(a.y - b.y) > 1.2 || a.ghost > 0 || b.ghost > 0) continue; // el fantasma atraviesa a los demás
+    if (a.out || b.out || Math.abs(a.y - b.y) > 1.2 || a.ghost > 0 || b.ghost > 0) continue; // el fantasma atraviesa a los demás
     const dx = b.x - a.x, dz = b.z - a.z;
     const d2 = dx * dx + dz * dz;
     if (d2 > R * R || d2 === 0) continue;
@@ -394,6 +526,13 @@ function collideKarts(race) {
     // con la cometa se arrolla a cualquiera
     if (a.star > 0 && !(b.star > 0)) hitKart(race, b, 'cometa', a.id);
     else if (b.star > 0 && !(a.star > 0)) hitKart(race, a, 'cometa', b.id);
+    // la nube tormentosa pasa al que tocas
+    for (const [x, y] of [[a, b], [b, a]]) {
+      if (x.cloud > 0 && !(y.cloud > 0) && !(x.cloudCd > 0)) {
+        y.cloud = Math.max(2.5, x.cloud); y.cloudCd = 0.8; y.cloudFrom = x.id; x.cloud = 0;
+        emit(race, 'cloudPass', y, { from: x.id }); break;
+      }
+    }
     // aplastar a un kart encogido
     if (a.shrink > 0 && b.shrink <= 0) { hitKart(race, a, 'aplastado', b.id); }
     else if (b.shrink > 0 && a.shrink <= 0) { hitKart(race, b, 'aplastado', a.id); }
@@ -449,6 +588,7 @@ export function updateRace(race, dtIn, controls) {
     while (race.ghostAcc >= 1 / GHOST_HZ) { race.ghostAcc -= 1 / GHOST_HZ; const k = race.karts[0]; race.ghostRec.push(+k.x.toFixed(2), +k.y.toFixed(2), +k.z.toFixed(2), +k.heading.toFixed(3)); }
   }
   for (const k of race.karts) {
+    if (k.out) { k.events.length = 0; continue; } // eliminado: fuera de la pista
     const c = controls.get(k.id) || NO_INPUT;
     if (k.remote) {
       // la pose llega por red; aquí solo corren los temporizadores que decide el anfitrión
@@ -483,7 +623,8 @@ export function updateRace(race, dtIn, controls) {
   standings(race).forEach((k, i) => { k.place = i; });
   // fin de carrera: en cuanto solo quedan bots por llegar, se acaba (con un momento para ver la meta)
   const humans = race.karts.filter((k) => k.isPlayer);
-  if (race.phase === 'racing' && humans.length && humans.every((k) => k.finished)) { race.phase = 'ending'; race.endTimer = END_DELAY; }
+  if (race.mode !== 'race') updateModeRules(race, dt, humans);
+  else if (race.phase === 'racing' && humans.length && humans.every((k) => k.finished)) { race.phase = 'ending'; race.endTimer = END_DELAY; }
   // con varios humanos: cuando llega el primero hay FINISH_GRACE segundos para los demás (nadie bloquea la carrera)
   else if (race.phase === 'racing' && humans.length > 1 && humans.some((k) => k.finished)) {
     if (race.graceT == null) { race.graceT = FINISH_GRACE; emit(race, 'grace', null); }
@@ -492,7 +633,26 @@ export function updateRace(race, dtIn, controls) {
   }
   if (race.phase === 'ending') {
     race.endTimer -= dt;
-    if (race.endTimer <= 0 || race.karts.every((k) => k.finished)) { estimateFinish(race); race.phase = 'finished'; }
+    if (race.endTimer <= 0) { estimateFinish(race); race.phase = 'finished'; }
+  }
+}
+
+/** Supervivencia: cada elimEvery s cae el último. Batalla: se acaba el tiempo o queda uno. */
+function updateModeRules(race, dt, humans) {
+  if (race.phase !== 'racing') return;
+  const act = activeKarts(race);
+  const noHumans = humans.length > 0 && !humans.some((k) => !k.out);
+  if (race.mode === 'survival') {
+    race.modeT -= dt;
+    if (race.modeT <= 0 && act.length > 1) {
+      const last = act.reduce((a, b) => (b.progress < a.progress ? b : a));
+      eliminate(race, last);
+      race.modeT = race.elimEvery;
+    } else if (race.modeT <= 0) race.modeT = race.elimEvery;
+    if (activeKarts(race).length <= 1 || noHumans) finishRanked(race, (k) => k.progress);
+  } else if (race.mode === 'battle') {
+    race.modeT -= dt;
+    if (race.modeT <= 0 || act.length <= 1 || noHumans) { race.modeT = Math.max(0, race.modeT); finishRanked(race, (k) => k.balloons * 100 + (k.pops || 0)); } // empate: quien más globos ha reventado
   }
 }
 export const END_DELAY = 3;

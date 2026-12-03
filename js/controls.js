@@ -47,7 +47,7 @@ export const CONTROL_TABS = [
     id: 'tips', name: 'Trucos', ico: 'star',
     tips: [
       ['flag', 'Turbo de salida', 'Acelera justo cuando se enciende la 2.ª luz del semáforo. Si aceleras antes, se ahoga el motor.'],
-      ['drift', 'Mini-turbo', 'Cuanto más tiempo derrapes en una curva, más fuerte es el turbo al soltar.'],
+      ['drift', 'Mini-turbo', 'Las chispas pasan de azul a naranja y, si aguantas mucho, a morado (ultra turbo). Girando hacia el derrape cargan rápido; recto, más lento; con contravolante, casi nada.'],
       ['kart', 'Rebufo', 'Ve pegado detrás de otro kart unos segundos y saldrás disparado.'],
       ['mountain', 'Atajos ocultos', 'Cada circuito esconde un hueco en el muro con un camino de tierra más corto.'],
       ['box', 'Objetos', 'Si vas por detrás, te tocan objetos más potentes.'],

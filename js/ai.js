@@ -51,14 +51,19 @@ export function aiControl(k, race, dt, rng = Math.random) {
 
   const look = Math.round((9 + Math.max(0, k.speed) * 0.5) / tr.step);
   const i = Math.max(0, k.hint);
-  const tgt = tr.samples[(i + look) % tr.N];
-  // en curva fuerte, cerrarse hacia el interior
-  const curv = tr.samples[(i + Math.round(look / 2)) % tr.N].curv;
+  const dir = k.aiDir || 1; // batalla: la mitad de los karts da vueltas en sentido contrario
+  const at = (j) => tr.samples[(((i + dir * j) % tr.N) + tr.N) % tr.N];
+  const tgt = at(look);
+  // en curva fuerte, cerrarse hacia el interior (curv con el signo del sentido de marcha)
+  const curv = at(Math.round(look / 2)).curv * dir;
   // curv>0 gira hacia el lado de lateral negativo (n = (-tz, tx)), así que el interior es -curv
-  const inner = -Math.max(-1, Math.min(1, curv * 2)) * (tr.half - 3);
+  const inner = -Math.max(-1, Math.min(1, curv * 2)) * (tr.half - 3) * dir;
   // el carril elegido se escala con el ancho de la pista allí (tramos estrechos o anchos)
   const lim = Math.max(1, (tgt.hw ?? tr.half) - 2.2);
   let off = Math.max(-lim, Math.min(lim, (k.aiOff * 0.5 + inner * 0.35) * (tgt.wm ?? 1)));
+  // batalla (o llevando la nube): ir a por el rival más cercano que tenga delante
+  const prey = race.mode === 'battle' || k.cloud > 0 ? nearestAhead(k, race, 45) : null;
+  if (prey) { const n = tr.nearest(prey.x, prey.z, prey.hint); off = Math.max(-lim, Math.min(lim, n.lateral)); }
   const dodge = dodgeObstacles(k, race, off);
   if (dodge) off = dodge.off;
   const tx = tgt.x + tgt.nx * off, tz = tgt.z + tgt.nz * off;
@@ -73,7 +78,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
 
   // ¿puede tomar la curva que viene con el giro disponible? si no, levantar o frenar
   let maxCurv = 0;
-  for (let j = 0; j <= look + 10; j += 3) maxCurv = Math.max(maxCurv, Math.abs(tr.samples[(i + j) % tr.N].curv));
+  for (let j = 0; j <= look + 10; j += 3) maxCurv = Math.max(maxCurv, Math.abs(at(j).curv));
   const need = (maxCurv / 15) * k.speed;
   const avail = k.stats.handling * (k.drift.dir ? 0.88 : 1 - 0.5 * Math.min(1, k.speed / 28));
   const hwHere = tr.samples[i % tr.N].hw ?? tr.half;
@@ -86,7 +91,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
   // derrape en curvas largas
   const sharp = Math.abs(curv);
   // derrapando hacia el borde interior: soltar para no salirse
-  const insideEdge = k.drift.dir !== 0 && Math.sign(k.lateral) === k.drift.dir && Math.abs(k.lateral) > hwHere - 2.5;
+  const insideEdge = k.drift.dir !== 0 && Math.sign(k.lateral * dir) === k.drift.dir && Math.abs(k.lateral) > hwHere - 2.5;
   if (insideEdge) ctrl.drift = false;
   else if (k.drift.dir !== 0) ctrl.drift = (sharp > 0.12 && Math.sign(-curv) === k.drift.dir) || (Math.abs(diff) > 0.25 && Math.sign(-diff) === k.drift.dir);
   else ctrl.drift = sharp > 0.28 && k.speed > 14 && Math.abs(diff) < 0.7 && rng() < 0.5 + k.skill * 0.4;
@@ -109,9 +114,10 @@ export function aiControl(k, race, dt, rng = Math.random) {
   if (k.item) {
     k.aiItemHold -= dt;
     if (k.aiItemHold <= 0) {
-      const behind = race.karts.some((o) => o !== k && o.progress < k.progress && k.progress - o.progress < 18);
-      const ahead = race.karts.some((o) => o !== k && o.progress > k.progress && o.progress - k.progress < 40);
-      const anyAhead = race.karts.some((o) => o !== k && o.progress > k.progress && !o.finished);
+      const battle = race.mode === 'battle';
+      const behind = battle ? !!nearestAhead(k, race, 18, -1) : race.karts.some((o) => o !== k && !o.out && o.progress < k.progress && k.progress - o.progress < 18);
+      const ahead = battle ? !!nearestAhead(k, race, 40) : race.karts.some((o) => o !== k && !o.out && o.progress > k.progress && o.progress - k.progress < 40);
+      const anyAhead = battle || race.karts.some((o) => o !== k && o.progress > k.progress && !o.finished);
       const it = k.item;
       let use = false, back = false;
       if (it === 'aceite') { use = behind || ahead || k.aiItemHold < -6; back = !ahead || behind; }
@@ -122,11 +128,25 @@ export function aiControl(k, race, dt, rng = Math.random) {
       else if (it === 'iman') use = race.karts.some((o) => o !== k && o.progress > k.progress && o.progress - k.progress < 60) || k.aiItemHold < -6;
       else if (it === 'fantasma') use = race.karts.some((o) => o.progress > k.progress && o.item) || behind || k.aiItemHold < -6;
       else if (it === 'cometa') use = !k.onRamp && !k.airborne;
+      else if (it === 'boomerang') { use = ahead || behind || k.aiItemHold < -5; back = !ahead && behind; }
+      else if (it === 'nube') use = !k.cloud;
       else use = true;
       if (use) { if (back) ctrl.itemBack = true; else ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }
     }
   }
   return ctrl;
+}
+
+/** Rival más cercano (no eliminado) delante (side = 1) o detrás (side = −1) a menos de maxD metros. */
+function nearestAhead(k, race, maxD, side = 1) {
+  const fx = Math.sin(k.heading) * side, fz = Math.cos(k.heading) * side;
+  let best = null, bd = maxD;
+  for (const o of race.karts) {
+    if (o === k || o.out || o.ghost > 0) continue;
+    const dx = o.x - k.x, dz = o.z - k.z, d = Math.hypot(dx, dz);
+    if (d < bd && (dx * fx + dz * fz) > d * 0.5) { bd = d; best = o; }
+  }
+  return best;
 }
 
 /** Ajuste suave de velocidad máxima para mantener la carrera reñida. */
