@@ -2,6 +2,14 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.19', date: '3 dic 2026', title: 'Estadísticas',
+    items: [
+      'Logros → pestaña 📊 Estadísticas: partidas, victorias, podios, % de victorias, copas, partidas y victorias online, objetos usados, golpes dados y recibidos, derrapes morados y más.',
+      '«Entre amigos»: tu víctima favorita y tu némesis (el jugador que más te ha dado). Solo cuentan los jugadores de verdad, no la IA.',
+      'Los golpes recibidos, objetos usados, victorias online y víctimas empiezan a contar desde esta versión.',
+    ],
+  },
+  {
     v: '0.18', date: '3 dic 2026', title: 'Clasificación de la copa',
     items: [
       'Copas (también online): tras cada carrera, debajo de los resultados sale la clasificación general ordenada por puntos, con ▲/▼ según cuántos puestos has subido o bajado.',

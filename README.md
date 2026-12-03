@@ -89,6 +89,7 @@ Los obstáculos de la Copa Trueno también te hacen trompo; con la cometa o el f
 
 - **⏱ Contrarreloj:** tú solo contra el reloj, con 3 turbos. Puedes correr contra el fantasma de tu mejor vuelta y, con cuenta, contra el del récord mundial. En cada vuelta ves si vas por delante o por detrás (±).
 - **🏆 Ranking:** los 20 mejores tiempos de cada circuito y quién ha ganado más monedas. Hace falta tener las cuentas activadas (sin ellas solo ves tus récords locales).
+- **📊 Estadísticas:** en Logros → Estadísticas ves tus victorias, podios, golpes dados y recibidos, objetos usados, tu víctima favorita y tu némesis entre tus amigos.
 - **🎯 Misiones:** 3 misiones nuevas cada día (fácil, media y difícil), como ganar una carrera, coger un atajo o hacer turbos de salida. Al completarlas cobras 60, 100 o 150 monedas.
 ## Cuentas y tienda
 

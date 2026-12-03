@@ -675,7 +675,11 @@ function handleEvents(race) {
 /** Logros a partir de los eventos de la carrera (solo los de los jugadores de este PC). */
 function achEvent(race, e, mine) {
   const byMe = e.by != null && e.by !== e.kart && humanIdx(e.by) >= 0;
-  if (byMe && e.type === 'hit') { achievements.bump('hits'); if (e.cause === 'boomerang') achievements.bump('boomerang'); }
+  if (byMe && e.type === 'hit') {
+    achievements.bump('hits'); if (e.cause === 'boomerang') achievements.bump('boomerang');
+    const v = race.karts.find((x) => x.id === e.kart);
+    if (v && (v.isPlayer || v.pid) && humanIdx(v.id) < 0) achievements.tally('victims', v.name); // solo jugadores de verdad
+  }
   if (byMe && e.type === 'balloon') achievements.bump('pops');
   if (!mine) return;
   const k = race.karts.find((x) => x.id === e.kart);
@@ -683,7 +687,14 @@ function achEvent(race, e, mine) {
     case 'miniturbo3': achievements.bump('ultra'); break;
     case 'trickBoost': achievements.bump('tricks'); break;
     case 'block': achievements.bump('blocks'); break;
-    case 'hit': if (k) k.achHit = true; break;
+    case 'hit': {
+      if (k) k.achHit = true;
+      achievements.bump('hitsTaken');
+      const a = e.by != null && e.by !== e.kart ? race.karts.find((x) => x.id === e.by) : null;
+      if (a && (a.isPlayer || a.pid) && humanIdx(a.id) < 0) achievements.tally('nemesis', a.name);
+      break;
+    }
+    case 'use': achievements.bump('itemsUsed'); break;
     case 'coin': achievements.bump('coins'); if (k && race.maxCoins && k.coins >= race.maxCoins) achievements.max('coinsFull', 1); break;
   }
   if (e.type === 'cloudPass' && e.from != null && humanIdx(e.from) >= 0) achievements.bump('cloudPass');
@@ -698,7 +709,7 @@ function achFinish(race) {
     const won = k.place === 1 || (standings(race)[0] === k);
     if (race.timeTrial) { if (k.finished) achievements.bump('cronos'); continue; }
     achievements.bump('races');
-    if (S.online) achievements.bump('online');
+    if (S.online) { achievements.bump('online'); if (won) achievements.bump('onlineWins'); }
     if (mode === 'personalizada') achievements.bump('customs');
     if (race.mode === 'survival' && won) achievements.bump('survivalWins');
     else if (race.mode === 'battle' && won) achievements.bump('battleWins');
@@ -1720,13 +1731,33 @@ function renderMissions(msg = '') {
 }
 $('btnMissions').onclick = () => { click(); renderMissions(); show('missions'); };
 // ---------- logros ----------
+let achTab = 'logros';
 function renderAch() {
+  $('achTabL').classList.toggle('sel', achTab === 'logros'); $('achTabS').classList.toggle('sel', achTab === 'stats');
+  if (achTab === 'stats') { renderStatsScr(); return; }
   $('achInfo').textContent = `${achievements.count()} de ${ACHIEVEMENTS.length} conseguidos · se guardan en este navegador`;
   $('achList').innerHTML = ACHIEVEMENTS.map((a) => {
     const got = !!achievements.done[a.id], p = achievements.progress(a), n = Math.min(a.goal, achievements.stats[a.stat] || 0);
     return `<div class="ach ${got ? 'done' : 'lock'}"><div class="ai">${a.icon}</div><div style="flex:1"><b>${a.name}</b><small>${a.desc} · ${a.coins} 🪙</small>` +
       (got ? '' : `<div class="prog"><i style="width:${(p * 100).toFixed(0)}%"></i></div><small>${n}/${a.goal}</small>`) + '</div></div>';
   }).join('');
+}
+/** Estadísticas del jugador (se guardan en este navegador, junto a los logros). */
+function renderStatsScr() {
+  const st = achievements.stats, n = (k) => st[k] || 0;
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + ' %' : '—');
+  const vic = achievements.top('victims'), nem = achievements.top('nemesis');
+  const races = n('races');
+  const groups = [
+    ['🏁 Carreras', [['Partidas terminadas', races], ['Victorias', n('wins')], ['Podios (top 3)', n('podiums')], ['% de victorias', pct(n('wins'), races)], ['Copas ganadas', n('cups')], ['Supervivencias ganadas', n('survivalWins')], ['Batallas ganadas', n('battleWins')]]],
+    ['🌍 Online', [['Partidas online', n('online')], ['Victorias online', n('onlineWins')], ['% de victorias online', pct(n('onlineWins'), n('online'))], ['Mensajes de chat', n('chat')]]],
+    ['🎯 Objetos y golpes', [['Objetos usados', n('itemsUsed')], ['Golpes dados', n('hits')], ['Golpes recibidos', n('hitsTaken')], ['Ataques parados con escudo', n('blocks')], ['Globos reventados', n('pops')], ['Aciertos con boomerang', n('boomerang')]]],
+    ['😈 Entre amigos', [['Tu víctima favorita', vic ? `${vic[0]} (${vic[1]})` : '—'], ['Tu némesis (quien más te da)', nem ? `${nem[0]} (${nem[1]})` : '—']]],
+    ['🏎️ Pilotaje', [['Derrapes morados', n('ultra')], ['Trucos en rampa', n('tricks')], ['Monedas recogidas', n('coins')], ['Contrarrelojes', n('cronos')]]],
+  ];
+  $('achInfo').textContent = 'Se guardan en este navegador. «Entre amigos» solo cuenta a jugadores de verdad (no a la IA).';
+  $('achList').innerHTML = groups.map(([t, rows]) => `<div class="stgrp"><h3>${t}</h3>` +
+    rows.map(([k, v]) => `<div class="strow"><span>${k}</span><b>${escapeHtml(String(v))}</b></div>`).join('') + '</div>').join('');
 }
 function updateAchBadge() { const n = achievements.count(); $('achBadge').textContent = n ? `${n}/${ACHIEVEMENTS.length}` : ''; }
 let achQueue = [], achBusy = false;
@@ -1742,7 +1773,9 @@ achievements.onUnlock((a) => {
   achQueue.push(a); achToast(); updateAchBadge();
   if (a.coins) account.award(a.coins).catch(() => {});
 });
-$('btnAch').onclick = () => { click(); renderAch(); show('achScr'); };
+$('btnAch').onclick = () => { click(); achTab = 'logros'; renderAch(); show('achScr'); };
+$('achTabL').onclick = () => { click(); achTab = 'logros'; renderAch(); };
+$('achTabS').onclick = () => { click(); achTab = 'stats'; renderAch(); };
 $('btnAchBack').onclick = () => { click(); show('title'); };
 updateAchBadge();
 $('btnMisBack').onclick = () => { click(); show('title'); };

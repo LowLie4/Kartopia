@@ -40,6 +40,18 @@ export class Achievements {
   onUnlock(fn) { this.listeners.push(fn); }
   /** Suma n a un contador. */
   bump(stat, n = 1) { this.stats[stat] = (this.stats[stat] || 0) + n; this.check(stat); }
+  /** Cuenta por nombre (p. ej. a quién has golpeado): stats[map][name]++. */
+  tally(map, name) {
+    if (!name) return;
+    const m = (this.stats[map] && typeof this.stats[map] === 'object') ? this.stats[map] : (this.stats[map] = {});
+    m[name] = (m[name] || 0) + 1; this.save();
+  }
+  /** El nombre con más cuenta en stats[map] y cuántas veces: [nombre, n] o null. */
+  top(map) {
+    const m = this.stats[map]; if (!m || typeof m !== 'object') return null;
+    let best = null; for (const [k, v] of Object.entries(m)) if (!best || v > best[1]) best = [k, v];
+    return best;
+  }
   /** Guarda el máximo de un contador. */
   max(stat, v) { if (v > (this.stats[stat] || 0)) { this.stats[stat] = v; this.check(stat); } }
   check(stat) {

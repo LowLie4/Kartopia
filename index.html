@@ -76,6 +76,13 @@
   .achtoast.on { transform:translate(-50%, 0); }
   .achtoast .ai { font-size:34px; }
   .achtoast small { display:block; font-weight:700; font-size:13px; opacity:.8; }
+  .achtabs { display:flex; gap:8px; justify-content:center; margin:0 0 8px; }
+  .achtab { font:inherit; font-weight:900; font-size:15px; padding:6px 16px; border-radius:999px; border:2px solid #ffffff40; background:#ffffff10; color:#fff; cursor:pointer; }
+  .achtab.sel { background:#ffd23f; color:#14102a; border-color:#ffd23f; }
+  .stgrp { background:#ffffff10; border:2px solid #ffffff22; border-radius:14px; padding:10px 12px; }
+  .stgrp h3 { margin:0 0 6px; font-size:16px; }
+  .strow { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-weight:700; font-size:14px; border-bottom:1px solid #ffffff12; }
+  .strow b { color:var(--yellow); text-align:right; }
   .achgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; max-height:60vh; overflow-y:auto; padding:2px; }
   .ach { display:flex; gap:10px; align-items:center; background:#ffffff10; border:2px solid #ffffff22; border-radius:14px; padding:10px; }
   .ach .ai { font-size:32px; width:42px; text-align:center; }
@@ -718,6 +725,7 @@
 <div id="achScr" class="screen bgfx">
   <div class="panel" style="width:min(820px,95vw)">
     <h2 class="big" style="font-size:36px;margin:0 0 4px" data-ico="medal">LOGROS</h2>
+    <div class="achtabs"><button class="achtab" id="achTabL">🏅 Logros</button><button class="achtab" id="achTabS">📊 Estadísticas</button></div>
     <div class="note" id="achInfo" style="margin:0 0 10px"></div>
     <div class="achgrid" id="achList"></div>
     <div class="row" style="justify-content:flex-start"><button class="btn ghost" id="btnAchBack" data-ico="back">Volver</button></div>

@@ -741,3 +741,15 @@ test('battle: AI karts pop balloons in an arena and the match ends with a winner
   assert.ok(popped >= 4, `balloons popped ${popped}`);
   assert.ok(!order[0].out && order[0].balloons >= order[1].balloons);
 });
+
+test('stats: tally counts by name and top returns the most frequent', async () => {
+  const { Achievements } = await import('../js/achievements.js');
+  const mem = new Map(); const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const a = new Achievements(store);
+  assert.equal(a.top('victims'), null);
+  a.tally('victims', 'Ana'); a.tally('victims', 'Leo'); a.tally('victims', 'Ana');
+  assert.deepEqual(a.top('victims'), ['Ana', 2]);
+  const b = new Achievements(store); // se guarda
+  assert.deepEqual(b.top('victims'), ['Ana', 2]);
+  b.bump('hits'); assert.equal(b.stats.hits, 1);
+});
