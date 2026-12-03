@@ -4,7 +4,7 @@ export const CHANGELOG = [
   {
     v: '0.33', date: '3 dic 2026', title: 'Globos bien inclinados',
     items: [
-      'Batalla de globos: los globos se inclinaban hacia la cámara y tapaban al piloto; ahora se inclinan hacia delante.',
+      'Batalla de globos: los globos de los lados se inclinaban hacia dentro (hacia el del medio). Ahora los tres hilos salen del mismo punto y los globos se abren en abanico hacia fuera.',
     ],
   },
   {

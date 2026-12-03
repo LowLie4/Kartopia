@@ -1098,7 +1098,8 @@ export class GameRenderer {
           const ball = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10), new THREE.MeshStandardMaterial({ color: col[i], roughness: 0.25, metalness: 0.1, emissive: col[i], emissiveIntensity: 0.15 }));
           ball.scale.y = 1.2; ball.position.y = 0.9;
           const str = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2), std(0xffffff)); str.position.y = 0.1;
-          b.add(ball, str); b.position.set((i - 1) * 0.5, 2.1, -1.5); b.rotation.z = (i - 1) * 0.3; b.scale.setScalar(0.55);
+          // los tres hilos salen del mismo punto y los globos se abren en abanico hacia fuera (rotation.z > 0 inclina hacia −x)
+          b.add(ball, str); b.position.set(0, 2.1, -1.5); b.rotation.z = -(i - 1) * 0.45; b.scale.setScalar(0.55);
           u.balloons.add(b);
         }
         m.add(u.balloons);
@@ -1109,7 +1110,7 @@ export class GameRenderer {
           const on = i < (k.balloons || 0);
           if (b.visible && !on) for (let j = 0; j < 14; j++) P.emit(k.x, k.y + 2.4, k.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0xffffff, 0.4);
           b.visible = on;
-          b.rotation.x = Math.sin(this.time * 3 + i) * 0.1 + 0.12 + Math.min(0.3, Math.abs(k.speed) * 0.01); // hacia delante (lejos de la cámara), no encima de ella
+          b.rotation.x = Math.sin(this.time * 3 + i) * 0.12 - Math.min(0.5, Math.abs(k.speed) * 0.012);
         });
       }
       u.blob.position.y = 0.03 - k.y;
