@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.34', date: '3 dic 2026', title: 'Selector de piloto más cómodo',
+    items: [
+      'Piloto y kart: personajes, karts, ruedas y colores ya no van en un carrusel horizontal con flechas. Ahora es una lista vertical que ocupa todo el panel y se baja con la rueda del ratón (también en la sala online).',
+      'El precio de lo que aún no tienes va debajo del nombre y se ve entero (antes se montaba encima del dibujo).',
+    ],
+  },
+  {
     v: '0.33', date: '3 dic 2026', title: 'Globos bien inclinados',
     items: [
       'Batalla de globos: los globos de los lados se inclinaban hacia dentro (hacia el del medio). Ahora los tres hilos salen del mismo punto y los globos se abren en abanico hacia fuera.',

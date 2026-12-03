@@ -104,7 +104,7 @@ const GTABS = [['c', 'Personaje', 'user'], ['k', 'Kart', 'kart'], ['w', 'Ruedas'
  * Selector de combinación con pestañas. state = {tab}; onChange(build) se llama con la nueva combinación.
  */
 function renderGarage(tabsEl, gridEl, build, state, onChange, locked = false) {
-  const keep = gridEl.dataset.tab === state.tab ? gridEl.scrollLeft : null; // al elegir, el carrusel no vuelve al principio
+  const keep = gridEl.dataset.tab === state.tab ? gridEl.scrollTop : null; // al elegir, la lista no vuelve al principio
   tabsEl.innerHTML = ''; gridEl.innerHTML = '';
   for (const [id, name, ic] of GTABS) {
     const t = document.createElement('div'); t.className = 'gtab' + (state.tab === id ? ' sel' : ''); t.innerHTML = ICONS[ic]; t.append(name);
@@ -146,32 +146,17 @@ function renderGarage(tabsEl, gridEl, build, state, onChange, locked = false) {
   });
   carouselAfterRender(gridEl, keep, state.tab);
 }
-/** Carrusel de 2 filas con flechas (si la rejilla está dentro de un .carousel). */
+/** Lista vertical con scroll (si la rejilla está dentro de un .carousel): conserva la posición o centra lo elegido. */
 function carouselAfterRender(grid, keep, tab) {
-  const car = grid.parentElement;
-  if (!car?.classList.contains('carousel')) return;
-  if (!car._arrows) {
-    const mk = (cls, ic, dir) => {
-      const a = document.createElement('div'); a.className = 'arr ' + cls; a.innerHTML = ICONS[ic];
-      a.onclick = () => { click(); grid.scrollBy({ left: dir * grid.clientWidth * 0.75, behavior: 'smooth' }); };
-      car.appendChild(a); return a;
-    };
-    car._arrows = [mk('l', 'chevL', -1), mk('r', 'chevR', 1)];
-    grid.addEventListener('scroll', () => updateArrows(grid), { passive: true });
-    window.addEventListener('resize', () => updateArrows(grid));
-  }
+  if (!grid.parentElement?.classList.contains('carousel')) return;
   grid.dataset.tab = tab;
   grid.style.scrollBehavior = 'auto';
-  if (keep != null) grid.scrollLeft = keep;
-  else { const sel = grid.querySelector('.sel'); grid.scrollLeft = sel ? Math.max(0, sel.offsetLeft - grid.clientWidth / 2 + sel.offsetWidth / 2) : 0; }
+  if (keep != null) grid.scrollTop = keep;
+  else {
+    // la lista puede estar oculta (otro paso del menú): se centra en cuanto se vea
+    requestAnimationFrame(() => { const sel = grid.querySelector('.sel'); grid.scrollTop = sel ? Math.max(0, sel.offsetTop - grid.clientHeight / 2 + sel.offsetHeight / 2) : 0; });
+  }
   grid.style.scrollBehavior = '';
-  requestAnimationFrame(() => updateArrows(grid));
-}
-function updateArrows(grid) {
-  const [l, r] = grid.parentElement._arrows || [];
-  if (!l) return;
-  l.classList.toggle('off', grid.scrollLeft < 4);
-  r.classList.toggle('off', grid.scrollLeft + grid.clientWidth > grid.scrollWidth - 4);
 }
 /** Comprar desde el garaje: primer clic pide confirmación, el segundo compra. */
 function buyInGarage(d, gridEl, key, onPick) {
