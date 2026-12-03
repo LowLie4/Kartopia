@@ -100,6 +100,8 @@ Los obstáculos de la Copa Trueno también te hacen trompo; con la cometa o el f
 
 Cada carrera da monedas (menos que antes, para que cueste más desbloquearlo todo): según tu puesto, las monedas que cojas en pista, la dificultad, el bonus online y el puesto final de la copa. Con ellas desbloqueas en la **🛒 Tienda** personajes, karts, ruedas y colores. Al empezar tienes 4 personajes, 2 karts, 2 ruedas y 4 colores, más 300 monedas.
 
+Con la sesión iniciada, los **logros y estadísticas** también se guardan en tu cuenta: al entrar desde otro navegador se juntan con los que tengas ahí (de cada cosa se queda lo mayor) y los logros ya cobrados no se vuelven a cobrar.
+
 
 ## Probar en local
 

@@ -851,3 +851,20 @@ test('survival: item position only counts the karts still in, so the last alive 
   assert.ok(got.has('cometa') || got.has('rayo'), [...got].join(','));
   assert.ok(!got.has('monedas') && !got.has('escudo'), [...got].join(','));
 });
+
+test('achievements: merging with the account keeps the max of everything and reports what is missing upstream', async () => {
+  const { Achievements } = await import('../js/achievements.js');
+  const mem = new Map(); const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const a = new Achievements(store);
+  const unlocked = []; a.onUnlock((x) => unlocked.push(x.id));
+  a.stats = { wins: 2, hits: 10, victims: { Ana: 3 } }; a.done = { win1: 500 };
+  const more = a.merge({ stats: { wins: 5, races: 20, victims: { Ana: 1, Leo: 4 } }, done: { win1: 900, cup: 100 } });
+  assert.equal(more, true, 'hits y Ana=3 solo están aquí');
+  assert.deepEqual(a.stats, { wins: 5, hits: 10, races: 20, victims: { Ana: 3, Leo: 4 } });
+  assert.deepEqual(a.done, { win1: 500, cup: 100 });
+  assert.deepEqual(unlocked, [], 'mezclar no vuelve a cobrar logros');
+  a.bump('wins'); // el logro de 1 victoria ya está: no se repite
+  assert.ok(!unlocked.includes('win1'));
+  assert.equal(a.merge(a.export()), false);
+  assert.equal(a.merge(null), false);
+});

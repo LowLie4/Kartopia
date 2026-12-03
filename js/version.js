@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.26', date: '3 dic 2026', title: 'Logros en la cuenta',
+    items: [
+      'Con la sesión iniciada, tus logros y estadísticas se guardan en tu cuenta y los recuperas en cualquier navegador.',
+      'Al entrar, se juntan los del navegador con los de la cuenta (de cada cosa se queda lo mayor): no se pierde nada y los logros ya cobrados no se vuelven a cobrar.',
+    ],
+  },
+  {
     v: '0.25', date: '3 dic 2026', title: 'Arreglos de supervivencia y monedas',
     items: [
       'Monedas: ya no sale «has terminado demasiado rápido». El servidor solo acepta un premio cada 30 s, y al acabar la partida a veces llegaba antes el de un logro; ahora los premios seguidos se juntan y se suman en cuanto se puede (verás cuántos segundos faltan).',

@@ -36,8 +36,45 @@ export class Achievements {
     this.listeners = [];
     try { const v = JSON.parse(store?.getItem(KEY)); if (v) { this.stats = v.stats || {}; this.done = v.done || {}; } } catch { /* sin almacenamiento */ }
   }
-  save() { try { this.store?.setItem(KEY, JSON.stringify({ stats: this.stats, done: this.done })); } catch { /* lleno o bloqueado */ } }
+  save() {
+    try { this.store?.setItem(KEY, JSON.stringify({ stats: this.stats, done: this.done })); } catch { /* lleno o bloqueado */ }
+    for (const fn of this.saveListeners || []) fn();
+  }
   onUnlock(fn) { this.listeners.push(fn); }
+  /** Avisa cada vez que cambian (para subirlos a la cuenta). */
+  onSave(fn) { (this.saveListeners ||= []).push(fn); }
+  /** Copia para guardar en la cuenta. */
+  export() { return { stats: this.stats, done: this.done }; }
+  /**
+   * Mezcla los de la cuenta con los de este navegador sin perder nada: de cada contador, el mayor; de cada
+   * logro conseguido, la fecha más antigua. Los logros que ya estaban conseguidos en la cuenta no se vuelven a cobrar.
+   * Devuelve true si este navegador tenía algo que la cuenta no (hay que subirlo).
+   */
+  merge(data) {
+    if (!data || typeof data !== 'object') return false;
+    let localHasMore = false;
+    const num = (v) => (Number.isFinite(v) ? v : 0);
+    const S = data.stats && typeof data.stats === 'object' ? data.stats : {};
+    for (const k of new Set([...Object.keys(S), ...Object.keys(this.stats)])) {
+      const a = this.stats[k], b = S[k];
+      if (a && typeof a === 'object' || b && typeof b === 'object') { // recuentos por nombre (víctimas…)
+        const m = {}, A = a && typeof a === 'object' ? a : {}, B = b && typeof b === 'object' ? b : {};
+        for (const n of new Set([...Object.keys(A), ...Object.keys(B)])) { m[n] = Math.max(num(A[n]), num(B[n])); if (num(A[n]) > num(B[n])) localHasMore = true; }
+        this.stats[k] = m;
+      } else {
+        if (num(a) > num(b)) localHasMore = true;
+        this.stats[k] = Math.max(num(a), num(b));
+      }
+    }
+    const D = data.done && typeof data.done === 'object' ? data.done : {};
+    for (const id of new Set([...Object.keys(D), ...Object.keys(this.done)])) {
+      if (this.done[id] && !D[id]) localHasMore = true;
+      const t = [this.done[id], D[id]].filter((x) => Number.isFinite(x));
+      if (t.length) this.done[id] = Math.min(...t);
+    }
+    try { this.store?.setItem(KEY, JSON.stringify({ stats: this.stats, done: this.done })); } catch { /* lleno o bloqueado */ }
+    return localHasMore;
+  }
   /** Suma n a un contador. */
   bump(stat, n = 1) { this.stats[stat] = (this.stats[stat] || 0) + n; this.check(stat); }
   /** Cuenta por nombre (p. ej. a quién has golpeado): stats[map][name]++. */

@@ -16,6 +16,8 @@ create table if not exists public.profiles (
 -- columnas añadidas en versiones posteriores (por si la tabla ya existía)
 alter table public.profiles add column if not exists total_earned integer not null default 0;
 alter table public.profiles add column if not exists missions jsonb not null default '[]'::jsonb;
+-- logros y estadísticas ({ stats, done }); el navegador los mezcla con los suyos y los sube con save_achievements
+alter table public.profiles add column if not exists achievements jsonb not null default '{}'::jsonb;
 
 alter table public.profiles enable row level security;
 -- Cada jugador solo puede LEER su propio perfil. Nadie puede escribirlo directamente:
@@ -89,7 +91,19 @@ begin
                                'Piloto'), 16))
     returning * into p;
   end if;
-  return json_build_object('name', p.name, 'coins', p.coins, 'owned', p.owned, 'missions', p.missions);
+  return json_build_object('name', p.name, 'coins', p.coins, 'owned', p.owned, 'missions', p.missions, 'achievements', p.achievements);
+end $$;
+
+-- Guarda los logros y estadísticas del jugador (ya mezclados en el navegador con los del servidor).
+-- No dan monedas: las monedas de los logros pasan por award_coins, con sus límites.
+create or replace function public.save_achievements(p_data jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'not logged in'; end if;
+  if p_data is null or jsonb_typeof(p_data) <> 'object' or length(p_data::text) > 30000 then raise exception 'bad data'; end if;
+  update public.profiles set achievements = p_data where id = uid;
 end $$;
 
 -- Compra un objeto: el precio lo pone el servidor, no el navegador.
@@ -240,6 +254,8 @@ revoke all on function public.submit_record(text, integer, jsonb, jsonb) from pu
 revoke all on function public.claim_mission(text, integer) from public, anon;
 grant execute on function public.submit_record(text, integer, jsonb, jsonb) to authenticated;
 grant execute on function public.claim_mission(text, integer) to authenticated;
+revoke all on function public.save_achievements(jsonb) from public, anon;
+grant execute on function public.save_achievements(jsonb) to authenticated;
 -- los rankings y el fantasma del récord se pueden ver sin cuenta
 grant execute on function public.get_ranking(text) to anon, authenticated;
 grant execute on function public.get_ghost(text)   to anon, authenticated;

@@ -1876,7 +1876,7 @@ let achTab = 'logros';
 function renderAch() {
   $('achTabL').classList.toggle('sel', achTab === 'logros'); $('achTabS').classList.toggle('sel', achTab === 'stats');
   if (achTab === 'stats') { renderStatsScr(); return; }
-  $('achInfo').textContent = `${achievements.count()} de ${ACHIEVEMENTS.length} conseguidos · se guardan en este navegador`;
+  $('achInfo').textContent = `${achievements.count()} de ${ACHIEVEMENTS.length} conseguidos · ${account.loggedIn ? 'se guardan en tu cuenta' : 'se guardan en este navegador (inicia sesión para guardarlos en tu cuenta)'}`;
   $('achList').innerHTML = ACHIEVEMENTS.map((a) => {
     const got = !!achievements.done[a.id], p = achievements.progress(a), n = Math.min(a.goal, achievements.stats[a.stat] || 0);
     return `<div class="ach ${got ? 'done' : 'lock'}"><div class="ai">${a.icon}</div><div style="flex:1"><b>${a.name}</b><small>${a.desc} · ${a.coins} 🪙</small>` +
@@ -1896,7 +1896,7 @@ function renderStatsScr() {
     ['😈 Entre amigos', [['Tu víctima favorita', vic ? `${vic[0]} (${vic[1]})` : '—'], ['Tu némesis (quien más te da)', nem ? `${nem[0]} (${nem[1]})` : '—']]],
     ['🏎️ Pilotaje', [['Derrapes morados', n('ultra')], ['Trucos en rampa', n('tricks')], ['Monedas recogidas', n('coins')], ['Contrarrelojes', n('cronos')]]],
   ];
-  $('achInfo').textContent = 'Se guardan en este navegador. «Entre amigos» solo cuenta a jugadores de verdad (no a la IA).';
+  $('achInfo').textContent = (account.loggedIn ? 'Se guardan en tu cuenta.' : 'Se guardan en este navegador (inicia sesión para guardarlas en tu cuenta).') + ' «Entre amigos» solo cuenta a jugadores de verdad (no a la IA).';
   $('achList').innerHTML = groups.map(([t, rows]) => `<div class="stgrp"><h3>${t}</h3>` +
     rows.map(([k, v]) => `<div class="strow"><span>${k}</span><b>${escapeHtml(String(v))}</b></div>`).join('') + '</div>').join('');
 }
@@ -2107,7 +2107,8 @@ function updateAcct() {
 account.onChange(() => {
   // al cambiar de cuenta, lo que no tengas desbloqueado vuelve a una pieza tuya
   fixOwnedBuilds();
-  updateAcct(); updateMissionBadge();
+  updateAcct(); updateMissionBadge(); updateAchBadge(); // los logros pueden llegar de la cuenta
+  if (S.screen === 'achScr') renderAch();
   if (S.screen === 'shop') renderShop();
   if (S.screen === 'account') renderAccount();
 });

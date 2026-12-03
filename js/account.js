@@ -3,6 +3,7 @@
 // - Con sesión iniciada: el monedero vive en la base de datos (Supabase) y se usa desde cualquier PC.
 //   Comprar y sumar monedas se hace con funciones del servidor (buy_item / award_coins), que comprueban precios y límites.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { achievements } from './achievements.js';
 import { STARTER, START_COINS, priceOf } from './shop.js';
 
 const LS_WALLET = 'kartopia.wallet', LS_SESSION = 'kartopia.session';
@@ -96,7 +97,28 @@ class Account {
     if (!p) return;
     this.user = { name: p.name }; this.coins = p.coins | 0; this.owned = new Set(p.owned || []);
     if (Array.isArray(p.missions)) this.claimed = new Set(p.missions);
+    // logros de la cuenta (solo vienen en get_profile): se mezclan con los de este navegador
+    if (p.achievements && typeof p.achievements === 'object' && achievements.merge(p.achievements)) this.queueAchSave(0);
     this.emit();
+  }
+
+  /** Sube los logros a la cuenta (agrupando los cambios seguidos). */
+  queueAchSave(delay = 8000) {
+    if (!this.loggedIn) return;
+    if (this._achSaving) { this._achDirty = true; return; }
+    clearTimeout(this._achT);
+    this._achT = setTimeout(() => this.saveAchievements(), delay);
+  }
+  async saveAchievements() {
+    if (!this.loggedIn) return;
+    this._achSaving = true;
+    try {
+      // por si otro navegador ha subido algo mientras tanto: mezclar antes de guardar
+      const p = await this.api('/rest/v1/rpc/get_profile', {});
+      if (p?.achievements) achievements.merge(p.achievements);
+      await this.api('/rest/v1/rpc/save_achievements', { p_data: achievements.export() });
+    } catch (e) { console.warn('logros: no se pudieron guardar en la cuenta', e.message); }
+    finally { this._achSaving = false; if (this._achDirty) { this._achDirty = false; this.queueAchSave(); } }
   }
 
   /** Al cargar la página: recupera la sesión guardada, si la hay. */
@@ -127,6 +149,7 @@ class Account {
   }
 
   logout() {
+    clearTimeout(this._achT);
     this.session = null; this.user = null; store.set(LS_SESSION, null);
     this.loadLocal(); this.emit();
   }
@@ -204,3 +227,5 @@ class Account {
 }
 
 export const account = new Account();
+// cada cambio en los logros se sube a la cuenta (si hay sesión)
+achievements.onSave(() => account.queueAchSave());
