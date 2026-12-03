@@ -2,6 +2,16 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.30', date: '3 dic 2026', title: 'Dos arenas nuevas y menos locura',
+    items: [
+      'Arenas nuevas, algo más grandes que la Gran Explanada: Lago Glaciar (hielo, pinos nevados, bloques de hielo y una isla en el centro) y Cañón Dorado (desierto, la más grande, con mesetas que parten el mapa en pasillos). Sirven para los 4 modos de la explanada y para la batalla de globos.',
+      'Corona, caza de monedas, infección y bomba: la mitad de cajas de objetos (2 por fila) y tardan más en volver a salir (7 s).',
+      'Caza de monedas: las monedas del suelo tardan más en volver (14 s).',
+      'Caza de monedas: cada kart lleva sus monedas apiladas encima (hasta 30), así ves de un vistazo quién va ganando.',
+      'Caza de monedas: cuantas más llevas, más pierdes con un golpe: 3, y una más por cada 5 que tengas (como mucho 10).',
+    ],
+  },
+  {
     v: '0.29', date: '3 dic 2026', title: 'Infectados que se ven de lejos',
     items: [
       'Infección: los infectados se vuelven verdes de arriba abajo (kart y piloto, con un brillo que late), llevan un aura verde, un anillo brillante en el suelo y un virus flotando encima, y van soltando chispas verdes.',

@@ -79,7 +79,7 @@ export function surfaceMaterial(kind) {
 export const surfaceAt = (track, k) => { const z = track.zones[track.samples[k].zone]; return (z && z.surface) || ''; };
 export const zoneAtK = (track, k) => track.zones[track.samples[mod(k, track.N)].zone] || null;
 /** ¿Se puede poner decorado periódico del tema junto al tramo k? (en túneles y puentes no) */
-export const sideFree = (track, k) => { const z = zoneAtK(track, k); return !z || (!z.tunnel && !z.bridge && !z.ownSides); };
+export const sideFree = (track, k) => { if (track.open) return false; /* explanada: no hay «lado de dentro» */ const z = zoneAtK(track, k); return !z || (!z.tunnel && !z.bridge && !z.ownSides); };
 
 // ---------- puentes: el suelo tiene un hueco (cauce) bajo el tramo ----------
 /** Rectángulos de cauce bajo cada puente: {c:[x,z], t:[tx,tz], n:[nx,nz], hl, e1, e2, zone}. */

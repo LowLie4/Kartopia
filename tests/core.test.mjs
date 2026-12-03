@@ -932,19 +932,24 @@ test('crown: pick it up, score while holding it, drop it when hit, stolen by con
 });
 
 test('coin hunt: arena coins add score, hits drop coins that others can pick up, most coins wins', async () => {
-  const { COIN_DROP, RULE_TIME } = await import('../js/race.js');
+  const { coinDropFor, RULE_TIME, RULE_BOX_LANES } = await import('../js/race.js');
   const race = arenaRace('monedas');
   assert.ok(race.coins.length > 20 && race.maxCoins === 0);
   const [a, b] = race.karts;
   const c = race.coins[0]; a.x = c.x; a.z = c.z; tick(race, 1 / 60);
   assert.equal(a.score, 1); assert.ok(!c.active);
   assert.equal(a.coins, 0, 'no cuenta como monedas de velocidad');
-  a.score = 5; hitKart(race, a, 'misil', b.id);
-  assert.equal(a.score, 5 - COIN_DROP); assert.equal(race.drops.length, COIN_DROP);
+  // menos cajas que en la batalla de globos
+  assert.equal(race.boxes.length, race.track.itemRows.length * RULE_BOX_LANES.length);
+  // cuantas más llevas, más sueltas
+  assert.deepEqual([0, 2, 3, 5, 10, 20, 100].map(coinDropFor), [0, 2, 3, 4, 5, 7, 10]);
+  a.score = 10; hitKart(race, a, 'misil', b.id);
+  const lost = coinDropFor(10);
+  assert.equal(a.score, 10 - lost); assert.equal(race.drops.length, lost);
   for (const d of race.drops) assert.ok(Math.hypot(d.x, d.z) < race.track.outerR);
   // se pueden coger pasado un momento
   b.x = race.drops[0].x; b.z = race.drops[0].z; tick(race, 1);
-  assert.ok(b.score >= 1 && race.drops.length < COIN_DROP);
+  assert.ok(b.score >= 1 && race.drops.length < lost);
   race.modeT = 0.01; tick(race, 0.05);
   assert.ok(race.phase === 'ending' || race.phase === 'finished');
   assert.equal(standings(race)[0], a.score > b.score ? a : b);
@@ -1000,8 +1005,9 @@ test('hot bomb: appears after a moment, passes by contact (no instant pass back)
 });
 
 test('open arena: AI plays every rule to the end with a winner and never crosses the wall or a rock', () => {
-  const t = buildTrack(ARENAS.explanada);
-  for (const rule of ['globos', 'corona', 'monedas', 'infeccion', 'bomba']) {
+  const games = [['explanada', 'globos'], ['explanada', 'corona'], ['glaciar', 'monedas'], ['canon', 'infeccion'], ['glaciar', 'bomba'], ['canon', 'corona']];
+  for (const [aid, rule] of games) {
+    const t = buildTrack(ARENAS[aid]);
     const r = rng(21);
     const race = createRace(t, racersN(8), r, { mode: 'battle', rule });
     const c = new Map(); let n = 0;
@@ -1018,5 +1024,22 @@ test('open arena: AI plays every rule to the end with a winner and never crosses
     assert.ok(!order[0].out, rule);
     if (rule === 'corona' || rule === 'monedas') assert.ok(order[0].score > 0 && order[0].score >= order[1].score, rule);
     if (rule === 'bomba') assert.equal(race.karts.filter((k) => !k.out).length, 1);
+  }
+});
+
+test('open arenas: bigger new ones, nothing (boxes, pads, coins, spawns) on top of a rock', async () => {
+  const { OPEN_ARENAS, OPEN_ORDER, ARENA_ORDER } = await import('../js/track.js');
+  const base = buildTrack(OPEN_ARENAS.explanada).outerR;
+  for (const id of OPEN_ORDER) {
+    assert.ok(ARENA_ORDER.includes(id));
+    const t = buildTrack(OPEN_ARENAS[id]);
+    if (id !== 'explanada') assert.ok(t.outerR > base, id);
+    for (const rule of ['globos', 'corona']) {
+      const race = createRace(t, racersN(8), rng(2), { mode: 'battle', rule });
+      for (const b of race.boxes) for (const o of t.solids) assert.ok(Math.hypot(b.x - o.x, b.z - o.z) > o.r + 2.4, `${id}: caja en roca`);
+      for (const k of race.karts) for (const o of t.solids) assert.ok(Math.hypot(k.x - o.x, k.z - o.z) > o.r + 2.5, `${id}: salida en roca`);
+    }
+    for (const b of t.boostPads) { const p = t.sampleAt(b.s); for (const o of t.solids) assert.ok(Math.hypot(p.x + p.nx * b.lat - o.x, p.z + p.nz * b.lat - o.z) > o.r + 3, `${id}: turbo en roca`); }
+    for (const c of t.coins) assert.ok(Math.hypot(c.x, c.z) < t.outerR - 3);
   }
 });

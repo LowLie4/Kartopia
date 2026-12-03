@@ -1330,7 +1330,7 @@ export class GameRenderer {
     const scene = this.scene, R = track.half + track.radius; // borde de la pista (antes del bordillo)
     const ft = tex.dirt.clone(); ft.needsUpdate = true; ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(R / 6, R / 6);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.2, 72).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ map: ft, color: 0xe8c99a, roughness: 1 }));
+      new THREE.MeshStandardMaterial({ map: ft, color: track.def.floor ?? 0xe8c99a, roughness: track.def.theme === 'navidad' ? 0.35 : 1, metalness: track.def.theme === 'navidad' ? 0.15 : 0 }));
     floor.position.y = 0.02; floor.receiveShadow = true; scene.add(floor);
     const lineM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
     for (const [r0, r1] of [[6, 6.6], [R * 0.48, R * 0.48 + 0.6], [R - 3, R - 2.4]]) {
@@ -1338,8 +1338,10 @@ export class GameRenderer {
       ring.position.y = 0.04; scene.add(ring);
     }
     const rockG = new THREE.DodecahedronGeometry(1, 0);
-    const rockM = new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 1, flatShading: true });
-    const rockM2 = new THREE.MeshStandardMaterial({ color: 0x6f6355, roughness: 1, flatShading: true });
+    // rocas (o bloques de hielo en el lago) del color de cada arena
+    const [rc1, rc2] = track.def.rock || [0x8a7a68, 0x6f6355], ice = track.def.theme === 'navidad';
+    const rockM = new THREE.MeshStandardMaterial({ color: rc1, roughness: ice ? 0.15 : 1, metalness: ice ? 0.1 : 0, flatShading: true, ...(ice ? { emissive: 0x4a90c0, emissiveIntensity: 0.25 } : {}) });
+    const rockM2 = new THREE.MeshStandardMaterial({ color: rc2, roughness: ice ? 0.2 : 1, flatShading: true });
     track.solids.forEach((o, i) => {
       const g = new THREE.Group();
       const a = new THREE.Mesh(rockG, rockM); a.scale.set(o.r * 1.05, o.r * 1.1, o.r * 1.05); a.position.y = o.r * 0.55; a.rotation.y = i * 1.3;
@@ -1400,6 +1402,24 @@ export class GameRenderer {
         u.bomb.scale.setScalar(1 + (on ? 0.08 : 0) + (k.bomb < 3 ? 0.1 : 0));
         if (Math.random() < 0.6) P.emit(k.x, k.y + 4.4, k.z, (Math.random() - 0.5) * 3, 3, (Math.random() - 0.5) * 3, Math.random() < 0.5 ? 0xffd23f : 0xff6a00, 0.3);
       }
+    }
+    // caza de monedas: las monedas que llevas, apiladas encima del kart (columnas de 10, hasta 30)
+    if (race.rule === 'monedas') {
+      if (!u.stack) {
+        u.stack = new THREE.Group();
+        this.stackGeo ||= new THREE.CylinderGeometry(0.42, 0.42, 0.13, 14);
+        for (let i = 0; i < 30; i++) {
+          const c = new THREE.Mesh(this.stackGeo, this.coinMat); c.userData.shared = true; c.castShadow = false;
+          const col = Math.floor(i / 10), row = i % 10;
+          const [ox, oz] = [[0, 0], [0.9, -0.35], [-0.9, -0.35]][col]; // 1.ª columna en medio; luego a los lados
+          c.position.set(ox, row * 0.17, oz);
+          c.rotation.y = (i * 0.7) % 1; c.visible = false; u.stack.add(c);
+        }
+        u.stack.position.y = 3; m.add(u.stack);
+      }
+      const n = Math.min(30, Math.floor(k.score || 0));
+      if (n !== u.stackN) { u.stackN = n; u.stack.children.forEach((c, i) => { c.visible = i < n; }); }
+      u.stack.position.y = 3 + Math.sin(this.time * 2 + k.id) * 0.06;
     }
     // infección: el kart se vuelve verde «zombi» (brillo que late), aura y anillo en el suelo y un virus flotando encima;
     // los sanos llevan un anillo azul claro para distinguirlos de un vistazo

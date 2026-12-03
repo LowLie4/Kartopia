@@ -209,12 +209,35 @@ export const OPEN_ARENAS = {
       { a: 195, d: 47, r: 3 }, { a: 255, d: 44, r: 3.5 }, { a: 285, d: 47, r: 3 }, { a: 345, d: 44, r: 3.5 },
     ],
   },
+  // lago helado entre pinos: bloques de hielo en dos anillos y una «isla» de cuatro bloques en el centro
+  glaciar: {
+    id: 'glaciar', name: 'Lago Glaciar', arena: true, open: true, radius: 34, theme: 'navidad', floor: 0xdcecff, rock: [0xbfe6ff, 0x8fcbf0],
+    boostPads: [{ at: 0, lane: 0.3, w: 6 }, { at: 0.25, lane: 0.3, w: 6 }, { at: 0.5, lane: 0.3, w: 6 }, { at: 0.75, lane: 0.3, w: 6 }],
+    ramps: [], itemRows: [0.125, 0.375, 0.625, 0.875], shortcuts: [],
+    solids: [
+      { a: 0, d: 5, r: 2.2 }, { a: 90, d: 5, r: 2.2 }, { a: 180, d: 5, r: 2.2 }, { a: 270, d: 5, r: 2.2 },
+      { a: 60, d: 26, r: 3.5 }, { a: 180, d: 26, r: 3.5 }, { a: 300, d: 26, r: 3.5 },
+      { a: 20, d: 50, r: 3 }, { a: 70, d: 54, r: 3.5 }, { a: 110, d: 50, r: 3 }, { a: 160, d: 54, r: 3.5 },
+      { a: 200, d: 50, r: 3 }, { a: 250, d: 54, r: 3.5 }, { a: 290, d: 50, r: 3 }, { a: 340, d: 54, r: 3.5 },
+    ],
+  },
+  // cañón del desierto: la más grande, con grandes mesetas (rocas anchas) que parten el mapa en pasillos
+  canon: {
+    id: 'canon', name: 'Cañón Dorado', arena: true, open: true, radius: 37, theme: 'mina', floor: 0xd9955a, rock: [0xb4683a, 0x8a4a28],
+    boostPads: [{ at: 0.05, lane: 0.3, w: 6 }, { at: 0.3, lane: 0.3, w: 6 }, { at: 0.55, lane: 0.3, w: 6 }, { at: 0.8, lane: 0.3, w: 6 }],
+    ramps: [], itemRows: [0, 0.25, 0.5, 0.75], shortcuts: [],
+    solids: [
+      { a: 45, d: 22, r: 5 }, { a: 135, d: 22, r: 5 }, { a: 225, d: 22, r: 5 }, { a: 315, d: 22, r: 5 },
+      { a: 45, d: 55, r: 4 }, { a: 135, d: 55, r: 4 }, { a: 225, d: 55, r: 4 }, { a: 315, d: 55, r: 4 },
+      { a: 0, d: 36, r: 2.5 }, { a: 90, d: 36, r: 2.5 }, { a: 180, d: 36, r: 2.5 }, { a: 270, d: 36, r: 2.5 },
+    ],
+  },
 };
 Object.assign(ARENAS, OPEN_ARENAS);
 /** Arenas cerradas (anillo) para la batalla de globos y la explanada abierta, también válida para ella. */
-export const ARENA_ORDER = ['coliseo', 'plaza', 'explanada'];
+export const ARENA_ORDER = ['coliseo', 'plaza', 'explanada', 'glaciar', 'canon'];
 /** Arenas para los modos de explanada (corona, caza de monedas, infección, bomba caliente). */
-export const OPEN_ORDER = ['explanada'];
+export const OPEN_ORDER = ['explanada', 'glaciar', 'canon'];
 
 /** Escala de los circuitos (los puntos de control se definen a escala 1). */
 export const TRACK_SCALE = 1.25;
@@ -353,9 +376,12 @@ function buildOpenArena(def) {
 /** Monedas de la explanada (modo caza de monedas): anillos de monedas lejos de las rocas y las cajas. */
 function openCoins(track) {
   const out = [], R = track.radius;
-  const boxes = track.itemRows.flatMap((s) => { const p = track.sampleAt(s); return [-0.33, -0.11, 0.11, 0.33].map((f) => [p.x + p.nx * f * track.width, p.z + p.nz * f * track.width]); });
+  const boxes = track.itemRows.flatMap((s) => { const p = track.sampleAt(s); return [-0.33, -0.28, -0.11, 0.11, 0.22, 0.33].map((f) => [p.x + p.nx * f * track.width, p.z + p.nz * f * track.width]); });
   const busy = (x, z) => track.solids.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 3) || boxes.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 4.5);
-  for (const [d, n, a0] of [[8, 5, 0], [26, 12, 15], [38, 14, 0], [54, 18, 10]]) {
+  // anillos a una fracción del radio útil (igual en todas las explanadas, más monedas en las grandes)
+  const big = track.outerR / 64.5;
+  for (const [f, n0, a0] of [[0.12, 5, 0], [0.4, 12, 15], [0.6, 14, 0], [0.84, 18, 10]]) {
+    const d = f * track.outerR, n = Math.round(n0 * big);
     for (let j = 0; j < n; j++) {
       const a = ((a0 + (360 * j) / n) * Math.PI) / 180, x = d * Math.sin(a), z = d * Math.cos(a);
       if (!busy(x, z) && d < R * 2 - 4) out.push({ x, z });

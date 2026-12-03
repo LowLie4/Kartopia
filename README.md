@@ -10,10 +10,10 @@ Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts,
 En una copa, cada carrera empieza con la parrilla en el orden en que acabasteis la anterior (el ganador, delante).
 
 **Modos en arena:**
-- **Batalla de globos:** 3 globos cada uno; cada golpe revienta uno. Arenas: Coliseo del Desierto, Plaza Neón y Gran Explanada.
-- **Gran Explanada:** mapa abierto y redondo (unos 130 m de punta a punta, pensado para 8 karts), sin pista, con muro solo por fuera y rocas para cubrirse. Es la arena de estos cuatro modos:
+- **Batalla de globos:** 3 globos cada uno; cada golpe revienta uno. Arenas: Coliseo del Desierto, Plaza Neón y las tres explanadas.
+- **Explanadas:** mapas abiertos y redondos, sin pista, con muro solo por fuera y rocas para cubrirse: Gran Explanada (playa, unos 130 m de punta a punta), Lago Glaciar (hielo, unos 145 m) y Cañón Dorado (desierto, unos 157 m). En estos cuatro modos hay la mitad de cajas de objetos y tardan más en volver:
   - **👑 Rey de la corona:** coge la corona del centro y aguanta con ella. Un golpe te la hace soltar y si alguien choca contigo te la roba (al cogerla tienes 2 s de margen). Gana quien llegue a 30 s con ella, o quien más tenga a los 2 minutos.
-  - **🪙 Caza de monedas:** monedas por toda la explanada; cada golpe te hace soltar 3 que puede coger cualquiera. Gana quien más tenga a los 2 minutos.
+  - **🪙 Caza de monedas:** monedas por toda la explanada (vuelven a los 14 s). Cada kart lleva sus monedas apiladas encima. Un golpe te hace soltar 3, y una más por cada 5 que lleves (máx. 10), que puede coger cualquiera. Gana quien más tenga a los 2 minutos.
   - **🦠 Infección:** uno empieza infectado y contagia a quien toque (los infectados van un poco más rápido). Puntos: los segundos que aguantas sano y 4 más por cada contagio. Dura 90 s o hasta que no queda nadie sano.
   - **💣 Bomba caliente:** alguien lleva una bomba con cuenta atrás que se pasa chocando con otro (quien la recibe no la puede devolver en 1 s). Al explotar, quien la lleva queda eliminado y sale otra. Gana el último que quede.
 

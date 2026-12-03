@@ -50,7 +50,8 @@ export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
  * - globos: la batalla de siempre (3 globos, cada golpe revienta uno).
  * - corona: quien lleve la corona suma puntos cada segundo; un golpe se la hace soltar y chocar con él se la roba
  *   (tras cogerla hay CROWN_SAFE s de margen). Gana quien llegue a CROWN_GOAL o quien más tenga al acabar.
- * - monedas: hay monedas por toda la explanada; cada golpe te hace soltar COIN_DROP. Gana quien más tenga.
+ * - monedas: hay monedas por toda la explanada; cada golpe te hace soltar coinDropFor(las que llevas): cuantas más
+ *   tengas, más pierdes. Gana quien más tenga.
  * - infeccion: uno empieza infectado y contagia a quien toque. Sanos: un punto por segundo; infectados: los segundos
  *   que aguantaron sanos + INFECT_BONUS por contagio. Si no queda nadie sano, se acaba.
  * - bomba: alguien lleva una bomba que se pasa chocando con otro (el que la recibe no la devuelve en BOMB_PASS_CD s).
@@ -59,7 +60,11 @@ export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
 export const RULES = ['globos', 'corona', 'monedas', 'infeccion', 'bomba'];
 export const RULE_TIME = { corona: 120, monedas: 120, infeccion: 90, bomba: 0 };
 export const CROWN_GOAL = 30, CROWN_SAFE = 2, CROWN_PICK = 0.8;
-export const COIN_DROP = 3, ARENA_COIN_RESPAWN = 6, DROP_LIFE = 10, DROP_PICK = 0.7;
+export const COIN_DROP = 3, ARENA_COIN_RESPAWN = 14, DROP_LIFE = 10, DROP_PICK = 0.7;
+/** Monedas que sueltas con un golpe: 3, y una más por cada 5 que lleves (como mucho 10). */
+export const coinDropFor = (n) => Math.min(Math.floor(n), Math.min(10, COIN_DROP + Math.floor(n / 5)));
+/** Reglas de la explanada: menos cajas (2 por fila en vez de 4) y tardan más en volver. */
+export const RULE_BOX_LANES = [-0.28, 0.22], RULE_BOX_RESPAWN = 7;
 export const INFECT_BONUS = 4;
 export const BOMB_TIME = 14, BOMB_PASS_CD = 1, BOMB_GAP = 2.5;
 /** Velocidad punta según la regla: el que persigue (infectado, bomba) va un poco más rápido; el de la corona, algo más lento. */
@@ -155,7 +160,8 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
     const k = makeKart(r.id, stats, p.x + p.nx * lat, p.z + p.nz * lat, dir < 0 ? wrapAngle(p.heading + Math.PI) : p.heading);
     if (open) { // explanada: en corro mirando al centro (entre las filas de cajas)
       const a = ((idx + 0.5) / racers.length) * Math.PI * 2;
-      k.x = 36 * Math.sin(a); k.z = 36 * Math.cos(a); k.heading = wrapAngle(a + Math.PI);
+      const d = track.outerR * 0.56;
+      k.x = d * Math.sin(a); k.z = d * Math.cos(a); k.heading = wrapAngle(a + Math.PI);
     }
     Object.assign(k, {
       name: r.name, char: r.char, build: r.build, color: r.color, isPlayer: !!r.isPlayer, remote: !!r.remote, pid: r.pid, label: r.label, skill: r.skill ?? 1,
@@ -180,7 +186,7 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
   if (!items || items.length) for (const s of track.itemRows) {
     const p = track.sampleAt(s);
     const outer = doubles.get(s); // fila junto a una curva: caja doble por fuera
-    for (const f of [-0.33, -0.11, 0.11, 0.33]) {
+    for (const f of rule && rule !== 'globos' ? RULE_BOX_LANES : [-0.33, -0.11, 0.11, 0.33]) {
       const w = track.width * (p.wm ?? 1);
       const dbl = !!outer && Math.sign(f) === outer && Math.abs(f) > 0.2;
       const ff = dbl ? f * DOUBLE_BOX_OUT : f;
@@ -287,7 +293,7 @@ function takeCrown(race, k, from = -1) {
 }
 /** Caza de monedas: un golpe te hace soltar hasta COIN_DROP monedas alrededor. */
 function dropCoins(race, k) {
-  const n = Math.min(COIN_DROP, Math.floor(k.score || 0));
+  const n = coinDropFor(k.score || 0);
   if (n <= 0) return;
   k.score -= n;
   const lim = (race.track.outerR || 60) - 4;
@@ -430,7 +436,7 @@ function updateItems(race, dt) {
     for (const k of karts) {
       if (k.y > 2.5 || k.out) continue;
       if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.4 ** 2) {
-        b.active = false; b.t = 3;
+        b.active = false; b.t = race.rule && race.rule !== 'globos' ? RULE_BOX_RESPAWN : 3;
         emit(race, 'box', k);
         // supervivencia: la posición cuenta solo entre los que siguen vivos (con 2 vivos, el de detrás es el último)
         const field = race.mode === 'survival' ? order.filter((o) => !o.out) : order;
