@@ -65,6 +65,8 @@ Con 2 jugadores en el mismo PC: **J1** usa WASD, Espacio (derrape), E (objeto ad
 
 El objeto que te toca depende de tu posición: el primero recibe objetos flojos (monedas, aceite, plátanos, escudo, bomba) y los últimos, objetos para remontar o atacar (cometa, turbo, misil, rayo, tinta).
 
+**⚖️ Reglas competitivas** (carrera personalizada → Reglas): todos reciben los mismos objetos vayan donde vayan, sin cometa, rayo, tinta ni imán, y la IA no se acelera ni se frena para mantenerse cerca de ti (sin goma elástica).
+
 | Objeto | Qué hace |
 |---|---|
 | 🚀 Misil | Persigue al de delante (E) o al de detrás (X) |

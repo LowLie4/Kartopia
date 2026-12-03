@@ -2,6 +2,14 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.23', date: '3 dic 2026', title: 'Reglas competitivas',
+    items: [
+      'Carrera personalizada → Reglas → ⚖️ Competitivo: todos reciben los mismos objetos vayan primeros o últimos, y no salen cometa, rayo, tinta ni imán (los que castigan al que va delante).',
+      'En competitivo, la IA no hace «goma elástica»: no se acelera cuando vas lejos ni se frena cuando se escapa.',
+      'Funciona también online (lo elige el anfitrión en la sala).',
+    ],
+  },
+  {
     v: '0.22', date: '3 dic 2026', title: 'Repetición de la llegada',
     items: [
       'En los resultados de una carrera, 🎬 Ver la llegada repite tus últimos 5 segundos: cámara lenta al cruzar la meta y cámara de televisión junto a la línea.',

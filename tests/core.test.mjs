@@ -742,6 +742,18 @@ test('battle: AI karts pop balloons in an arena and the match ends with a winner
   assert.ok(!order[0].out && order[0].balloons >= order[1].balloons);
 });
 
+test('competitive mode: same item table for every position, nothing that punishes the leader', async () => {
+  const { FAIR_TABLE } = await import('../js/race.js');
+  const r = rng(11), seen = [new Set(), new Set()];
+  for (let i = 0; i < 3000; i++) { seen[0].add(rollItem(0, 8, r, null, false, true)); seen[1].add(rollItem(7, 8, r, null, false, true)); }
+  for (const s of seen) {
+    for (const it of ['cometa', 'rayo', 'tinta', 'iman']) assert.ok(!s.has(it), it);
+    for (const it of Object.keys(FAIR_TABLE)) assert.ok(s.has(it), it);
+  }
+  const race = createRace(tr, [{ id: 0, name: 'a', stats: STATS, isPlayer: true }], Math.random, { fair: true });
+  assert.equal(race.fair, true);
+});
+
 test('stats: tally counts by name and top returns the most frequent', async () => {
   const { Achievements } = await import('../js/achievements.js');
   const mem = new Map(); const store = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };

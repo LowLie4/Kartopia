@@ -53,6 +53,11 @@ export const ITEM_TABLES = {
 };
 /** Batalla: no hay posiciones, así que todos reciben objetos para atacar o defenderse. */
 export const BATTLE_TABLE = { misil: 15, bomba: 14, aceite: 6, platano: 5, platanos: 6, hielo: 12, boomerang: 16, escudo: 10, turbo: 8, nube: 8, fantasma: 6 };
+/**
+ * Modo competitivo (carrera personalizada): todos reciben objetos de la misma tabla, vayan donde vayan,
+ * y sin los que castigan al que va delante (cometa, rayo, tinta, imán).
+ */
+export const FAIR_TABLE = { misil: 12, aceite: 10, platano: 8, platanos: 6, turbo: 12, escudo: 10, bomba: 10, hielo: 8, boomerang: 9, monedas: 6, nube: 5, fantasma: 4 };
 export function itemTier(pos, n) {
   if (pos <= 0 || n <= 1) return 'lider';
   const f = pos / (n - 1);
@@ -62,8 +67,8 @@ export function itemTier(pos, n) {
  * Elige objeto según posición (0 = primero). allowed: lista de objetos permitidos (carrera personalizada) o null;
  * battle: usa la tabla de batalla.
  */
-export function rollItem(pos, n, rng = Math.random, allowed = null, battle = false) {
-  let t = Object.entries(battle ? BATTLE_TABLE : ITEM_TABLES[itemTier(pos, n)]);
+export function rollItem(pos, n, rng = Math.random, allowed = null, battle = false, fair = false) {
+  let t = Object.entries(battle ? BATTLE_TABLE : fair ? FAIR_TABLE : ITEM_TABLES[itemTier(pos, n)]);
   if (allowed) { t = t.filter(([id]) => allowed.includes(id)); if (!t.length) t = allowed.map((id) => [id, 1]); }
   let r = rng() * t.reduce((a, [, w]) => a + w, 0);
   for (const [id, w] of t) { r -= w; if (r < 0) return id; }
@@ -134,7 +139,7 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
     track, karts, boxes, coins, projectiles: [], hazards: [], effects: [],
     time: 0, raceTime: 0, phase: 'countdown', countdown: 3.999, endTimer: -1,
     events: [], rng, laps: mode === 'race' ? opts.laps || LAPS : 999, finishCount: 0, nextId: 1,
-    mode, items, maxCoins, elimEvery: opts.elimEvery || ELIM_EVERY, modeT: mode === 'survival' ? opts.elimEvery || ELIM_EVERY : mode === 'battle' ? opts.timeLimit || BATTLE_TIME : 0,
+    mode, items, maxCoins, fair: !!opts.fair, elimEvery: opts.elimEvery || ELIM_EVERY, modeT: mode === 'survival' ? opts.elimEvery || ELIM_EVERY : mode === 'battle' ? opts.timeLimit || BATTLE_TIME : 0,
     timeTrial, ghostRec: timeTrial ? [] : null, ghostAcc: 0, ghosts: [],
   };
 }
@@ -322,7 +327,7 @@ function updateItems(race, dt) {
       if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.4 ** 2) {
         b.active = false; b.t = 3;
         emit(race, 'box', k);
-        const roll = () => rollItem(order.indexOf(k), karts.length, race.rng, race.items, race.mode === 'battle');
+        const roll = () => rollItem(order.indexOf(k), karts.length, race.rng, race.items, race.mode === 'battle', race.fair);
         if (!k.item && k.roulette <= 0) { k.roulette = 1.2; k.pendingItem = roll(); }
         else if (!k.item2 && k.roulette2 <= 0 && !(k.itemStock > 0)) { k.roulette2 = 1.2; k.pendingItem2 = roll(); } // segunda ranura
         break;

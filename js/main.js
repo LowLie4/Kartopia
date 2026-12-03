@@ -43,7 +43,7 @@ const PICKS_TRACK = new Set(['carrera', 'crono', 'supervivencia', 'personalizada
 const trackListFor = (mode) => (mode === 'batalla' ? ARENA_ORDER : TRACK_ORDER);
 const trackName = (id) => (TRACKS[id] || ARENAS[id] || {}).name || id;
 /** Opciones por defecto de la carrera personalizada. items: null = todos. */
-const CUSTOM_DEF = { type: 'race', laps: 3, rivals: 7, items: null, coins: 20, speed: 1, elim: 25 };
+const CUSTOM_DEF = { type: 'race', laps: 3, rivals: 7, items: null, coins: 20, speed: 1, elim: 25, fair: false };
 function loadCustom() { try { return { ...CUSTOM_DEF, ...JSON.parse(localStorage.getItem('kartopia.custom')) }; } catch { return { ...CUSTOM_DEF }; } }
 function saveCustom(c) { try { localStorage.setItem('kartopia.custom', JSON.stringify(c)); } catch { /* sin almacenamiento */ } }
 /** Opciones de createRace para un modo del menú. */
@@ -51,7 +51,7 @@ function raceOpts(mode, cu) {
   if (mode === 'supervivencia') return { mode: 'survival' };
   if (mode === 'batalla') return { mode: 'battle' };
   if (mode === 'personalizada' && cu) {
-    return { mode: cu.type === 'survival' ? 'survival' : 'race', laps: cu.laps, items: cu.items, maxCoins: cu.coins, speed: cu.speed, elimEvery: cu.elim };
+    return { mode: cu.type === 'survival' ? 'survival' : 'race', laps: cu.laps, items: cu.items, maxCoins: cu.coins, speed: cu.speed, elimEvery: cu.elim, fair: !!cu.fair };
   }
   return { mode: 'race' };
 }
@@ -301,6 +301,8 @@ function renderCustom(el, cfg, onChange) {
     el.appendChild(r);
   };
   row('Tipo', [['race', 'Carrera'], ['survival', 'Supervivencia']], 'type');
+  row('Reglas', [[false, 'Normales'], [true, '⚖️ Competitivo']], 'fair');
+  if (cfg.fair) { const n = document.createElement('div'); n.className = 'cusnote'; n.textContent = 'Competitivo: la IA no te «persigue» con goma elástica y todos reciben los mismos objetos vayan donde vayan, sin cometa, rayo, tinta ni imán.'; el.appendChild(n); }
   if (cfg.type === 'race') row('Vueltas', [1, 2, 3, 4, 5, 7, 9].map((n) => [n, String(n)]), 'laps');
   else row('Eliminación cada', [[15, '15 s'], [25, '25 s'], [40, '40 s']], 'elim');
   row(S.online ? 'IA (máx.)' : 'Rivales IA', [0, 1, 3, 5, 7].map((n) => [n, String(n)]), 'rivals');
@@ -583,7 +585,8 @@ function stepGame(dt) {
       k.topMul = 1;
     } else {
       controls.set(k.id, aiControl(k, race, dt));
-      k.topMul = hi >= 0 ? 0.95 : race.mode === 'battle' ? 1 : rubberBand(k, leader);
+      // competitivo: la IA no se acelera ni se frena según vaya respecto al jugador
+      k.topMul = hi >= 0 ? 0.95 : race.mode === 'battle' ? 1 : race.fair ? k.skill : rubberBand(k, leader);
     }
     k._steer = controls.get(k.id).steer;
   }
