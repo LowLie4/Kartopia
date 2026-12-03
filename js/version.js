@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.25', date: '3 dic 2026', title: 'Arreglos de supervivencia y monedas',
+    items: [
+      'Monedas: ya no sale «has terminado demasiado rápido». El servidor solo acepta un premio cada 30 s, y al acabar la partida a veces llegaba antes el de un logro; ahora los premios seguidos se juntan y se suman en cuanto se puede (verás cuántos segundos faltan).',
+      'Supervivencia: los objetos se reparten según tu puesto entre los que siguen vivos. Si quedáis 2 o 3 y vas detrás, te tocan objetos para remontar.',
+    ],
+  },
+  {
     v: '0.24', date: '3 dic 2026', title: 'Boomerang que llega y cajas dobles',
     items: [
       'Boomerang: sale bastante más rápido, llega más lejos antes de volver y a la ida se tuerce un poco hacia el rival que tengas delante. Ya alcanza a los que van por delante a tu misma velocidad.',

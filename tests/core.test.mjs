@@ -814,3 +814,40 @@ test('double boxes: a few per track, on the outside of a nearby curve; they fill
   for (let i = 0; i < 120; i++) updateRace(race, 1 / 60, new Map([[0, ctl()]]));
   assert.ok(k.item && k.item2, 'dos objetos');
 });
+
+test('coins: awards that come together (achievement + race) are merged and sent 30 s apart, none is lost', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const { account, AWARD_GAP_MS } = await import('../js/account.js');
+  let server = 100, last = -Infinity; const calls = [];
+  account.user = { name: 'x' };
+  account.api = async (path, body) => {
+    if (Date.now() - last < 30000) throw new Error('El servidor solo acepta un premio cada 30 s.');
+    last = Date.now(); calls.push(body.p_amount); server += body.p_amount;
+    return { name: 'x', coins: server, owned: [] };
+  };
+  const p1 = account.award(50);   // logro
+  const p2 = account.award(120);  // premio de la carrera, justo después
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.deepEqual(calls, [50]);
+  t.mock.timers.tick(AWARD_GAP_MS);
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(await p2, 270);
+  assert.deepEqual(calls, [50, 120]);
+  account.user = null;
+});
+
+test('survival: item position only counts the karts still in, so the last alive gets catch-up items', () => {
+  const race = createRace(tr, racersN(8, 0), rng(4), { mode: 'survival' }); go(race);
+  const ks = race.karts;
+  // quedan 2: el 0 delante y el 1 detrás; los demás, eliminados
+  ks.forEach((k, i) => { putK(race, k, 400 - i * 20); if (i > 1) { k.out = true; k.outAt = 10; } });
+  const back = ks[1], got = new Set();
+  for (let i = 0; i < 300; i++) {
+    back.item = back.item2 = null; back.roulette = back.roulette2 = 0;
+    const b = race.boxes[0]; b.active = true; back.x = b.x; back.z = b.z; back.hint = tr.nearest(back.x, back.z, -1).i;
+    updateRace(race, 1 / 60, new Map());
+    if (back.pendingItem) got.add(back.pendingItem);
+  }
+  assert.ok(got.has('cometa') || got.has('rayo'), [...got].join(','));
+  assert.ok(!got.has('monedas') && !got.has('escudo'), [...got].join(','));
+});

@@ -352,7 +352,9 @@ function updateItems(race, dt) {
       if ((k.x - b.x) ** 2 + (k.z - b.z) ** 2 < 2.4 ** 2) {
         b.active = false; b.t = 3;
         emit(race, 'box', k);
-        const roll = () => rollItem(order.indexOf(k), karts.length, race.rng, race.items, race.mode === 'battle', race.fair);
+        // supervivencia: la posición cuenta solo entre los que siguen vivos (con 2 vivos, el de detrás es el último)
+        const field = race.mode === 'survival' ? order.filter((o) => !o.out) : order;
+        const roll = () => rollItem(Math.max(0, field.indexOf(k)), field.length, race.rng, race.items, race.mode === 'battle', race.fair);
         const free2 = () => !k.item2 && k.roulette2 <= 0 && !(k.itemStock > 0);
         if (!k.item && k.roulette <= 0) {
           k.roulette = 1.2; k.pendingItem = roll();

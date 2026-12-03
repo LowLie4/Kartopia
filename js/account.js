@@ -11,6 +11,10 @@ const store = {
   set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } },
 };
 
+const TOO_SOON = 'El servidor solo acepta un premio cada 30 s.';
+/** El servidor acepta un premio cada 30 s (award_coins): esperamos un poco más por si los relojes no cuadran. */
+export const AWARD_GAP_MS = 31000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ERRORS = [
   [/invalid login credentials/i, 'Usuario o contraseña incorrectos.'],
   [/already registered|already exists|duplicate/i, 'Ese nombre ya está cogido. Prueba con otro.'],
@@ -19,7 +23,7 @@ const ERRORS = [
   [/rate limit|too many/i, 'Demasiados intentos. Espera un poco.'],
   [/not enough coins/i, 'No tienes monedas suficientes.'],
   [/already owned/i, 'Ya lo tienes.'],
-  [/too soon/i, 'Monedas no sumadas: has terminado demasiado rápido.'],
+  [/too soon/i, TOO_SOON],
   [/already claimed/i, 'Esa misión ya está cobrada.'],
   [/expired/i, 'Esa misión ya ha caducado.'],
 ];
@@ -137,13 +141,37 @@ class Account {
     this.coins -= price; this.owned.add(key); this.saveLocal(); this.emit();
   }
 
-  /** Suma monedas ganadas en una carrera. Devuelve el saldo nuevo. */
+  /**
+   * Suma monedas ganadas (carrera, logros). Devuelve el saldo nuevo.
+   * Con cuenta, el servidor solo acepta un premio cada 30 s: los premios que llegan seguidos (p. ej. un logro y
+   * el premio de la carrera al acabar) se juntan y se envían en cuanto se pueda, en vez de perderse.
+   */
   async award(amount) {
     amount = Math.max(0, Math.round(amount));
     if (!amount) return this.coins;
-    if (this.loggedIn) { this.applyProfile(await this.api('/rest/v1/rpc/award_coins', { p_amount: amount })); return this.coins; }
-    this.coins += amount; this.saveLocal(); this.emit();
-    return this.coins;
+    if (!this.loggedIn) { this.coins += amount; this.saveLocal(); this.emit(); return this.coins; }
+    this._pend = (this._pend || 0) + amount;
+    return (this._flush ||= this.flushAwards());
+  }
+  /** Milisegundos que faltan para que el servidor acepte el siguiente premio (0 si ya puede). */
+  awardWait() { return this.loggedIn ? Math.max(0, (this._lastAward || 0) + AWARD_GAP_MS - Date.now()) : 0; }
+  async flushAwards() {
+    try {
+      for (let tries = 0; this._pend > 0 && tries < 4; tries++) {
+        const wait = this.awardWait();
+        if (wait > 0) await sleep(wait);
+        const amt = Math.min(600, this._pend); // el servidor admite como mucho 600 por premio
+        try {
+          this._lastAward = Date.now();
+          this.applyProfile(await this.api('/rest/v1/rpc/award_coins', { p_amount: amt }));
+          this._pend -= amt; tries = -1;
+        } catch (e) {
+          if (e.message !== TOO_SOON) throw e;
+          this._lastAward = Date.now(); // el servidor tenía uno más reciente (otra pestaña, recarga…): reintentar
+        }
+      }
+      return this.coins;
+    } finally { this._flush = null; }
   }
 
   /** Cobra una misión diaria (clave 'AAAA-MM-DD:n'). */

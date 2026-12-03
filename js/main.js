@@ -1042,7 +1042,9 @@ function giveRaceReward(rows, lastCup) {
   let cupPlace = null;
   if (lastCup) cupPlace = [...rows].sort((a, b) => (b.total || 0) - (a.total || 0)).findIndex((r) => r.id === meId);
   const rw = raceReward({ place, coins: me ? me.coins | 0 : 0, diff: S.online ? 1 : S.diff, online: !!S.online, cupPlace });
-  box.innerHTML = `<span class="tot">+${rw.total} 🪙</span>` + rw.parts.map(([t, n]) => `<small>${escapeHtml(t)}: ${n >= 0 ? '+' : ''}${n}</small>`).join('') + '<small class="st">Guardando…</small>';
+  const wait = account.awardWait();
+  box.innerHTML = `<span class="tot">+${rw.total} 🪙</span>` + rw.parts.map(([t, n]) => `<small>${escapeHtml(t)}: ${n >= 0 ? '+' : ''}${n}</small>`).join('') +
+    `<small class="st">${wait > 0 ? `Guardando… (el servidor admite un premio cada 30 s: se suman en ${Math.ceil(wait / 1000)} s)` : 'Guardando…'}</small>`;
   box.style.display = '';
   const st = box.querySelector('.st');
   account.award(rw.total)
