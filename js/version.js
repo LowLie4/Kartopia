@@ -2,6 +2,12 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.28', date: '3 dic 2026', title: 'Flecha de dirección en el mini-mapa',
+    items: [
+      'En las arenas, el mini-mapa muestra con una flecha hacia dónde mira cada kart (la tuya, grande y amarilla). Así es más fácil orientarse en la Gran Explanada.',
+    ],
+  },
+  {
     v: '0.27', date: '3 dic 2026', title: 'Gran Explanada y 4 modos nuevos',
     items: [
       'Nueva arena: la Gran Explanada, un mapa abierto y redondo sin pista (muro solo por fuera), con rocas para cubrirse. Tamaño pensado para 8 karts. También sirve para la batalla de globos.',

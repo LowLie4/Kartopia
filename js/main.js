@@ -936,8 +936,17 @@ function updateHUD(dt) {
     for (const k of order) {
       if (k.out) continue;
       const [x, y] = S.mmTf(k.x, k.z);
-      const me = k.id === p.id, hum = humanIdx(k.id);
-      g.beginPath(); g.arc(x, y, me ? 15 : hum >= 0 ? 12 : 9, 0, Math.PI * 2);
+      const me = k.id === p.id, hum = humanIdx(k.id), rad = me ? 15 : hum >= 0 ? 12 : 9;
+      // arenas: flecha hacia donde mira cada kart (la tuya, grande) para orientarse en el mapa
+      if (race.mode === 'battle') {
+        const [ax, ay] = S.mmTf(k.x + Math.sin(k.heading), k.z + Math.cos(k.heading));
+        const l = Math.hypot(ax - x, ay - y) || 1, dx = (ax - x) / l, dy = (ay - y) / l;
+        const tip = rad * (me ? 2.6 : 1.9), w = rad * (me ? 0.95 : 0.8);
+        g.beginPath(); g.moveTo(x + dx * tip, y + dy * tip); g.lineTo(x - dy * w, y + dx * w); g.lineTo(x + dy * w, y - dx * w); g.closePath();
+        g.fillStyle = me ? '#fff36b' : hum >= 0 ? (S.humanIds.length > 1 ? PCOLORS[hum] : '#fff36b') : '#ffffffcc'; g.fill();
+        g.lineWidth = me ? 4 : 2; g.strokeStyle = '#0d1b4f'; g.stroke();
+      }
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2);
       g.fillStyle = hex(k.color ?? k.char.body); g.fill();
       g.lineWidth = me ? 6 : hum >= 0 ? 5 : 3;
       g.strokeStyle = hum >= 0 ? (S.humanIds.length > 1 ? PCOLORS[hum] : '#fff36b') : '#fff'; g.stroke();
