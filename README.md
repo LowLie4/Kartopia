@@ -57,6 +57,8 @@ También se puede entrar escribiendo el código de 5 letras en la pantalla Onlin
 
 Con 2 jugadores en el mismo PC: **J1** usa WASD, Espacio (derrape), E (objeto adelante) y Q (atrás). **J2** usa las flechas, Shift derecho (derrape), Enter (objeto adelante) y - (atrás).
 
+**Ajustes** (portada o pausa): volumen de música y efectos, y calidad gráfica (Automática, Alta, Media o Baja). En ordenadores básicos usa **Baja**: menos resolución, sin sombras y sin suavizado de bordes (esto último se aplica al recargar).
+
 ## Objetos
 
 El objeto que te toca depende de tu posición: el primero recibe objetos flojos (monedas, aceite, plátanos, escudo, bomba) y los últimos, objetos para remontar o atacar (cometa, turbo, misil, rayo, tinta).

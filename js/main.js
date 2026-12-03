@@ -4,7 +4,7 @@ import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITE
 import { aiControl, rubberBand } from './ai.js';
 import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
 import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
-import { GameRenderer, KartPreview } from './render.js';
+import { GameRenderer, KartPreview, gfxSetting } from './render.js';
 import { GameAudio } from './audio.js';
 import { Input } from './input.js';
 import { Net, netAvailable } from './net.js';
@@ -1817,9 +1817,9 @@ $('btnControls').onclick = () => { click(); openControls(); };
 $('lnkControls').onclick = (e) => { e.preventDefault(); click(); openControls('kb'); };
 $('btnPauseCtl').onclick = () => { click(); openControls(); };
 // ---------- ajustes (volumen) ----------
-function loadSettings() { try { return { music: 80, sfx: 90, mute: false, ...JSON.parse(localStorage.getItem('kartopia.settings')) }; } catch { return { music: 80, sfx: 90, mute: false }; } }
+function loadSettings() { try { return { music: 80, sfx: 90, mute: false, gfx: 'auto', ...JSON.parse(localStorage.getItem('kartopia.settings')) }; } catch { return { music: 80, sfx: 90, mute: false, gfx: 'auto' }; } }
 function saveSettings() {
-  const v = { music: +$('volMusic').value, sfx: +$('volSfx').value, mute: audio.muted };
+  const v = { music: +$('volMusic').value, sfx: +$('volSfx').value, mute: audio.muted, gfx: $('gfxSel').value };
   try { localStorage.setItem('kartopia.settings', JSON.stringify(v)); } catch { /* sin almacenamiento */ }
   $('volMute').checked = audio.muted;
 }
@@ -1834,6 +1834,16 @@ $('volMusic').oninput = onVol;
 $('volSfx').oninput = onVol;
 $('volSfx').onchange = () => { audio.init(); audio.sfx('coin'); };
 $('volMute').onchange = onVol;
+// calidad gráfica: resolución y sombras cambian al momento; el suavizado de bordes, al recargar
+const GFX_LOADED = gfxSetting();
+$('gfxSel').value = loadSettings().gfx;
+const gfxNote = () => {
+  const m = $('gfxSel').value;
+  $('gfxNote').textContent = (m === 'baja') !== (GFX_LOADED === 'baja') ? 'Recarga la página (F5) para aplicar también el suavizado de bordes.'
+    : m === 'baja' ? 'Menos resolución, sin sombras ni suavizado de bordes.' : m === 'auto' ? 'Empieza en alta y baja sola si el ordenador no llega a 45 fps.' : '';
+};
+gfxNote();
+$('gfxSel').onchange = () => { click(); gfx.setGfxMode($('gfxSel').value); saveSettings(); gfxNote(); };
 const openSettings = () => { click(); applySettings(loadSettings()); $('settings').classList.add('on'); };
 $('btnSettings').onclick = openSettings;
 $('btnPauseSet').onclick = openSettings;

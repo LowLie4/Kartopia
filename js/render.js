@@ -264,9 +264,19 @@ class Particles {
 }
 
 // ---------- renderer ----------
+/**
+ * Calidad gráfica elegida en Ajustes: 'auto' (empieza alta y baja sola si va lento), 'alta', 'media' o 'baja'.
+ * Se lee al cargar la página porque el suavizado de bordes (antialias) solo se puede elegir al crear el lienzo.
+ */
+export function gfxSetting() {
+  try { const m = JSON.parse(localStorage.getItem('kartopia.settings'))?.gfx; return ['auto', 'alta', 'media', 'baja'].includes(m) ? m : 'auto'; } catch { return 'auto'; }
+}
+const GFX_LEVEL = { alta: 0, media: 2, baja: 3 };
+
 export class GameRenderer {
   constructor(canvas) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.gfxMode = gfxSetting();
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.gfxMode !== 'baja', powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -278,6 +288,15 @@ export class GameRenderer {
     this.time = 0;
     // calidad automática: 0 = máxima … 3 = mínima. Se recuerda entre partidas.
     try { this.quality = Math.min(3, Math.max(0, +localStorage.getItem('kartopia.quality') || 0)); } catch { this.quality = 0; }
+    if (this.gfxMode !== 'auto') this.quality = GFX_LEVEL[this.gfxMode];
+    this.applyQuality();
+  }
+  /** Cambia la calidad desde Ajustes. 'auto' vuelve a empezar desde la máxima. */
+  setGfxMode(mode) {
+    this.gfxMode = mode;
+    if (mode === 'auto') { this.quality = 0; try { localStorage.setItem('kartopia.quality', '0'); } catch {} }
+    else this.quality = GFX_LEVEL[mode];
+    this._perf = null;
     this.applyQuality();
   }
   /** Ajusta resolución interna y sombras al nivel de calidad actual. */
@@ -296,6 +315,7 @@ export class GameRenderer {
    * baja un nivel de calidad. Nunca sube a mitad de carrera para no ir dando saltos.
    */
   watchPerf(dt) {
+    if (this.gfxMode !== 'auto') return; // calidad fija elegida a mano
     const w = this._perf || (this._perf = { t: 0, n: 0, warm: 0 });
     if (w.warm < 2) { w.warm += dt; return; } // los primeros segundos (compilar sombreadores) no cuentan
     if (dt > 0.25) { w.t = 0; w.n = 0; return; } // pestaña en segundo plano o tirón puntual
@@ -1304,8 +1324,9 @@ export class GameRenderer {
 /** Mini vista del kart para la selección de personaje. */
 export class KartPreview {
   constructor(canvas) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const low = gfxSetting() === 'baja';
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: !low, alpha: true });
+    this.r.setPixelRatio(Math.min(window.devicePixelRatio, low ? 1 : 2));
     this.scene = new THREE.Scene();
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.4));
     const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 5, 4); this.scene.add(d);

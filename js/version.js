@@ -2,6 +2,14 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.16', date: '3 dic 2026', title: 'Calidad gráfica en Ajustes',
+    items: [
+      'Ajustes → Gráficos: elige Automática, Alta, Media o Baja.',
+      'Baja está pensada para ordenadores básicos: menos resolución, sin sombras y sin suavizado de bordes (esto último al recargar la página).',
+      'Si eliges Automática, la calidad vuelve a empezar en alta (antes, si bajaba una vez, se quedaba baja para siempre).',
+    ],
+  },
+  {
     v: '0.15', date: '3 dic 2026', title: 'Plátanos y boomerang de dos tiros',
     items: [
       'Objeto nuevo: 🍌 Plátano. Suéltalo detrás (X) o lánzalo hacia delante (E): quien lo pise hace un trompo.',
