@@ -1225,9 +1225,19 @@ export class GameRenderer {
     for (const v of this.views) if (v.id === kartId) { v.fin = { id: kartId, t: 0, a0: null }; }
   }
 
+  /** Repetición: { id: kart al que mirar, tv: [x, y, z] cámara fija junto a la meta, o null para seguirlo } o null. */
+  setReplayCam(r) { this.replayCam = r; for (const v of this.views) { v.fin = null; v.camInit = false; } }
+
   updateView(v, race, dt) {
     const cam = v.camera;
-    const f = race.karts.find((k) => k.id === v.id) || race.karts[0];
+    const RC = this.replayCam;
+    const f = race.karts.find((k) => k.id === (RC ? RC.id : v.id)) || race.karts[0];
+    if (RC?.tv) { // cámara de televisión: quieta junto a la línea, siguiendo al kart con zoom
+      cam.position.set(RC.tv[0], RC.tv[1], RC.tv[2]);
+      cam.lookAt(f.x, f.y + 1, f.z);
+      cam.fov += (40 - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
+      v.focus = f; return;
+    }
     if (v.fin && v.fin.id === f.id && v.fin.t < 5.5) { this.orbitView(v, f, dt); return; }
     if (v.fin) { v.fin = null; v.camHeading = f.heading; }
     if (f.spin <= 0) v.camHeading += ((((f.heading - v.camHeading) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 7);

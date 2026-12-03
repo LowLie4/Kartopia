@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.22', date: '3 dic 2026', title: 'Repetición de la llegada',
+    items: [
+      'En los resultados de una carrera, 🎬 Ver la llegada repite tus últimos 5 segundos: cámara lenta al cruzar la meta y cámara de televisión junto a la línea.',
+      'Esc, Enter o Espacio cortan la repetición y vuelves a los resultados.',
+    ],
+  },
+  {
     v: '0.21', date: '3 dic 2026', title: 'Arreglo: invitados expulsados en resultados',
     items: [
       'Online: el anfitrión ya no saca de la sala a los invitados a los pocos segundos de salir la pantalla de resultados.',

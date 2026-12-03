@@ -482,6 +482,7 @@ function buildHUD(n) {
 }
 
 function startRace(trackId) {
+  cancelReplay();
   const track = getTrack(trackId);
   S.track = track;
   let racers = makeRacers();
@@ -554,6 +555,7 @@ function drawInterpolated(race, dt, alpha) {
     k.x += (k.x - p[0]) * f; k.y += (k.y - p[1]) * f; k.z += (k.z - p[2]) * f;
     k.heading = wrapAngle(k.heading + wrapAngle(k.heading - p[3]) * f); k.slide += (k.slide - p[4]) * f;
   }
+  recordFrame(race);
   gfx.update(race, dt);
   updateHUD(dt);
   gfx.render();
@@ -620,7 +622,9 @@ function handleEvents(race) {
         if (mine && !race.timeTrial) { missionEvent('finish'); if (e.place === 1) missionEvent('win'); if (e.place <= 3) missionEvent('podium'); if (S.online) missionEvent('online'); }
         { const fk = race.karts.find((x) => x.id === e.kart); if (fk && (fk.isPlayer || fk.pid)) feed(`🏁 <b>${escapeHtml(fk.name)}</b> llega ${ord(e.place)}`); }
         if (mine) voiceOf(e.kart, 'win', 0);
-        if (mine) { audio.sfx('finish'); flashMsg(race.mode === 'race' ? `¡META! ${ord(e.place)}` : '🏆 ¡HAS GANADO!', 3, hi); gfx.finishCam?.(e.kart); } break;
+        if (mine) { audio.sfx('finish'); flashMsg(race.mode === 'race' ? `¡META! ${ord(e.place)}` : '🏆 ¡HAS GANADO!', 3, hi); gfx.finishCam?.(e.kart); }
+        if (mine && REC && REC.race === S.race && REC.finishAt == null) { REC.finishAt = REC.lastT ?? race.time; REC.kartId = e.kart; }
+        break;
       case 'boom': audio.sfx('boom');
         for (const id of S.humanIds) { const h = race.karts.find((k) => k.id === id), k = race.karts.find((x) => x.id === e.kart); if (!k || Math.hypot(h.x - k.x, h.z - k.z) < 40) gfx.addShake(id, 0.6); }
         break;
@@ -1071,9 +1075,10 @@ function showResults() {
   if (S.online) {
     S.online.net.broadcast({ t: 'res', rows, cup: !!cup, last: lastCup });
     if (!cup) { S.online.lobby.votes = {}; broadcastLobby(); }
+    if (replayAvailable()) list.push(['🎬 Ver la llegada', 'alt', startReplay]);
     list.push(['Volver a la sala', 'alt', backToLobby]);
     list.push(['Cerrar sala', 'ghost', leaveOnline]);
-  } else list.push(['Menú', 'ghost', quitToMenu]);
+  } else { if (replayAvailable()) list.push(['🎬 Ver la llegada', 'alt', startReplay]); list.push(['Menú', 'ghost', quitToMenu]); }
   resButtons(list, S.online && !cup ? 'Votad el siguiente circuito y dale a Revancha (si nadie vota, se repite este).' : '');
   show('results');
   renderResVote();
@@ -1233,6 +1238,7 @@ async function joinRoom() {
 }
 
 function leaveOnline() {
+  cancelReplay();
   if (S.online) S.online.net.close();
   S.online = null; S.race = null; S.paused = false; S.cup = null;
   audio.stopMusic(); audio.engine(0, false, false);
@@ -1414,6 +1420,7 @@ function clientOnMsg(m) {
 }
 
 function clientStartRace(m) {
+  cancelReplay();
   const O = S.online;
   const track = getTrack(m.trackId);
   const racers = m.racers.map((r) => {
@@ -1538,7 +1545,7 @@ function clientShowResults(m) {
   if (!S.online) return;
   if (S.race) achFinish(S.race);
   renderResults(m.rows, m.cup, !!m.last);
-  resButtons([['Salir de la sala', 'ghost', leaveOnline]], m.cup ? 'Esperando al anfitrión…' : 'Vota el siguiente circuito: el anfitrión lanzará la revancha.');
+  resButtons([...(replayAvailable() ? [['🎬 Ver la llegada', 'alt', startReplay]] : []), ['Salir de la sala', 'ghost', leaveOnline]], m.cup ? 'Esperando al anfitrión…' : 'Vota el siguiente circuito: el anfitrión lanzará la revancha.');
   show('results');
   renderResVote();
 }
@@ -1683,6 +1690,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const keys = input.consume();
   if (keys.has('KeyM')) { audio.setMuted(!audio.muted); saveSettings(); }
+  if (S.replay) { replayFrame(dt, keys); return; }
   if (S.race && S.online?.role === 'client') {
     if ((keys.has('Escape') || keys.has('KeyP') || keys.has('Pad9')) && (S.screen === 'none' || S.screen === 'pause')) setPaused(!S.paused);
     if (S.screen !== 'podiumScr' && S.screen !== 'results') { updateSpectate(keys); clientFrame(now, dt); }
@@ -1722,7 +1730,7 @@ requestAnimationFrame(frame);
 // simulando y enviando, sin dibujar.
 function bgTick() {
   const O = S.online;
-  if (!document.hidden || !O || !S.race || S.screen === 'podiumScr' || S.screen === 'results') return;
+  if (!document.hidden || !O || !S.race || S.replay || S.screen === 'podiumScr' || S.screen === 'results') return;
   const now = performance.now();
   if (now - last < 50) return; // requestAnimationFrame sigue funcionando: no simular dos veces
   const dt = Math.min(0.25, (now - last) / 1000); last = now;
@@ -1744,6 +1752,86 @@ try {
   const bgClock = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
   bgClock.onmessage = bgTick;
 } catch { /* sin workers: la partida se para con la pestaña oculta, como antes */ }
+
+// ================= REPETICIÓN DE LA LLEGADA =================
+// Se graban las posiciones de todos los karts (30 por segundo) de los últimos segundos de carrera. Cuando
+// cruzas la meta se guardan los 5 s anteriores y 1,5 s más; en resultados, «Ver la llegada» los reproduce
+// con cámara lenta al cruzar la línea y una cámara de televisión junto a la meta.
+const REPLAY_BEFORE = 5, REPLAY_AFTER = 1.5, REC_HZ = 30;
+let REC = null; // { race, frames: [{ t, k: [[x, y, z, heading, slide, tilt, spin, driftDir, boost, shrink, speed]] }], finishAt, kartId, done }
+function recordFrame(race) {
+  if (race.mode !== 'race' || race.timeTrial || S.replay) return;
+  if (!REC || REC.race !== race) REC = { race, frames: [], finishAt: null, kartId: null, done: false };
+  if (REC.done) return;
+  const t = race.time, last = REC.frames[REC.frames.length - 1];
+  REC.lastT = t;
+  if (last && t - last.t < 1 / REC_HZ) return;
+  REC.frames.push({ t, k: race.karts.map((k) => [k.x, k.y, k.z, k.heading, k.slide || 0, k.tilt || 0, k.spin || 0, k.drift.dir, k.boost || 0, k.shrink || 0, k.speed || 0]) });
+  if (REC.finishAt == null) { while (REC.frames.length > 2 && t - REC.frames[0].t > REPLAY_BEFORE + 0.5) REC.frames.shift(); }
+  else if (t > REC.finishAt + REPLAY_AFTER) REC.done = true;
+}
+function replayAvailable() { return !!(REC && REC.race === S.race && REC.finishAt != null && REC.frames.length > 20); }
+function startReplay() {
+  if (!replayAvailable()) return;
+  const race = S.race;
+  S.replay = {
+    t: Math.max(REC.frames[0].t, REC.finishAt - REPLAY_BEFORE), i: 0, back: S.screen,
+    saved: race.karts.map((k) => [k.x, k.y, k.z, k.heading, k.slide, k.tilt, k.spin, k.drift.dir, k.boost, k.shrink, k.speed]),
+    proj: race.projectiles, eff: race.effects, tv: false, hud: $('hud').classList.contains('on'),
+  };
+  race.projectiles = []; race.effects = [];
+  for (const k of race.karts) k._p = null;
+  gfx.setReplayCam({ id: REC.kartId, tv: null });
+  show('none'); $('hud').classList.remove('on'); $('replayTag').classList.add('on');
+}
+function setKartState(k, a) {
+  [k.x, k.y, k.z, k.heading, k.slide, k.tilt, k.spin] = a; k.drift.dir = a[7]; k.boost = a[8]; k.shrink = a[9]; k.speed = a[10];
+}
+function replayFrame(dt, keys) {
+  const R = S.replay, race = S.race;
+  if (!race || keys.has('Escape') || keys.has('Enter') || keys.has('Space') || keys.has('Pad9')) { endReplay(); return; }
+  const slow = R.t > REC.finishAt - 1.0 && R.t < REC.finishAt + 0.5;
+  const sdt = dt * (slow ? 0.35 : 1);
+  R.t += sdt;
+  const F = REC.frames, end = F[F.length - 1].t;
+  if (R.t >= end) { endReplay(); return; }
+  // a 1 s de la meta, la cámara pasa a una de televisión junto a la línea
+  if (!R.tv && R.t > REC.finishAt - 1.2) {
+    R.tv = true;
+    const p = race.track.sampleAt(0), fw = [Math.sin(p.heading), Math.cos(p.heading)], k = race.karts.find((x) => x.id === REC.kartId);
+    const side = k ? Math.sign((k.x - p.x) * p.nx + (k.z - p.z) * p.nz) || 1 : 1; // del lado por el que llega
+    gfx.setReplayCam({ id: REC.kartId, tv: [p.x + p.nx * side * (p.hw + 5) + fw[0] * 7, 3.2, p.z + p.nz * side * (p.hw + 5) + fw[1] * 7] });
+  }
+  let i = R.i; while (i < F.length - 2 && F[i + 1].t <= R.t) i++; R.i = i;
+  const A = F[i], B = F[i + 1], f = Math.max(0, Math.min(1, (R.t - A.t) / ((B.t - A.t) || 1)));
+  race.karts.forEach((k, j) => {
+    const a = A.k[j], b = B.k[j]; if (!a || !b) return;
+    const v = b.slice();
+    for (const n of [0, 1, 2, 4, 5]) v[n] = a[n] + (b[n] - a[n]) * f;
+    v[3] = wrapAngle(a[3] + wrapAngle(b[3] - a[3]) * f);
+    setKartState(k, v);
+  });
+  gfx.update(race, sdt);
+  gfx.render();
+}
+function endReplay() {
+  const R = S.replay, race = S.race;
+  S.replay = null;
+  $('replayTag').classList.remove('on');
+  gfx.setReplayCam(null);
+  if (race) {
+    race.karts.forEach((k, j) => { if (R.saved[j]) setKartState(k, R.saved[j]); });
+    race.projectiles = R.proj; race.effects = R.eff;
+    gfx.resetCamera(race);
+    if (R.hud) $('hud').classList.add('on');
+    show(R.back || 'results');
+  }
+}
+/** Corta la repetición sin volver a resultados (empieza otra carrera o se sale de la sala). */
+function cancelReplay() {
+  if (!S.replay) return;
+  S.replay = null; $('replayTag').classList.remove('on'); gfx.setReplayCam(null);
+}
 
 // ================= MISIONES =================
 const missions = new MissionTracker({

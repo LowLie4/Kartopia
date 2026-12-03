@@ -76,6 +76,9 @@
   .achtoast.on { transform:translate(-50%, 0); }
   .achtoast .ai { font-size:34px; }
   .achtoast small { display:block; font-weight:700; font-size:13px; opacity:.8; }
+  .replaytag { position:fixed; top:18px; left:50%; transform:translateX(-50%); z-index:50; display:none; font-family:'Bungee'; font-size:18px; color:#fff; background:#0b0820cc; padding:8px 18px; border-radius:999px; border:2px solid #ff2f86; letter-spacing:1px; }
+  .replaytag.on { display:block; animation:rtblink 1.2s ease-in-out infinite; }
+  @keyframes rtblink { 50% { border-color:#ffd23f; } }
   .achtabs { display:flex; gap:8px; justify-content:center; margin:0 0 8px; }
   .achtab { font:inherit; font-weight:900; font-size:15px; padding:6px 16px; border-radius:999px; border:2px solid #ffffff40; background:#ffffff10; color:#fff; cursor:pointer; }
   .achtab.sel { background:#ffd23f; color:#14102a; border-color:#ffd23f; }
@@ -592,6 +595,7 @@
 <div id="flash"></div>
 <div id="toast"></div>
 <div id="achToast" class="achtoast"></div>
+<div id="replayTag" class="replaytag">🎬 REPETICIÓN · Esc para salir</div>
 <div id="chatbar" class="chatbar"><span>💬</span><input id="chatIn" maxlength="80" placeholder="Mensaje (Enter envía · Esc cancela)"></div>
 
 <div id="title" class="screen bgfx on">
