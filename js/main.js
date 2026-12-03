@@ -1391,7 +1391,8 @@ function hostSendSnapshot(now) {
   if (O.net.conns.size === 0) { O.evBuf = []; for (const pid of [...(O.seen?.keys() || [])]) hostOnLeave(pid); return; }
   if (now - O.lastSnap < 1000 / 20) return; // 20 instantáneas por segundo
   // un invitado que lleva 6 s sin enviar nada se da por desconectado (pestaña cerrada, red caída…)
-  for (const [pid, t] of O.seen) if (now - t > 6000) { O.seen.delete(pid); O.net.kick(pid); hostOnLeave(pid); }
+  // (con la carrera ya terminada los invitados están en resultados y dejan de mandar su posición: no cuenta)
+  if (S.race.phase !== 'finished') for (const [pid, t] of O.seen) if (now - t > 6000) { O.seen.delete(pid); O.net.kick(pid); hostOnLeave(pid); }
   O.lastSnap = now;
   O.net.broadcast(encodeSnap(S.race, O.evBuf));
   O.evBuf = [];

@@ -2,6 +2,12 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.21', date: '3 dic 2026', title: 'Arreglo: invitados expulsados en resultados',
+    items: [
+      'Online: el anfitrión ya no saca de la sala a los invitados a los pocos segundos de salir la pantalla de resultados.',
+    ],
+  },
+  {
     v: '0.20', date: '3 dic 2026', title: 'Volver a la carrera',
     items: [
       'Online: si se te cae la conexión o cierras la pestaña a mitad de carrera, vuelve a entrar a la sala (con el enlace o el código) y recuperas tu kart donde esté, con tus vueltas.',
