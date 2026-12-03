@@ -1591,6 +1591,36 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// Partida online con la pestaña oculta o minimizada: el navegador deja de llamar a requestAnimationFrame
+// y frena los temporizadores, así que el anfitrión dejaba de simular y de mandar instantáneas (a los demás
+// se les congelaba la carrera) y un invitado dejaba de mandar su posición (y el anfitrión lo echaba a los 6 s).
+// Un worker hace de reloj (a los workers no se les frena) y mientras la pestaña está oculta seguimos
+// simulando y enviando, sin dibujar.
+function bgTick() {
+  const O = S.online;
+  if (!document.hidden || !O || !S.race || S.screen === 'podiumScr' || S.screen === 'results') return;
+  const now = performance.now();
+  if (now - last < 50) return; // requestAnimationFrame sigue funcionando: no simular dos veces
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  acc += dt;
+  let n = 0;
+  if (O.role === 'client') {
+    while (acc >= STEP && n < 15) { if (O.me) savePrev([O.me]); clientStep(STEP); acc -= STEP; n++; }
+    if (n >= 15) acc = 0;
+    if (O.me && now - O.lastPose > 1000 / 30) { O.lastPose = now; O.net.toHost({ t: 'p', k: encodePose(O.me), ts: now / 1000 }); }
+    return;
+  }
+  while (acc >= STEP && n < 15) { stepGame(STEP); acc -= STEP; n++; }
+  if (n >= 15) acc = 0;
+  hostSendSnapshot(now);
+  if (S.race.phase === 'finished' && !S.resultsShown) { S.resultsShown = true; showResults(); }
+}
+try {
+  const src = 'setInterval(() => postMessage(0), 1000 / 30);';
+  const bgClock = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  bgClock.onmessage = bgTick;
+} catch { /* sin workers: la partida se para con la pestaña oculta, como antes */ }
+
 // ================= MISIONES =================
 const missions = new MissionTracker({
   get() { try { return JSON.parse(localStorage.getItem('kartopia.missions')); } catch { return null; } },

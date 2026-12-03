@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.14', date: '3 dic 2026', title: 'Online con la pestaña minimizada',
+    items: [
+      'Online: si el anfitrión minimiza la pestaña o cambia a otra, la carrera sigue para los demás en vez de congelarse.',
+      'Online: un invitado que minimiza la pestaña ya no es expulsado de la carrera a los 6 segundos.',
+    ],
+  },
+  {
     v: '0.13', date: '3 dic 2026', title: 'Colores nuevos',
     items: [
       '14 colores nuevos en la tienda: 6 pasteles (rosa pastel, menta, lavanda, celeste, melocotón y limón pastel) y turquesa, coral, verde lima, azul marino, granate, marrón, plateado y dorado.',
