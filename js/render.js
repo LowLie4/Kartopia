@@ -506,7 +506,7 @@ export class GameRenderer {
     // cajas de objetos (cristales)
     this.crystalGeo = new THREE.OctahedronGeometry(0.9, 0);
     this.crystalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x7a3cff, emissiveIntensity: 0.6, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 });
-    this.crystals = [];
+    this.crystals = []; this.crystalTops = new Map(); this.crystalMat2 = null;
 
     // monedas (una sola malla instanciada)
     const coinGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.14, 20); coinGeo.rotateX(Math.PI / 2);
@@ -989,10 +989,21 @@ export class GameRenderer {
     race.boxes.forEach((b, i) => {
       const m = this.crystals[i];
       m.visible = b.active;
-      m.position.set(b.x, 1.4 + Math.sin(this.time * 2 + i) * 0.25, b.z);
+      const bob = Math.sin(this.time * 2 + i) * 0.25;
+      m.position.set(b.x, (b.double ? 1.2 : 1.4) + bob, b.z);
       m.rotation.set(this.time * 0.7, this.time * 1.6 + i, 0);
+      // caja doble: dorada y con otra encima
+      if (b.double) {
+        if (m.material !== this.crystalMat2) m.material = (this.crystalMat2 ??= this.crystalMat.clone());
+        let top = this.crystalTops.get(i);
+        if (!top) { top = new THREE.Mesh(this.crystalGeo, this.crystalMat2); top.castShadow = true; this.scene.add(top); this.crystalTops.set(i, top); }
+        top.visible = b.active;
+        top.position.set(b.x, 3.05 + bob, b.z);
+        top.rotation.set(-this.time * 0.7, -this.time * 1.6 - i, 0);
+      }
     });
     this.crystalMat.emissive.setHSL((this.time * 0.15) % 1, 0.9, 0.45);
+    if (this.crystalMat2) this.crystalMat2.emissive.setHSL(0.12, 1, 0.42 + Math.sin(this.time * 4) * 0.08);
     if (this.coinMesh && race.coins) {
       race.coins.forEach((c, i) => {
         if (i >= this.coinMesh.count) return;

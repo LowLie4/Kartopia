@@ -65,6 +65,8 @@ Con 2 jugadores en el mismo PC: **J1** usa WASD, Espacio (derrape), E (objeto ad
 
 El objeto que te toca depende de tu posición: el primero recibe objetos flojos (monedas, aceite, plátanos, escudo, bomba) y los últimos, objetos para remontar o atacar (cometa, turbo, misil, rayo, tinta).
 
+**Cajas dobles:** en algunas curvas cerradas, la caja del lado de fuera es doble (dos cristales dorados apilados). Abrirse para cogerla cuesta tiempo, pero te da objeto para las dos ranuras.
+
 **⚖️ Reglas competitivas** (carrera personalizada → Reglas): todos reciben los mismos objetos vayan donde vayan, sin cometa, rayo, tinta ni imán, y la IA no se acelera ni se frena para mantenerse cerca de ti (sin goma elástica).
 
 | Objeto | Qué hace |
@@ -83,7 +85,7 @@ El objeto que te toca depende de tu posición: el primero recibe objetos flojos 
 | 🧲 Imán | Te arrastra hacia el de delante; al alcanzarlo le robas 2 monedas |
 | 👻 Fantasma | 3,5 s intangible (nada te golpea y atraviesas a los demás) y le quitas el objeto al más cercano de delante que tenga uno |
 | ⛈️ Nube tormentosa | Te da un empujoncito; pásasela a otro chocando antes de que te caiga el rayo |
-| 🪃 Boomerang | Va y vuelve golpeando a todos; si lo recoges al volver, puedes tirarlo una vez más |
+| 🪃 Boomerang | Va (apuntando un poco al rival que tengas delante) y vuelve golpeando a todos; si lo recoges al volver, puedes tirarlo una vez más |
 
 Los obstáculos de la Copa Trueno también te hacen trompo; con la cometa o el fantasma pasas sin problema.
 

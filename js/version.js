@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.24', date: '3 dic 2026', title: 'Boomerang que llega y cajas dobles',
+    items: [
+      'Boomerang: sale bastante más rápido, llega más lejos antes de volver y a la ida se tuerce un poco hacia el rival que tengas delante. Ya alcanza a los que van por delante a tu misma velocidad.',
+      'Cajas dobles: en algunas curvas cerradas, la caja del lado de fuera de la curva es doble (dos cristales dorados, uno encima de otro). Cuesta abrirse para cogerla, pero te llena las dos ranuras de objeto.',
+    ],
+  },
+  {
     v: '0.23', date: '3 dic 2026', title: 'Reglas competitivas',
     items: [
       'Carrera personalizada → Reglas → ⚖️ Competitivo: todos reciben los mismos objetos vayan primeros o últimos, y no salen cometa, rayo, tinta ni imán (los que castigan al que va delante).',

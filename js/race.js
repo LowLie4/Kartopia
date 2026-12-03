@@ -39,7 +39,10 @@ export const FREEZE_TIME = 1.6, MAGNET_TIME = 3, MAGNET_RANGE = 70, GHOST_TIME =
 // Nube tormentosa: te da un empujoncito, pero si no se la pasas a otro chocando con él, al acabarse te cae un rayo.
 // Boomerang: sale recto, da la vuelta y vuelve a ti golpeando a todos los que pilla por el camino (ida y vuelta).
 // Imán: además de arrastrarte hacia el de delante, atrae las monedas que tengas cerca.
-export const CLOUD_TIME = 7, BOOMERANG_OUT = 0.75, BOOMERANG_LIFE = 3.4, MAGNET_COIN_R = 13;
+// Boomerang: sale a la velocidad del kart + BOOMERANG_PUSH (y como mínimo BOOMERANG_MIN), y a la ida se tuerce un poco
+// hacia el kart más cercano que tenga delante (BOOMERANG_AIM rad/s, dentro de un cono de ±35° y 45 m).
+export const CLOUD_TIME = 7, BOOMERANG_OUT = 0.9, BOOMERANG_LIFE = 3.6, MAGNET_COIN_R = 13;
+export const BOOMERANG_PUSH = 30, BOOMERANG_MIN = 52, BOOMERANG_AIM = 3.5;
 /** Modos: carrera normal, supervivencia (cada ELIM_EVERY s se elimina al último) y batalla (globos). */
 export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
 
@@ -73,6 +76,24 @@ export function rollItem(pos, n, rng = Math.random, allowed = null, battle = fal
   let r = rng() * t.reduce((a, [, w]) => a + w, 0);
   for (const [id, w] of t) { r -= w; if (r < 0) return id; }
   return t[0][0];
+}
+
+/**
+ * Cajas dobles: en las filas de cajas que caen dentro de una curva cerrada (giro de más de DOUBLE_BOX_CURV rad
+ * en 15 m, empezando entre 15 m antes y 10 m después de la fila; si la curva queda más lejos, fuera es justo
+ * la trazada buena y no costaría nada), la caja del lado de fuera de la curva es doble (dos cajas, una encima
+ * de otra): da objeto para las dos ranuras, pero hay que abrirse para cogerla. Como mucho DOUBLE_BOX_MAX por circuito.
+ * Devuelve Map(s de la fila → lado de fuera: +1 o -1 en la normal de la pista).
+ */
+export const DOUBLE_BOX_CURV = 0.35, DOUBLE_BOX_MAX = 2, DOUBLE_BOX_OUT = 1.2;
+export function doubleBoxRows(track) {
+  const rows = (track.itemRows || []).map((s) => {
+    let c = 0;
+    for (let ds = -15; ds <= 10; ds += track.step) { const v = track.sampleAt(s + ds).curv || 0; if (Math.abs(v) > Math.abs(c)) c = v; }
+    return [s, c];
+  }).filter(([, c]) => Math.abs(c) >= DOUBLE_BOX_CURV).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, DOUBLE_BOX_MAX);
+  // si el rumbo crece (curv > 0) la pista gira hacia −normal, así que fuera es +normal
+  return new Map(rows.map(([s, c]) => [s, Math.sign(c)]));
 }
 
 /** Actualiza vuelta según el salto de s. Devuelve +1, -1 o 0. */
@@ -119,11 +140,15 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
   const items = Array.isArray(opts.items) ? opts.items.filter((id) => ITEM_IDS.includes(id)) : null;
   const maxCoins = battle ? 0 : opts.maxCoins ?? MAX_COINS;
   const boxes = [];
+  const doubles = battle ? new Map() : doubleBoxRows(track);
   if (!items || items.length) for (const s of track.itemRows) {
     const p = track.sampleAt(s);
+    const outer = doubles.get(s); // fila junto a una curva: caja doble por fuera
     for (const f of [-0.33, -0.11, 0.11, 0.33]) {
       const w = track.width * (p.wm ?? 1);
-      boxes.push({ x: p.x + p.nx * f * w, z: p.z + p.nz * f * w, active: true, t: 0 });
+      const dbl = !!outer && Math.sign(f) === outer && Math.abs(f) > 0.2;
+      const ff = dbl ? f * DOUBLE_BOX_OUT : f;
+      boxes.push({ x: p.x + p.nx * ff * w, z: p.z + p.nz * ff * w, active: true, t: 0, ...(dbl ? { double: true } : {}) });
     }
   }
   const coins = (maxCoins > 0 ? track.coins || [] : []).map((c) => {
@@ -301,7 +326,7 @@ function useItem(race, k, back = false) {
       const sg = back ? -1 : 1;
       // last: es el segundo tiro, así que al volver ya no se recoge
       race.projectiles.push({ id: race.nextId++, type: 'boomerang', x: k.x + fx * 2.2 * sg, z: k.z + fz * 2.2 * sg, y: 1,
-        heading: back ? wrapAngle(k.heading + Math.PI) : k.heading, speed: Math.max(40, v + 14), owner: k.id, t: 0, hits: [], hint: k.hint, last: it === 'boomerang2' });
+        heading: back ? wrapAngle(k.heading + Math.PI) : k.heading, speed: Math.max(BOOMERANG_MIN, v + BOOMERANG_PUSH), owner: k.id, t: 0, hits: [], hint: k.hint, last: it === 'boomerang2' });
       break;
     }
     case 'rayo':
@@ -328,8 +353,12 @@ function updateItems(race, dt) {
         b.active = false; b.t = 3;
         emit(race, 'box', k);
         const roll = () => rollItem(order.indexOf(k), karts.length, race.rng, race.items, race.mode === 'battle', race.fair);
-        if (!k.item && k.roulette <= 0) { k.roulette = 1.2; k.pendingItem = roll(); }
-        else if (!k.item2 && k.roulette2 <= 0 && !(k.itemStock > 0)) { k.roulette2 = 1.2; k.pendingItem2 = roll(); } // segunda ranura
+        const free2 = () => !k.item2 && k.roulette2 <= 0 && !(k.itemStock > 0);
+        if (!k.item && k.roulette <= 0) {
+          k.roulette = 1.2; k.pendingItem = roll();
+          if (b.double && free2()) { k.roulette2 = 1.6; k.pendingItem2 = roll(); } // caja doble: las dos ranuras
+        }
+        else if (free2()) { k.roulette2 = 1.2; k.pendingItem2 = roll(); } // segunda ranura
         break;
       }
     }
@@ -451,6 +480,16 @@ function updateItems(race, dt) {
           emit(race, 'catch', own, { again });
         }
       } else if (p.t > BOOMERANG_OUT) p.heading = wrapAngle(p.heading + 3.2 * dt);
+      else { // ida: se tuerce hacia el rival más cercano que tenga delante
+        let best = null, bd = 45 * 45;
+        for (const k of karts) {
+          if (k.id === p.owner || k.out || p.hits.includes(k.id)) continue;
+          const dx = k.x - p.x, dz = k.z - p.z, d2 = dx * dx + dz * dz;
+          if (d2 > bd || Math.abs(wrapAngle(Math.atan2(dx, dz) - p.heading)) > 0.61) continue;
+          bd = d2; best = k;
+        }
+        if (best) p.heading = wrapAngle(p.heading + Math.max(-1, Math.min(1, wrapAngle(Math.atan2(best.x - p.x, best.z - p.z) - p.heading))) * BOOMERANG_AIM * dt);
+      }
       p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;
       if (Math.abs(n.lateral) > n.p.wl - 0.8) { // rebota en el muro
@@ -460,7 +499,7 @@ function updateItems(race, dt) {
       }
       for (const k of karts) {
         if (k.id === p.owner || k.out || p.hits.includes(k.id)) continue;
-        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.2 ** 2 && Math.abs(k.y) < 2.5) {
+        if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.8 ** 2 && Math.abs(k.y) < 2.5) { // gira y es ancho: radio de golpe 2,8 m
           p.hits.push(k.id); hitKart(race, k, 'boomerang', p.owner);
         }
       }

@@ -650,6 +650,25 @@ test('boomerang hits a kart on the way out and comes back', () => {
   assert.equal(a.spin > 0, false, 'never hits its owner');
 });
 
+test('boomerang reaches a kart driving ahead at the same speed', () => {
+  for (const gap of [12, 25]) {
+    const race = createRace(tr, racersN(2), rng(6)); go(race);
+    const [a, b] = race.karts; putK(race, a, 200); putK(race, b, 200 + gap, 0.5);
+    a.speed = b.speed = 26;
+    // los dos van rectos por la pista (la IA conduce) y a tira el boomerang hacia delante
+    const step = (useA) => {
+      const c = new Map([[0, { ...aiControl(a, race, 1 / 60), item: useA, itemBack: false }], [1, { ...aiControl(b, race, 1 / 60), item: false, itemBack: false }]]);
+      updateRace(race, 1 / 60, c);
+    };
+    a.item = 'boomerang'; a.itemCooldown = 0; a.prevItemBtn = false;
+    step(true);
+    assert.equal(race.projectiles[0]?.type, 'boomerang');
+    let hit = false;
+    for (let t = 0; race.projectiles.length && t < 5; t += 1 / 60) { step(false); hit ||= b.spin > 0; }
+    assert.ok(hit, `no alcanza a un kart a ${gap} m`);
+  }
+});
+
 test('boomerang: caught once it can be thrown one more time, but not a third', () => {
   const race = createRace(tr, racersN(2), rng(6)); go(race);
   const [a, b] = race.karts; putK(race, a, 200); putK(race, b, 400);
@@ -764,4 +783,34 @@ test('stats: tally counts by name and top returns the most frequent', async () =
   const b = new Achievements(store); // se guarda
   assert.deepEqual(b.top('victims'), ['Ana', 2]);
   b.bump('hits'); assert.equal(b.stats.hits, 1);
+});
+
+test('double boxes: a few per track, on the outside of a nearby curve; they fill both item slots', async () => {
+  const { doubleBoxRows, DOUBLE_BOX_MAX } = await import('../js/race.js');
+  let total = 0;
+  for (const [id, t] of Object.entries(tracks)) {
+    const race = createRace(t, [{ id: 0, name: 'a', stats: STATS, isPlayer: true }]);
+    const dbl = race.boxes.filter((b) => b.double);
+    assert.ok(dbl.length <= DOUBLE_BOX_MAX, id);
+    total += dbl.length;
+    for (const [s] of doubleBoxRows(t)) {
+      // el interior de la curva queda hacia donde se va la cuerda alrededor del punto donde más gira
+      let at = 0, cm = 0;
+      for (let ds = -15; ds <= 10; ds += t.step) { const v = Math.abs(t.sampleAt(s + ds).curv); if (v > cm) { cm = v; at = ds; } }
+      const p = t.sampleAt(s), c = t.sampleAt(s + at), a = t.sampleAt(s + at - 10), b = t.sampleAt(s + at + 25);
+      const inside = Math.sign(((a.x + b.x) / 2 - c.x) * p.nx + ((a.z + b.z) / 2 - c.z) * p.nz);
+      const box = dbl.find((d) => Math.hypot(d.x - p.x, d.z - p.z) < t.width);
+      assert.ok(box, `${id}: falta la caja doble en ${s.toFixed(0)}`);
+      assert.equal(Math.sign((box.x - p.x) * p.nx + (box.z - p.z) * p.nz), -inside, `${id}: la caja doble debe ir por fuera`);
+    }
+  }
+  assert.ok(total >= 8, `pocas cajas dobles: ${total}`);
+  // coger una doble llena las dos ranuras
+  const nt = tracks.neon, race = createRace(nt, [{ id: 0, name: 'a', stats: STATS, isPlayer: true }]), k = race.karts[0];
+  race.phase = 'racing';
+  const b = race.boxes.find((x) => x.double);
+  k.x = b.x; k.z = b.z; k.hint = nt.nearest(k.x, k.z, -1).i;
+  updateRace(race, 1 / 60, new Map([[0, ctl()]]));
+  for (let i = 0; i < 120; i++) updateRace(race, 1 / 60, new Map([[0, ctl()]]));
+  assert.ok(k.item && k.item2, 'dos objetos');
 });
