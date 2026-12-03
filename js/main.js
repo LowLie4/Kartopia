@@ -1,6 +1,6 @@
 // Kartopía — bucle principal, menús y HUD (1 jugador o 2 en pantalla dividida).
-import { TRACKS, TRACK_ORDER, CUPS, ARENAS, ARENA_ORDER, buildTrack, wrapAngle } from './track.js';
-import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers } from './race.js';
+import { TRACKS, TRACK_ORDER, CUPS, ARENAS, ARENA_ORDER, OPEN_ORDER, buildTrack, wrapAngle } from './track.js';
+import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers, ruleTopMul, CROWN_GOAL } from './race.js';
 import { aiControl, rubberBand } from './ai.js';
 import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
 import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
@@ -35,12 +35,18 @@ const DIFFS = [
 const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)', ico: 'trophy' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)', ico: 'star' },
   { id: 'copa3', name: 'Copa Trueno (3 carreras)', ico: 'bolt' }, { id: 'carrera', name: 'Carrera rápida', ico: 'flag' },
   { id: 'supervivencia', name: 'Supervivencia (cae el último)', ico: 'skull' }, { id: 'batalla', name: 'Batalla de globos', ico: 'balloon' },
+  { id: 'corona', name: 'Rey de la corona', ico: 'crown' }, { id: 'cazamonedas', name: 'Caza de monedas', ico: 'coin' },
+  { id: 'infeccion', name: 'Infección', ico: 'virus' }, { id: 'bombacaliente', name: 'Bomba caliente', ico: 'bomb' },
   { id: 'personalizada', name: 'Personalizada', ico: 'sliders' }, { id: 'crono', name: 'Contrarreloj', ico: 'stopwatch' }];
 const ONLINE_MODES = () => MODES.filter((m) => m.id !== 'crono');
 const isCrono = () => S.mode === 'crono' && !S.online;
 /** Modos en los que se elige circuito (o arena, en batalla). */
-const PICKS_TRACK = new Set(['carrera', 'crono', 'supervivencia', 'personalizada', 'batalla']);
-const trackListFor = (mode) => (mode === 'batalla' ? ARENA_ORDER : TRACK_ORDER);
+const PICKS_TRACK = new Set(['carrera', 'crono', 'supervivencia', 'personalizada', 'batalla', 'corona', 'cazamonedas', 'infeccion', 'bombacaliente']);
+/** Modos de la explanada abierta → regla de la batalla. */
+const ARENA_RULES = { corona: 'corona', cazamonedas: 'monedas', infeccion: 'infeccion', bombacaliente: 'bomba' };
+/** ¿El modo se juega en una arena (en vez de un circuito)? */
+const isArenaMode = (mode) => mode === 'batalla' || !!ARENA_RULES[mode];
+const trackListFor = (mode) => (ARENA_RULES[mode] ? OPEN_ORDER : mode === 'batalla' ? ARENA_ORDER : TRACK_ORDER);
 const trackName = (id) => (TRACKS[id] || ARENAS[id] || {}).name || id;
 /** Opciones por defecto de la carrera personalizada. items: null = todos. */
 const CUSTOM_DEF = { type: 'race', laps: 3, rivals: 7, items: null, coins: 20, speed: 1, elim: 25, fair: false };
@@ -50,6 +56,7 @@ function saveCustom(c) { try { localStorage.setItem('kartopia.custom', JSON.stri
 function raceOpts(mode, cu) {
   if (mode === 'supervivencia') return { mode: 'survival' };
   if (mode === 'batalla') return { mode: 'battle' };
+  if (ARENA_RULES[mode]) return { mode: 'battle', rule: ARENA_RULES[mode] };
   if (mode === 'personalizada' && cu) {
     return { mode: cu.type === 'survival' ? 'survival' : 'race', laps: cu.laps, items: cu.items, maxCoins: cu.coins, speed: cu.speed, elimEvery: cu.elim, fair: !!cu.fair };
   }
@@ -222,7 +229,7 @@ function opt(parent, text, selected, onClick, cls = 'sel', ico = null) {
 const lastStep = () => (PICKS_TRACK.has(S.mode) ? 3 : 2);
 function renderSteps() {
   S.setupStep = Math.max(1, Math.min(S.setupStep || 1, lastStep()));
-  const names = ['Modo de juego', 'Piloto y kart', S.mode === 'batalla' ? 'Arena' : 'Circuito'];
+  const names = ['Modo de juego', 'Piloto y kart', isArenaMode(S.mode) ? 'Arena' : 'Circuito'];
   const st = $('steps'); st.innerHTML = '';
   names.forEach((n, i) => {
     const d = document.createElement('div'); const k = i + 1;
@@ -262,10 +269,11 @@ function buildSetup() {
     S.builds[S.picking] = normBuild(b); saveBuild(S.picking, S.builds[S.picking]); buildSetup();
   });
   $('trackSec').style.display = PICKS_TRACK.has(S.mode) ? '' : 'none';
-  $('trackSec').querySelector('h3').lastChild.textContent = S.mode === 'batalla' ? 'Arena' : 'Circuito';
+  $('trackSec').querySelector('h3').lastChild.textContent = isArenaMode(S.mode) ? 'Arena' : 'Circuito';
   renderCronoSetup();
   renderCustom($('customSec'), S.mode === 'personalizada' ? S.custom : null, (c) => { S.custom = c; saveCustom(c); buildSetup(); });
-  const battle = S.mode === 'batalla';
+  const battle = isArenaMode(S.mode);
+  if (battle && !trackListFor(S.mode).includes(S.arenaId)) S.arenaId = trackListFor(S.mode)[0];
   const tr = $('tracks'); tr.innerHTML = '';
   trackListFor(S.mode).forEach((id) => {
     const t = getTrack(id);
@@ -354,7 +362,8 @@ function trackCard(id, t, sel) {
 
 function drawTrackThumb(cv, t, opts = {}) {
   const g = cv.getContext('2d');
-  const { samples } = t;
+  // explanada: se dibuja el borde exterior (el muro), no el círculo central
+  const samples = t.open ? t.samples.map((p) => ({ x: p.x * t.outerR / t.radius, z: p.z * t.outerR / t.radius })) : t.samples;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const p of samples) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
   const pad = opts.pad ?? 12;
@@ -366,8 +375,12 @@ function drawTrackThumb(cv, t, opts = {}) {
   g.beginPath();
   samples.forEach((p, i) => { const [x, y] = tf(p.x, p.z); i ? g.lineTo(x, y) : g.moveTo(x, y); });
   g.closePath();
+  if (t.open) { g.fillStyle = opts.fill || '#ff2f86'; g.globalAlpha = 0.35; g.fill(); g.globalAlpha = 1; } // explanada: todo es pista
   g.strokeStyle = opts.outline || '#ffffff'; g.lineWidth = opts.w ? opts.w + 4 : 8; g.stroke();
   g.strokeStyle = opts.fill || '#ff2f86'; g.lineWidth = opts.w || 4; g.stroke();
+  // rocas de la explanada
+  g.fillStyle = opts.outline || '#0d1b4f';
+  for (const o of t.solids || []) { const [x, y] = tf(o.x, o.z); g.beginPath(); g.arc(x, y, Math.max(2, o.r * sc), 0, Math.PI * 2); g.fill(); }
   return tf;
 }
 
@@ -376,7 +389,7 @@ $('btnBack').onclick = () => { click(); if (S.setupStep > 1) goStep(S.setupStep 
 $('btnStart').onclick = () => {
   click();
   if (S.setupStep < lastStep()) { goStep(S.setupStep + 1); return; }
-  beginMode(S.mode, S.mode === 'batalla' ? S.arenaId : S.trackId);
+  beginMode(S.mode, isArenaMode(S.mode) ? S.arenaId : S.trackId);
 };
 $('btnResume').onclick = () => { click(); setPaused(false); };
 $('btnRestart').onclick = () => { click(); setPaused(false); startRace(S.track.def.id); };
@@ -582,11 +595,11 @@ function stepGame(dt) {
     }
     if (hi >= 0 && !k.finished) {
       controls.set(k.id, input.read(scheme[hi], hi)); // en la cuenta atrás sirve para el turbo de salida
-      k.topMul = 1;
+      k.topMul = ruleTopMul(race, k);
     } else {
       controls.set(k.id, aiControl(k, race, dt));
       // competitivo: la IA no se acelera ni se frena según vaya respecto al jugador
-      k.topMul = hi >= 0 ? 0.95 : race.mode === 'battle' ? 1 : race.fair ? k.skill : rubberBand(k, leader);
+      k.topMul = hi >= 0 ? 0.95 : race.mode === 'battle' ? ruleTopMul(race, k) : race.fair ? k.skill : rubberBand(k, leader);
     }
     k._steer = controls.get(k.id).steer;
   }
@@ -655,6 +668,7 @@ function handleEvents(race) {
         if (e.by !== e.kart && humanIdx(e.by) >= 0 && HIT_ICON[e.cause]) missionEvent('hit'); if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); if (e.cause === 'hielo') flashMsg('🧊 ¡CONGELADO!', 1, hi); else if (e.lost) flashMsg(`−${e.lost} 🪙`, 0.9, hi); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
       case 'coin': if (mine) audio.sfx('coin'); break;
       case 'eliminated': {
+        if (e.end) { if (mine) flashMsg('🏁 ¡SE ACABÓ!', 2.5, hi); break; } // reparto final de puestos
         const k = race.karts.find((x) => x.id === e.kart);
         if (k && (k.isPlayer || k.pid || mine)) feed(`💀 <b>${escapeHtml(k.name)}</b> eliminado · quedan ${e.left}`);
         else if (k) feed(`💀 ${escapeHtml(k.name)} eliminado`, 3);
@@ -666,6 +680,30 @@ function handleEvents(race) {
       case 'balloon': if (mine) flashMsg(e.left ? `🎈 −1 · te quedan ${e.left}` : '💥 ¡SIN GLOBOS!', 1.2, hi); if (mine || near(e.kart, 40)) audio.sfx('pop'); break;
       case 'zap': if (mine) { flashMsg('⛈️ ¡RAYO!', 1.2, hi); $('flash').style.opacity = 0.6; setTimeout(() => { $('flash').style.opacity = 0; }, 100); } if (mine || near(e.kart, 50)) audio.sfx('thunder'); break;
       case 'cloudPass': if (mine) { flashMsg('⛈️ ¡TE HAN PASADO LA NUBE!', 1.3, hi); audio.sfx('cloud'); } if (humanIdx(e.from) >= 0) { flashMsg('⛈️ ¡NUBE PASADA!', 1, humanIdx(e.from)); audio.sfx('cloud'); } break;
+      case 'crown': {
+        const k = race.karts.find((x) => x.id === e.kart), byMe = humanIdx(e.from) >= 0;
+        if (mine) { audio.sfx('trick'); flashMsg(e.from >= 0 ? '👑 ¡CORONA ROBADA!' : '👑 ¡TIENES LA CORONA!', 1.3, hi); }
+        if (byMe) { audio.sfx('block'); flashMsg('👑 ¡TE HAN QUITADO LA CORONA!', 1.3, humanIdx(e.from)); }
+        if (k && !mine) feed(`👑 <b>${escapeHtml(k.name)}</b> tiene la corona`, 3);
+        break;
+      }
+      case 'crownDrop': if (mine) flashMsg('👑 ¡SE TE HA CAÍDO LA CORONA!', 1.2, hi); break;
+      case 'coinDrop': if (mine) flashMsg(`−${e.n} 🪙`, 0.9, hi); if (mine || near(e.kart, 30)) audio.sfx('coin'); break;
+      case 'infect': {
+        const k = race.karts.find((x) => x.id === e.kart);
+        if (mine) { audio.sfx('shrunk'); flashMsg(e.by < 0 ? '🦠 ¡ERES EL PACIENTE CERO! ¡CONTAGIA A TODOS!' : '🦠 ¡TE HAN CONTAGIADO!', 1.8, hi); }
+        if (humanIdx(e.by) >= 0) { audio.sfx('trick'); flashMsg('🦠 ¡CONTAGIADO!', 1, humanIdx(e.by)); }
+        if (k) feed(e.by < 0 ? `🦠 <b>${escapeHtml(k.name)}</b> es el paciente cero` : `🦠 ${escapeHtml(k.name)} se ha contagiado`, 3);
+        break;
+      }
+      case 'bombGet': {
+        const k = race.karts.find((x) => x.id === e.kart);
+        if (mine) { audio.sfx('warn'); flashMsg('💣 ¡TE HA TOCADO LA BOMBA! ¡PÁSALA!', 1.6, hi); }
+        if (k) feed(`💣 <b>${escapeHtml(k.name)}</b> tiene la bomba`, 3);
+        break;
+      }
+      case 'bombPass': if (mine) { audio.sfx('warn'); flashMsg('💣 ¡TE HAN PASADO LA BOMBA!', 1.3, hi); } if (humanIdx(e.from) >= 0) { audio.sfx('catch'); flashMsg('💣 ¡BOMBA PASADA!', 1, humanIdx(e.from)); } break;
+      case 'bombBoom': audio.sfx('boom'); if (mine) { $('flash').style.opacity = 0.7; setTimeout(() => { $('flash').style.opacity = 0; }, 140); } break;
       case 'catch': if (mine) { audio.sfx('catch'); if (e.again) flashMsg('🪃 ¡OTRO TIRO!', 0.9, hi); } break;
       case 'trick': if (mine) audio.sfx('trick'); break;
       case 'trickBoost': if (mine) { audio.sfx('miniturbo2'); flashMsg('¡TRUCO!', 0.8, hi); } break;
@@ -805,30 +843,47 @@ function updateHUD(dt) {
       const act = race.karts.filter((k) => !k.out);
       const lastOne = race.mode === 'survival' && !p.out && act.length > 1 && act.every((k) => k === p || k.progress > p.progress);
       const t = race.phase === 'countdown' ? (race.mode === 'battle' ? race.modeT : race.elimEvery) : race.modeT;
-      const key = `${race.mode}${Math.ceil(t)}|${act.length}|${lastOne}|${p.out}`;
+      const rule = race.rule && race.rule !== 'globos' ? race.rule : null;
+      const key = `${race.mode}${Math.ceil(t)}|${act.length}|${lastOne}|${p.out}|${rule ? `${p.crown}${p.infected}${p.bomb > 0}${Math.floor(p.score || 0)}${race.crown?.holder}` : ''}`;
       if (h.lapKey !== key) {
         h.lapKey = key;
-        h.lap.innerHTML = `QUEDAN ${act.length}` + (p.out ? '<small>💀 eliminado</small>' : '');
+        const nInf = race.karts.filter((k) => k.infected).length;
+        h.lap.innerHTML = rule === 'corona' ? `👑 ${Math.floor(p.score || 0)}/${CROWN_GOAL}` : rule === 'monedas' ? `🪙 ${Math.floor(p.score || 0)}`
+          : rule === 'infeccion' ? `🦠 ${nInf}/${race.karts.length}` : `QUEDAN ${act.length}` + (p.out ? '<small>💀 eliminado</small>' : '');
         // contador grande abajo en el centro
         const bt = h.bigtimer, secs = Math.max(0, Math.ceil(t));
         bt.classList.add('on');
         if (race.mode === 'survival') {
           bt.innerHTML = `<small>${p.out ? 'ELIMINADO · SIGUE MIRANDO' : lastOne ? '⚠️ ¡ERES EL ÚLTIMO!' : '💀 CAE EL ÚLTIMO EN'}</small>${secs} s`;
           bt.classList.toggle('danger', lastOne); bt.classList.toggle('warn', !lastOne && secs <= 5);
+        } else if (rule === 'bomba') {
+          const live = race.karts.some((k) => k.bomb > 0 && !k.out);
+          bt.innerHTML = `<small>${p.out ? 'ELIMINADO · SIGUE MIRANDO' : p.bomb > 0 ? '💣 ¡TIENES LA BOMBA! ¡CHOCA CON ALGUIEN!' : live ? '💣 EXPLOTA EN' : '💣 NUEVA BOMBA EN'}</small>${secs} s`;
+          bt.classList.toggle('danger', p.bomb > 0); bt.classList.toggle('warn', !(p.bomb > 0) && live && secs <= 4);
         } else {
-          bt.innerHTML = `<small>⏱ TIEMPO</small>${fmtTime(Math.max(0, t)).slice(0, -3)}`;
+          const lbl = rule === 'corona' ? (p.crown ? '👑 ¡LA CORONA ES TUYA! ¡QUE NO TE LA QUITEN!' : race.crown?.holder < 0 ? '👑 ¡LA CORONA ESTÁ SUELTA!' : '👑 ¡CHOCA CON QUIEN LA LLEVA!')
+            : rule === 'monedas' ? '🪙 ¡COGE MONEDAS! · LOS GOLPES LAS TIRAN'
+              : rule === 'infeccion' ? (p.infected ? '🦠 ¡INFECTADO! CONTAGIA A LOS DEMÁS' : '😷 ¡QUE NO TE TOQUEN LOS INFECTADOS!') : '⏱ TIEMPO';
+          bt.innerHTML = `<small>${lbl}</small>${fmtTime(Math.max(0, t)).slice(0, -3)}`;
           bt.classList.toggle('warn', t < 30); bt.classList.toggle('danger', t < 10);
         }
         h.lap.classList.toggle('danger', lastOne && t < 8);
-        if (race.mode === 'battle' && race.phase === 'racing' && t < 30 && !audio.intensity) { audio.finalLap(); flashMsg('⏱ ¡ÚLTIMOS 30 SEGUNDOS!', 1.6); }
+        if (race.mode === 'battle' && rule !== 'bomba' && race.phase === 'racing' && t < 30 && !audio.intensity) { audio.finalLap(); flashMsg('⏱ ¡ÚLTIMOS 30 SEGUNDOS!', 1.6); }
         if (lastOne && Math.ceil(t) <= 5 && race.phase === 'racing') audio.sfx('warn');
       }
     }
     h.time.textContent = fmtTime(p.finished ? p.finishTime : race.raceTime);
     h.speed.textContent = `${Math.round(Math.abs(p.speed) * 3.6)} km/h`;
-    const nc = race.mode === 'battle' ? 100 + p.balloons : p.coins || 0;
+    const arenaRule = race.mode === 'battle' && race.rule !== 'globos' ? race.rule : null;
+    // bomba e infección: el marcador cambia con el estado (los puntos de la infección suben solos cada segundo)
+    const nc = arenaRule === 'bomba' ? 1000 + (p.bomb > 0 ? 1 : 0) + (p.out ? 2 : 0) : arenaRule === 'infeccion' ? 1000 + (p.infected ? 100 : 0) + (p.infections || 0)
+      : arenaRule ? 1000 + Math.floor(p.score || 0) : race.mode === 'battle' ? 100 + p.balloons : p.coins || 0;
     if (nc !== h.lastCoins) {
-      if (race.mode === 'battle') { h.coins.textContent = p.balloons ? '🎈'.repeat(p.balloons) : '💥'; h.lastCoins = nc; }
+      if (arenaRule) {
+        h.coins.textContent = arenaRule === 'corona' ? `👑 ${Math.floor(p.score || 0)} s` : arenaRule === 'monedas' ? `🪙 ${Math.floor(p.score || 0)}`
+          : arenaRule === 'infeccion' ? (p.infected ? `🦠 ${p.infections || 0} contagio${p.infections === 1 ? '' : 's'}` : '😷 sano') : p.out ? '💥' : p.bomb > 0 ? '💣' : '😅';
+        h.lastCoins = nc;
+      } else if (race.mode === 'battle') { h.coins.textContent = p.balloons ? '🎈'.repeat(p.balloons) : '💥'; h.lastCoins = nc; }
       else h.coins.textContent = race.maxCoins ? `🪙 ${nc}/${race.maxCoins}` : '';
       h.coins.classList.toggle('max', !!race.maxCoins && nc >= race.maxCoins);
       if (h.lastCoins >= 0 && nc > h.lastCoins) { h.coins.classList.remove('pop'); void h.coins.offsetWidth; h.coins.classList.add('pop'); }
@@ -887,6 +942,15 @@ function updateHUD(dt) {
       g.lineWidth = me ? 6 : hum >= 0 ? 5 : 3;
       g.strokeStyle = hum >= 0 ? (S.humanIds.length > 1 ? PCOLORS[hum] : '#fff36b') : '#fff'; g.stroke();
     }
+    // explanada: quién lleva la corona, la bomba o está infectado (y la corona si está en el suelo)
+    if (race.rule && race.rule !== 'globos') {
+      g.font = '30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const k of race.karts) {
+        const mk = k.out ? '' : k.crown ? '👑' : k.bomb > 0 ? '💣' : k.infected ? '🦠' : '';
+        if (mk) { const [x, y] = S.mmTf(k.x, k.z); g.fillText(mk, x, y - 26); }
+      }
+      if (race.crown && race.crown.holder < 0) { const [x, y] = S.mmTf(race.crown.x, race.crown.z); g.fillText('👑', x, y); }
+    }
   });
 }
 
@@ -936,7 +1000,10 @@ function voiceOf(id, mood, maxDist = 0) {
 
 function updateRank(h, race, me) {
   const rows = [...race.karts].sort((a, b) => a.place - b.place);
-  const key = rows.map((k) => k.id + (k.finished ? 'f' : '')).join(',');
+  // explanada: marca de la regla (corona, bomba, infectado) y puntos
+  const rule = race.mode === 'battle' && race.rule !== 'globos' ? race.rule : null;
+  const tag = (k) => (!rule || k.out ? '' : `${k.crown ? ' 👑' : ''}${k.bomb > 0 ? ' 💣' : ''}${k.infected ? ' 🦠' : ''}${rule === 'corona' || rule === 'monedas' ? ` ${Math.floor(k.score || 0)}` : ''}`);
+  const key = rows.map((k) => k.id + (k.finished ? 'f' : '') + tag(k)).join(',');
   if (key === h.rankKey) return;
   h.rankKey = key; h.rank.innerHTML = '';
   rows.forEach((k, i) => {
@@ -945,7 +1012,7 @@ function updateRank(h, race, me) {
     r.className = [hum, k.finished ? 'fin' : ''].join(' ');
     const n = document.createElement('span'); n.className = 'n'; n.textContent = i + 1;
     const dot = faceImg(k.build ? k.build.c : 0, 16);
-    const nm = document.createElement('span'); nm.textContent = String(k.name || '').slice(0, 12);
+    const nm = document.createElement('span'); nm.textContent = String(k.name || '').slice(0, 12) + tag(k);
     r.append(n, dot, nm); h.rank.appendChild(r);
   });
 }
@@ -960,8 +1027,13 @@ function nameOf(k) {
 
 /** Filas de resultados (también se envían a los invitados). */
 function resultRows(order, cup) {
-  const mode = S.race?.mode || 'race';
+  const mode = S.race?.mode || 'race', rule = S.race?.rule;
   const res = (k, i) => {
+    const win = i === 0 ? '🏆 ' : '';
+    if (rule === 'corona') return `${win}👑 ${Math.floor(k.score || 0)} s con la corona`;
+    if (rule === 'monedas') return `${win}🪙 ${Math.floor(k.score || 0)} monedas`;
+    if (rule === 'infeccion') return `${win}${k.infected ? `🦠 infectado (${fmtTime(k.infectedAt || 0)})` : '😷 sano'} · ${k.infections || 0} contagio${k.infections === 1 ? '' : 's'} · ⭐${Math.floor(k.score || 0)}`;
+    if (rule === 'bomba') return i === 0 ? '🏆 ¡último en pie!' : `💥 explotó (${fmtTime(k.outAt || 0)})`;
     if (mode === 'battle') {
       const pops = k.pops ? ` · 📌${k.pops}` : '';
       if (i === 0) return `🏆 ${'🎈'.repeat(k.balloons)}${pops}`;
@@ -1096,7 +1168,7 @@ function showResults() {
 function renderResVote() {
   const box = $('resVote'), O = S.online, L = O?.lobby;
   if (!O || !L || S.cup || !PICKS_TRACK.has(L.mode) || S.screen !== 'results') { box.style.display = 'none'; return; }
-  box.style.display = ''; box.innerHTML = `<div class="rvt">🗳️ ${L.mode === 'batalla' ? 'Vota la siguiente arena' : 'Vota el siguiente circuito'}</div>`;
+  box.style.display = ''; box.innerHTML = `<div class="rvt">🗳️ ${isArenaMode(L.mode) ? 'Vota la siguiente arena' : 'Vota el siguiente circuito'}</div>`;
   const votes = L.votes || {};
   for (const id of trackListFor(L.mode)) {
     const b = document.createElement('button'); b.className = 'rvchip' + (votes[O.myPid] === id ? ' on' : '');
@@ -1473,6 +1545,8 @@ function clientOnSnap(snap) {
   if (snap.c) [...snap.c].forEach((c, i) => { if (race.coins[i]) race.coins[i].active = c === '1'; });
   race.hazards = snap.h.map(([id, x, z, ty]) => ({ id, x, z, type: ty === 1 ? 'platano' : 'aceite' }));
   race.effects = snap.e.map(([id, type, x, z, t, life, r]) => ({ id, type, x, z, t, life, r }));
+  if (race.crown && snap.cw) [race.crown.x, race.crown.z, race.crown.holder] = snap.cw;
+  if (snap.dr) race.drops = snap.dr.map(([id, x, z, t]) => ({ id, x, z, t }));
   O.projRecv = performance.now() / 1000;
   race.projectiles = snap.p.map(([id, ty, x, y, z, heading, t, fuse, target]) => ({ id, type: PROJ_TYPES[ty] || 'bomba', x, y, z, heading, t, fuse, target: target ?? -1, x0: x, z0: z }));
   const mineArr = snap.byId.get(O.myId);
@@ -1497,7 +1571,7 @@ function clientStep(dt) {
   }
   if (race.phase === 'racing' || race.phase === 'ending' || race.phase === 'finished') {
     let ctrl = me.finished ? aiControl(me, race, dt) : input.read('solo', 0);
-    me.topMul = me.finished ? 0.95 : 1;
+    me.topMul = me.finished ? 0.95 : ruleTopMul(race, me);
     me._steer = ctrl.steer;
     const wantItem = !!(ctrl.item || ctrl.itemBack), wantBack = !ctrl.item && !!ctrl.itemBack;
     stepKart(me, ctrl, race.track, dt);
@@ -1617,7 +1691,7 @@ function showLobby() {
   if (isHost) {
     const md = $('lmodes'); md.innerHTML = '';
     ONLINE_MODES().forEach((m) => opt(md, m.name, L.mode === m.id, () => {
-      if ((L.mode === 'batalla') !== (m.id === 'batalla')) L.votes = {}; // circuitos ↔ arenas: los votos no valen
+      if (trackListFor(L.mode) !== trackListFor(m.id)) L.votes = {}; // circuitos ↔ arenas: los votos no valen
       L.mode = m.id; broadcastLobby();
     }, 'sel', m.ico));
     const df = $('ldiffs'); df.innerHTML = '';
@@ -1627,7 +1701,7 @@ function showLobby() {
     isHost ? (c) => { L.custom = c; S.custom = c; saveCustom(c); broadcastLobby(); } : null);
   // votación de circuito (todos)
   $('ltrackSec').style.display = PICKS_TRACK.has(L.mode) ? '' : 'none';
-  $('ltrackTitle').textContent = L.mode === 'batalla' ? 'Vota la arena' : 'Vota el circuito';
+  $('ltrackTitle').textContent = isArenaMode(L.mode) ? 'Vota la arena' : 'Vota el circuito';
   const tr = $('ltracks'); tr.innerHTML = '';
   trackListFor(L.mode).forEach((id) => {
     const d = trackCard(id, getTrack(id), false);

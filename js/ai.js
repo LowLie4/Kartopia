@@ -40,6 +40,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
   const tr = race.track;
   const ctrl = { steer: 0, throttle: 1, brake: 0, drift: false, item: false, itemBack: false };
   if (race.phase === 'countdown') return { steer: 0, throttle: 0, brake: 0, drift: false, item: false, itemBack: false };
+  if (tr.open) return arenaControl(k, race, dt, rng, ctrl);
 
   // desvío lateral que cambia de vez en cuando
   k.aiOffT -= dt;
@@ -111,7 +112,12 @@ export function aiControl(k, race, dt, rng = Math.random) {
     ctrl.throttle = 0; ctrl.brake = 1; ctrl.steer = -ctrl.steer; ctrl.drift = false;
   }
 
-  // objetos
+  aiItems(k, race, dt, rng, ctrl);
+  return ctrl;
+}
+
+/** Cuándo y hacia dónde usar el objeto que lleva. */
+function aiItems(k, race, dt, rng, ctrl) {
   if (k.item) {
     k.aiItemHold -= dt;
     if (k.aiItemHold <= 0) {
@@ -135,6 +141,87 @@ export function aiControl(k, race, dt, rng = Math.random) {
       if (use) { if (back) ctrl.itemBack = true; else ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }
     }
   }
+}
+
+/**
+ * Explanada abierta: no hay trazada que seguir. Cada paso la IA decide un objetivo según la regla (ir a por
+ * alguien, huir de alguien, coger la corona, monedas o cajas) y prueba 16 rumbos: se queda con el que más
+ * la acerca a su objetivo (o más la aleja de quien huye) sin meterse contra el muro ni las rocas.
+ */
+const ARENA_DIRS = 16, ARENA_LOOK = 14;
+function arenaControl(k, race, dt, rng, ctrl) {
+  const tr = race.track, rule = race.rule || 'globos';
+  const rivals = race.karts.filter((o) => o !== k && !o.out);
+  const near = (list) => { let b = null, bd = Infinity; for (const o of list) { const d = (o.x - k.x) ** 2 + (o.z - k.z) ** 2; if (d < bd) { bd = d; b = o; } } return b ? [b, Math.sqrt(bd)] : [null, Infinity]; };
+  let goal = null, flee = null;
+  const boxes = race.boxes.filter((b) => b.active);
+  const wander = () => {
+    if (!k.item && boxes.length) return near(boxes)[0];
+    k.aiWanderT = (k.aiWanderT || 0) - dt;
+    if (!k.aiWander || k.aiWanderT <= 0) {
+      const a = rng() * Math.PI * 2, d = 10 + rng() * (tr.outerR - 22);
+      k.aiWander = { x: d * Math.sin(a), z: d * Math.cos(a) }; k.aiWanderT = 3 + rng() * 3;
+    }
+    return k.aiWander;
+  };
+  const visible = rivals.filter((o) => !(o.ghost > 0));
+  if (rule === 'corona') {
+    const h = race.karts.find((o) => o.crown && !o.out);
+    if (k.crown) { const [t, d] = near(visible); if (t && d < 28) flee = t; else goal = wander(); }
+    else if (h) goal = h;
+    else goal = race.crown;
+  } else if (rule === 'monedas') {
+    const cs = [...race.coins.filter((c) => c.active), ...race.drops.filter((d) => d.t > 0.5)];
+    goal = near(cs)[0] || wander();
+  } else if (rule === 'infeccion') {
+    if (k.infected) goal = near(visible.filter((o) => !o.infected))[0] || wander();
+    else { const [t, d] = near(visible.filter((o) => o.infected)); if (t && d < 32) flee = t; else goal = wander(); }
+  } else if (rule === 'bomba') {
+    if (k.bomb > 0) goal = near(visible)[0] || wander();
+    else { const h = visible.find((o) => o.bomb > 0), d = h ? Math.hypot(h.x - k.x, h.z - k.z) : Infinity; if (h && d < 26) flee = h; else goal = wander(); }
+  } else { // globos: a por el más cercano, o a por cajas si no lleva nada
+    const [t, d] = near(visible);
+    goal = k.item && t ? t : !k.item && boxes.length && d > 15 ? near(boxes)[0] : t || wander();
+  }
+  // los menos hábiles a veces se despistan y van un rato a lo suyo
+  if (k.aiDistract > 0) k.aiDistract -= dt;
+  else if (rng() < dt * 0.15 * (1.1 - (k.skill || 0.9))) k.aiDistract = 1.5;
+  if (k.aiDistract > 0 && !flee) goal = wander();
+  // a por un kart: apuntar a donde estará dentro de un momento (si no, siempre llega tarde)
+  if (goal?.stats) { const d = Math.hypot(goal.x - k.x, goal.z - k.z), lead = Math.min(0.8, d / Math.max(15, k.speed + 8)); goal = { x: goal.x + Math.sin(goal.heading) * goal.speed * lead, z: goal.z + Math.cos(goal.heading) * goal.speed * lead, kart: true }; }
+  // elegir rumbo
+  let best = k.heading, bs = -Infinity;
+  const lim = tr.outerR - 5;
+  for (let i = 0; i < ARENA_DIRS; i++) {
+    const h = (i / ARENA_DIRS) * Math.PI * 2;
+    const dx = Math.sin(h), dz = Math.cos(h);
+    const px = k.x + dx * ARENA_LOOK, pz = k.z + dz * ARENA_LOOK;
+    let sc = 0;
+    if (flee) sc += Math.hypot(px - flee.x, pz - flee.z) * 1.5;
+    else if (goal) sc -= Math.hypot(px - goal.x, pz - goal.z);
+    // muro exterior
+    for (const f of [0.5, 1]) { const r = Math.hypot(k.x + dx * ARENA_LOOK * f, k.z + dz * ARENA_LOOK * f); if (r > lim) sc -= (r - lim) * 6; }
+    // rocas: distancia del tramo de rumbo a cada roca
+    for (const o of tr.solids) {
+      const ox = o.x - k.x, oz = o.z - k.z, along = ox * dx + oz * dz;
+      if (along < 0 || along > ARENA_LOOK + o.r) continue;
+      const side = Math.abs(ox * dz - oz * dx), m = o.r + 2.2;
+      if (side < m) sc -= (m - side) * 8 * (1 - along / (ARENA_LOOK + o.r + 4));
+    }
+    sc -= Math.abs(wrapAngle(h - k.heading)) * 2.5; // no cambiar de idea a cada momento
+    if (sc > bs) { bs = sc; best = h; }
+  }
+  const diff = wrapAngle(best - k.heading);
+  ctrl.steer = Math.max(-1, Math.min(1, -diff * 2.4));
+  if (k.ink > 0) ctrl.steer = Math.max(-1, Math.min(1, ctrl.steer + Math.sin(race.time * 3.1 + k.id) * 0.45));
+  if (Math.abs(diff) > 1.6 && k.speed > 14) { ctrl.throttle = 0.3; ctrl.brake = 0.4; }
+  // muy cerca del objetivo quieto (corona en el suelo, moneda): no pasarse de largo
+  if (goal && !goal.kart && Math.hypot(goal.x - k.x, goal.z - k.z) < 6 && Math.abs(diff) > 0.8) ctrl.throttle = 0.4;
+  // atascado: marcha atrás
+  if (k.speed < 2 && k.spin <= 0) k.aiStuck += dt; else k.aiStuck = 0;
+  if (k.aiStuck > 1.2) { k.aiReverse = 1.0; k.aiStuck = 0; }
+  if (k.aiReverse > 0) { k.aiReverse -= dt; ctrl.throttle = 0; ctrl.brake = 1; ctrl.steer = -ctrl.steer; }
+  aiItems(k, race, dt, rng, ctrl);
   return ctrl;
 }
 

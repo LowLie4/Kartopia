@@ -380,6 +380,7 @@ export class GameRenderer {
     const { samples, N } = track;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const p of samples) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+    if (track.open) { minX = minZ = -track.outerR; maxX = maxZ = track.outerR; } // explanada: hasta el muro
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, sx = maxX - minX + 160, sz = maxZ - minZ + 160;
     this.bounds = { minX, maxX, minZ, maxZ };
     // cauces bajo los puentes (huecos en el suelo)
@@ -401,10 +402,12 @@ export class GameRenderer {
 
     // carretera, bordillos, arcén, muros
     const H = track.half, Wl = track.wall;
+    const open = !!track.open;
+    if (open) this.buildOpenFloor(track, tex);
     // carretera por tramos según el firme de cada zona (asfalto, madera, adoquín, hielo…)
     const roadMat = new THREE.MeshStandardMaterial({ map: tex.road, roughness: 0.9, side: THREE.DoubleSide });
     const surfMats = {};
-    for (let k0 = 0; k0 < N;) {
+    for (let k0 = 0; k0 < (open ? 0 : N);) {
       const sf = surfaceAt(track, k0); let k1 = k0;
       while (k1 + 1 < N && surfaceAt(track, k1 + 1) === sf) k1++;
       const mat = sf ? (surfMats[sf] ||= surfaceMaterial(sf)) : roadMat;
@@ -414,7 +417,7 @@ export class GameRenderer {
     }
     const curbMat = new THREE.MeshStandardMaterial({ map: tex.curb, roughness: 0.8, side: THREE.DoubleSide });
     const shMat = std(T.shoulder, { roughness: 1, side: THREE.DoubleSide });
-    for (const s of [1, -1]) {
+    for (const s of open ? [1] : [1, -1]) { // explanada: solo el borde de fuera
       const c = strip(track, 0, N, (p) => [off(p, s * p.hw, 0.05), off(p, s * (p.hw + 1.3), 0.05)], 3, curbMat); c.receiveShadow = true; scene.add(c);
       const sh = strip(track, 0, N, (p) => [off(p, s * (p.hw + 1.3), 0.03), off(p, s * p.wl, 0.03)], 4, shMat); sh.receiveShadow = true; scene.add(sh);
       const wt = wallTex(T.wallA, T.wallB);
@@ -463,6 +466,7 @@ export class GameRenderer {
     const arena = !!track.def.arena;
     const sl = strip(track, -1, 2, (p) => [off(p, p.hw, 0.06), off(p, -p.hw, 0.06)], 3, new THREE.MeshBasicMaterial({ map: tex.checker, side: THREE.DoubleSide }));
     if (!arena) scene.add(sl);
+    if (open) sl.geometry.dispose();
     const p0 = samples[0];
     const gate = new THREE.Group();
     const postM = std(0xdddddd, { metalness: 0.5 });
@@ -472,7 +476,7 @@ export class GameRenderer {
     ban.position.y = 7.6; gate.add(ban);
     gate.position.set(p0.x, 0, p0.z);
     gate.rotation.y = p0.heading + Math.PI;
-    scene.add(gate);
+    if (!open) scene.add(gate);
 
     // placas de turbo
     this.padTex = tex.pad.clone(); this.padTex.needsUpdate = true;
@@ -515,6 +519,9 @@ export class GameRenderer {
     this.coinMesh = new THREE.InstancedMesh(coinGeo, coinMat, nCoins);
     this.coinMesh.castShadow = true; this.coinMesh.count = (track.coins || []).length;
     scene.add(this.coinMesh);
+    // monedas soltadas en la caza de monedas, corona suelta y marcas de las reglas de la explanada
+    this.coinGeo = coinGeo; this.coinMat = coinMat;
+    this.dropMeshes = new Map(); this.crownObj = null;
     this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._sv = new THREE.Vector3(); this._e = new THREE.Euler();
 
     this.snow = null; this.bigStar = null; this.floaters = null; this.volcanoTop = null;
@@ -1005,6 +1012,7 @@ export class GameRenderer {
     this.crystalMat.emissive.setHSL((this.time * 0.15) % 1, 0.9, 0.45);
     if (this.crystalMat2) this.crystalMat2.emissive.setHSL(0.12, 1, 0.42 + Math.sin(this.time * 4) * 0.08);
     if (this.coinMesh && race.coins) {
+      this.coinMesh.count = Math.min(this.coinMesh.instanceMatrix.count, race.coins.length);
       race.coins.forEach((c, i) => {
         if (i >= this.coinMesh.count) return;
         this._e.set(0, this.time * 3 + i * 0.4, 0); this._q.setFromEuler(this._e);
@@ -1015,6 +1023,7 @@ export class GameRenderer {
       this.coinMesh.instanceMatrix.needsUpdate = true;
     }
     if (this.padTex) this.padTex.offset.y = -this.time * 1.5;
+    this.updateRuleObjects(race);
 
     for (const k of race.karts) {
       const m = this.kartMeshes.get(k.id);
@@ -1079,8 +1088,9 @@ export class GameRenderer {
           if (Math.random() < 0.7) P.emit(k.x + (Math.random() - 0.5) * 2.2, k.y + 3.6, k.z + (Math.random() - 0.5) * 2.2, 0, -12, 0, 0x9fd8ff, 0.25);
         }
       }
+      this.updateRuleKart(k, m, u, P);
       // globos de la batalla
-      if (race.mode === 'battle' && !u.balloons) {
+      if (race.mode === 'battle' && (race.rule || 'globos') === 'globos' && !u.balloons) {
         u.balloons = new THREE.Group();
         const col = [0xff4d6d, 0xffd23f, 0x38b6ff];
         for (let i = 0; i < 3; i++) {
@@ -1094,7 +1104,7 @@ export class GameRenderer {
         m.add(u.balloons);
       }
       if (u.balloons) {
-        u.balloons.visible = race.mode === 'battle';
+        u.balloons.visible = race.mode === 'battle' && (race.rule || 'globos') === 'globos';
         u.balloons.children.forEach((b, i) => {
           const on = i < (k.balloons || 0);
           if (b.visible && !on) for (let j = 0; j < 14; j++) P.emit(k.x, k.y + 2.4, k.z, (Math.random() - 0.5) * 8, Math.random() * 6, (Math.random() - 0.5) * 8, 0xffffff, 0.4);
@@ -1315,6 +1325,95 @@ export class GameRenderer {
   }
 
   // Clave por id (estable aunque los objetos lleguen nuevos en cada paquete de red)
+  /** Explanada: suelo redondo de arena compacta con círculos pintados y rocas para cubrirse. */
+  buildOpenFloor(track, tex) {
+    const scene = this.scene, R = track.half + track.radius; // borde de la pista (antes del bordillo)
+    const ft = tex.dirt.clone(); ft.needsUpdate = true; ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(R / 6, R / 6);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.2, 72).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ map: ft, color: 0xe8c99a, roughness: 1 }));
+    floor.position.y = 0.02; floor.receiveShadow = true; scene.add(floor);
+    const lineM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+    for (const [r0, r1] of [[6, 6.6], [R * 0.48, R * 0.48 + 0.6], [R - 3, R - 2.4]]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 72).rotateX(-Math.PI / 2), lineM);
+      ring.position.y = 0.04; scene.add(ring);
+    }
+    const rockG = new THREE.DodecahedronGeometry(1, 0);
+    const rockM = new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 1, flatShading: true });
+    const rockM2 = new THREE.MeshStandardMaterial({ color: 0x6f6355, roughness: 1, flatShading: true });
+    track.solids.forEach((o, i) => {
+      const g = new THREE.Group();
+      const a = new THREE.Mesh(rockG, rockM); a.scale.set(o.r * 1.05, o.r * 1.1, o.r * 1.05); a.position.y = o.r * 0.55; a.rotation.y = i * 1.3;
+      const b = new THREE.Mesh(rockG, rockM2); b.scale.set(o.r * 0.6, o.r * 0.7, o.r * 0.6); b.position.set(o.r * 0.55, o.r * 0.25, o.r * 0.4); b.rotation.set(i, i * 2, 0);
+      for (const m of [a, b]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+      g.position.set(o.x, 0, o.z); scene.add(g);
+    });
+  }
+
+  /** Corona (malla compartida por la del suelo y la del kart). */
+  makeCrown() {
+    const g = new THREE.Group();
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc928, emissive: 0x8a5a00, emissiveIntensity: 0.5, metalness: 0.8, roughness: 0.25 });
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.7, 0.45, 16, 1, true), gold); band.material.side = THREE.DoubleSide; g.add(band);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2, sp = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.55, 6), gold);
+      sp.position.set(Math.sin(a) * 0.68, 0.48, Math.cos(a) * 0.68); g.add(sp);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), std(i % 2 ? 0xff4d6d : 0x38b6ff, { emissive: i % 2 ? 0xff4d6d : 0x38b6ff, emissiveIntensity: 0.5 }));
+      gem.position.set(Math.sin(a) * 0.74, 0.05, Math.cos(a) * 0.74); g.add(gem);
+    }
+    return g;
+  }
+
+  /** Corona suelta y monedas soltadas. */
+  updateRuleObjects(race) {
+    const c = race.crown;
+    if (c && !this.crownObj) { this.crownObj = this.makeCrown(); this.crownObj.scale.setScalar(1.6); this.scene.add(this.crownObj); }
+    if (this.crownObj) {
+      const loose = !!c && c.holder < 0;
+      this.crownObj.visible = loose;
+      if (loose) {
+        this.crownObj.position.set(c.x, 1.4 + Math.sin(this.time * 3) * 0.25, c.z); this.crownObj.rotation.y = this.time * 2;
+        if (Math.random() < 0.5) this.particles.emit(c.x + (Math.random() - 0.5) * 2, 0.6, c.z + (Math.random() - 0.5) * 2, 0, 4, 0, 0xffe066, 0.5);
+      }
+    }
+    if (race.drops) this.syncSet(race.drops, this.dropMeshes, () => { const m = new THREE.Mesh(this.coinGeo, this.coinMat); m.userData.shared = true; return m; }, (m, d) => {
+      // parpadean al final para avisar de que van a desaparecer
+      m.position.set(d.x, 1 + Math.sin(this.time * 4 + d.id) * 0.12, d.z); m.rotation.y = this.time * 4 + d.id;
+      m.visible = (d.t || 0) < 7.5 || Math.sin(this.time * 20) > 0;
+    });
+  }
+
+  /** Marcas de las reglas sobre cada kart: corona, bomba (parpadea más deprisa al final) e infección. */
+  updateRuleKart(k, m, u, P) {
+    if (k.crown && !u.crown) { u.crown = this.makeCrown(); u.crown.position.y = 3.1; m.add(u.crown); }
+    if (u.crown) { u.crown.visible = !!k.crown; if (k.crown) u.crown.rotation.y = this.time * 1.5; }
+    if (k.bomb > 0 && !u.bomb) {
+      u.bomb = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), new THREE.MeshStandardMaterial({ color: 0x2a2d40, roughness: 0.35, metalness: 0.3, emissive: 0xff2020, emissiveIntensity: 0 }));
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 10), std(0x8a8fa8, { metalness: 0.6 })); cap.position.y = 0.78;
+      u.bomb.add(body, cap); u.bomb.userData.body = body; u.bomb.position.y = 3.4; m.add(u.bomb);
+    }
+    if (u.bomb) {
+      u.bomb.visible = k.bomb > 0;
+      if (k.bomb > 0) {
+        const fast = k.bomb < 3 ? 22 : k.bomb < 6 ? 12 : 6, on = Math.sin(this.time * fast) > 0.2;
+        u.bomb.userData.body.material.emissiveIntensity = on ? 0.9 : 0;
+        u.bomb.scale.setScalar(1 + (on ? 0.08 : 0) + (k.bomb < 3 ? 0.1 : 0));
+        if (Math.random() < 0.6) P.emit(k.x, k.y + 4.4, k.z, (Math.random() - 0.5) * 3, 3, (Math.random() - 0.5) * 3, Math.random() < 0.5 ? 0xffd23f : 0xff6a00, 0.3);
+      }
+    }
+    if (k.infected && !u.virus) {
+      u.virus = new THREE.Mesh(new THREE.SphereGeometry(2.3, 16, 12), new THREE.MeshBasicMaterial({ color: 0x6aff3a, transparent: true, opacity: 0.18, depthWrite: false }));
+      u.virus.position.y = 1; m.add(u.virus);
+    }
+    if (u.virus) {
+      u.virus.visible = !!k.infected;
+      if (k.infected) {
+        u.virus.material.opacity = 0.14 + Math.sin(this.time * 5 + k.id) * 0.06;
+        if (Math.random() < 0.35) P.emit(k.x + (Math.random() - 0.5) * 2, k.y + 1.5, k.z + (Math.random() - 0.5) * 2, 0, 2.5, 0, 0x7ee05a, 0.5);
+      }
+    }
+  }
+
   syncSet(list, map, create, update) {
     const key = (o) => o.id ?? o;
     const alive = new Set(list.map(key));

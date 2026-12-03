@@ -9,6 +9,14 @@ Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts,
 
 En una copa, cada carrera empieza con la parrilla en el orden en que acabasteis la anterior (el ganador, delante).
 
+**Modos en arena:**
+- **Batalla de globos:** 3 globos cada uno; cada golpe revienta uno. Arenas: Coliseo del Desierto, Plaza Neón y Gran Explanada.
+- **Gran Explanada:** mapa abierto y redondo (unos 130 m de punta a punta, pensado para 8 karts), sin pista, con muro solo por fuera y rocas para cubrirse. Es la arena de estos cuatro modos:
+  - **👑 Rey de la corona:** coge la corona del centro y aguanta con ella. Un golpe te la hace soltar y si alguien choca contigo te la roba (al cogerla tienes 2 s de margen). Gana quien llegue a 30 s con ella, o quien más tenga a los 2 minutos.
+  - **🪙 Caza de monedas:** monedas por toda la explanada; cada golpe te hace soltar 3 que puede coger cualquiera. Gana quien más tenga a los 2 minutos.
+  - **🦠 Infección:** uno empieza infectado y contagia a quien toque (los infectados van un poco más rápido). Puntos: los segundos que aguantas sano y 4 más por cada contagio. Dura 90 s o hasta que no queda nadie sano.
+  - **💣 Bomba caliente:** alguien lleva una bomba con cuenta atrás que se pasa chocando con otro (quien la recibe no la puede devolver en 1 s). Al explotar, quien la lleva queda eliminado y sale otra. Gana el último que quede.
+
 - **En este PC:** 1 jugador, o 2 con pantalla dividida (J1: WASD · J2: flechas).
 - **Online:** hasta 5 amigos, cada uno en su ordenador, entrando con un enlace. La IA rellena hasta 8 corredores.
 
@@ -120,11 +128,11 @@ Los tests de la lógica (pista, física, carrera e IA) se lanzan con `node --tes
 ```
 index.html        pantallas, HUD y estilos
 js/main.js        menús, bucle del juego, modo online
-js/track.js       circuitos (splines), atajos y geometría de pista
+js/track.js       circuitos (splines), arenas (también la explanada abierta), atajos y geometría de pista
 js/zones.js       zonas de cada circuito: túneles, puentes, decorado, luz y clima
 js/version.js     número de versión e historial de novedades (añade las nuevas arriba)
 js/physics.js     física arcade de los karts
-js/race.js        vueltas, posiciones, objetos, choques, contrarreloj
+js/race.js        vueltas, posiciones, objetos, choques, contrarreloj, reglas de las arenas
 js/obstacles.js   obstáculos móviles de la Copa Trueno
 js/icons.js       iconos SVG de los menús
 js/controls.js    pantalla de controles (tabla única de teclas y botones)

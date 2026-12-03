@@ -192,7 +192,29 @@ export const ARENAS = {
     zones: [{ from: 0.55, to: 0.75, name: 'Autopista', deco: 'autopista' }],
   },
 };
-export const ARENA_ORDER = ['coliseo', 'plaza'];
+/**
+ * Arenas abiertas: una explanada redonda sin pista (muro solo por fuera), con rocas para cubrirse.
+ * Pensada para 8 karts: unos 130 m de punta a punta (4-5 s cruzándola a tope).
+ * La «pista» es un círculo de radio R con medio ancho R + 2: el centro queda dentro y nunca hay muro interior.
+ * solids: rocas { a: ángulo en grados, d: distancia al centro, r: radio }.
+ */
+export const OPEN_ARENAS = {
+  explanada: {
+    id: 'explanada', name: 'Gran Explanada', arena: true, open: true, radius: 30, theme: 'playa',
+    boostPads: [{ at: 0, lane: 0.5, w: 6 }, { at: 0.25, lane: 0.5, w: 6 }, { at: 0.5, lane: 0.5, w: 6 }, { at: 0.75, lane: 0.5, w: 6 }],
+    ramps: [], itemRows: [0.125, 0.375, 0.625, 0.875], shortcuts: [],
+    solids: [
+      { a: 90, d: 19, r: 3 }, { a: 210, d: 19, r: 3 }, { a: 330, d: 19, r: 3 },
+      { a: 15, d: 44, r: 3.5 }, { a: 75, d: 44, r: 3.5 }, { a: 105, d: 47, r: 3 }, { a: 165, d: 44, r: 3.5 },
+      { a: 195, d: 47, r: 3 }, { a: 255, d: 44, r: 3.5 }, { a: 285, d: 47, r: 3 }, { a: 345, d: 44, r: 3.5 },
+    ],
+  },
+};
+Object.assign(ARENAS, OPEN_ARENAS);
+/** Arenas cerradas (anillo) para la batalla de globos y la explanada abierta, también válida para ella. */
+export const ARENA_ORDER = ['coliseo', 'plaza', 'explanada'];
+/** Arenas para los modos de explanada (corona, caza de monedas, infección, bomba caliente). */
+export const OPEN_ORDER = ['explanada'];
 
 /** Escala de los circuitos (los puntos de control se definen a escala 1). */
 export const TRACK_SCALE = 1.25;
@@ -218,6 +240,7 @@ export function wrapAngle(a) {
 }
 
 export function buildTrack(def) {
+  if (def.open) return buildOpenArena(def);
   const cp = def.control.map(([x, z]) => [x * TRACK_SCALE, z * TRACK_SCALE]);
   const n = cp.length;
   const dense = [];
@@ -292,6 +315,63 @@ export function buildTrack(def) {
 }
 
 export function mod(a, m) { return ((a % m) + m) % m; }
+
+/**
+ * Explanada abierta: el «eje» es un círculo de radio R (a ángulo θ: x = R·sen θ, z = R·cos θ) y la normal apunta
+ * hacia fuera, así que lateral = distancia al centro − R. Con medio ancho R + 2 el centro está dentro de la pista
+ * y solo hay muro por fuera (a R + R + 4,5 del centro).
+ */
+function buildOpenArena(def) {
+  const R = def.radius, L = 2 * Math.PI * R, N = Math.round(L), step = L / N;
+  const hw = R + 2;
+  const samples = [];
+  for (let k = 0; k < N; k++) {
+    const th = (k * step) / R, tx = Math.cos(th), tz = -Math.sin(th);
+    samples.push({ x: R * Math.sin(th), z: R * Math.cos(th), tx, tz, nx: -tz, nz: tx, s: k * step, heading: Math.atan2(tx, tz),
+      curv: 15 / R, wm: 1, hw, wl: hw + 2.5, zone: -1 });
+  }
+  const toS = (f) => f * L;
+  const width = hw * 2;
+  const track = {
+    def, samples, N, step, length: L, width, half: hw, wall: hw + 2.5, open: true, radius: R, outerR: R + hw + 2.5,
+    boostPads: def.boostPads.map((b) => ({ s: toS(b.at), lat: b.lane * hw, w: b.w })),
+    ramps: [], itemRows: def.itemRows.map(toS), rampLen: 7, rampHeight: 1.4, padLen: 7,
+    zones: [], maxWall: hw + 2.5,
+  };
+  track.solids = (def.solids || []).map((o) => { const a = (o.a * Math.PI) / 180; return { x: o.d * Math.sin(a), z: o.d * Math.cos(a), r: o.r }; });
+  track.zoneAt = () => null;
+  track.sampleAt = (sv) => samples[Math.floor(mod(sv, L) / step) % N];
+  track.nearest = (x, z) => {
+    const i = Math.round(mod(Math.atan2(x, z), Math.PI * 2) * R / step) % N, p = samples[i];
+    const dx = x - p.x, dz = z - p.z;
+    return { i, s: mod(p.s + dx * p.tx + dz * p.tz, L), lateral: dx * p.nx + dz * p.nz, dist: Math.hypot(dx, dz), p };
+  };
+  track.coins = openCoins(track);
+  track.shortcuts = []; track.shortcutAt = () => null; track.obstacles = [];
+  return track;
+}
+/** Monedas de la explanada (modo caza de monedas): anillos de monedas lejos de las rocas y las cajas. */
+function openCoins(track) {
+  const out = [], R = track.radius;
+  const boxes = track.itemRows.flatMap((s) => { const p = track.sampleAt(s); return [-0.33, -0.11, 0.11, 0.33].map((f) => [p.x + p.nx * f * track.width, p.z + p.nz * f * track.width]); });
+  const busy = (x, z) => track.solids.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 3) || boxes.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 4.5);
+  for (const [d, n, a0] of [[8, 5, 0], [26, 12, 15], [38, 14, 0], [54, 18, 10]]) {
+    for (let j = 0; j < n; j++) {
+      const a = ((a0 + (360 * j) / n) * Math.PI) / 180, x = d * Math.sin(a), z = d * Math.cos(a);
+      if (!busy(x, z) && d < R * 2 - 4) out.push({ x, z });
+    }
+  }
+  return out;
+}
+/** Empuja (x, z) fuera de las rocas de la explanada. Devuelve la normal de choque o null. */
+export function pushOutSolids(track, o, rad) {
+  let hit = null;
+  for (const s of track.solids || []) {
+    const dx = o.x - s.x, dz = o.z - s.z, d = Math.hypot(dx, dz), m = s.r + rad;
+    if (d < m && d > 1e-6) { o.x = s.x + (dx / d) * m; o.z = s.z + (dz / d) * m; hit = [dx / d, dz / d]; }
+  }
+  return hit;
+}
 
 // ---------- atajos secretos ----------
 // Un atajo sale del borde de la pista en «from», atraviesa el muro por un hueco y vuelve en «to» (fracciones de vuelta).

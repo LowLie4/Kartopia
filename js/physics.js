@@ -1,5 +1,5 @@
 // Física arcade de los karts. Lógica pura.
-import { wrapAngle, mod, SC_W } from './track.js';
+import { wrapAngle, mod, SC_W, pushOutSolids } from './track.js';
 
 export const MAX_DT = 1 / 30;
 export const GRAVITY = 28;
@@ -237,6 +237,19 @@ export function stepKart(kart, ctrl, track, dtIn) {
       } else kart.speed *= Math.max(0, 1 - 1.2 * dt);
       const fwd = (fx * p.tx + fz * p.tz) >= 0 ? p.heading : p.heading + Math.PI;
       kart.heading = wrapAngle(kart.heading + wrapAngle(fwd - kart.heading) * Math.min(1, 10 * dt));
+    }
+  }
+
+  // rocas de la explanada: chocan como un muro
+  if (track.solids?.length) {
+    const hit = pushOutSolids(track, kart, 1.1);
+    if (hit) {
+      const into = -(fx * hit[0] + fz * hit[1]);
+      if (into > 0 && kart.wallHit <= 0) {
+        kart.speed *= 1 - 0.5 * into;
+        if (into > 0.3 && Math.abs(kart.speed) > 6) kart.events.push('wall');
+        kart.wallHit = 0.35;
+      }
     }
   }
 

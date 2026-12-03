@@ -45,6 +45,31 @@ export const CLOUD_TIME = 7, BOOMERANG_OUT = 0.9, BOOMERANG_LIFE = 3.6, MAGNET_C
 export const BOOMERANG_PUSH = 30, BOOMERANG_MIN = 52, BOOMERANG_AIM = 3.5;
 /** Modos: carrera normal, supervivencia (cada ELIM_EVERY s se elimina al último) y batalla (globos). */
 export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
+/**
+ * Reglas de la batalla (race.rule):
+ * - globos: la batalla de siempre (3 globos, cada golpe revienta uno).
+ * - corona: quien lleve la corona suma puntos cada segundo; un golpe se la hace soltar y chocar con él se la roba
+ *   (tras cogerla hay CROWN_SAFE s de margen). Gana quien llegue a CROWN_GOAL o quien más tenga al acabar.
+ * - monedas: hay monedas por toda la explanada; cada golpe te hace soltar COIN_DROP. Gana quien más tenga.
+ * - infeccion: uno empieza infectado y contagia a quien toque. Sanos: un punto por segundo; infectados: los segundos
+ *   que aguantaron sanos + INFECT_BONUS por contagio. Si no queda nadie sano, se acaba.
+ * - bomba: alguien lleva una bomba que se pasa chocando con otro (el que la recibe no la devuelve en BOMB_PASS_CD s).
+ *   Al explotar, quien la lleva queda eliminado y tras BOMB_GAP s aparece otra. Gana el último que quede.
+ */
+export const RULES = ['globos', 'corona', 'monedas', 'infeccion', 'bomba'];
+export const RULE_TIME = { corona: 120, monedas: 120, infeccion: 90, bomba: 0 };
+export const CROWN_GOAL = 30, CROWN_SAFE = 2, CROWN_PICK = 0.8;
+export const COIN_DROP = 3, ARENA_COIN_RESPAWN = 6, DROP_LIFE = 10, DROP_PICK = 0.7;
+export const INFECT_BONUS = 4;
+export const BOMB_TIME = 14, BOMB_PASS_CD = 1, BOMB_GAP = 2.5;
+/** Velocidad punta según la regla: el que persigue (infectado, bomba) va un poco más rápido; el de la corona, algo más lento. */
+export function ruleTopMul(race, k) {
+  if (race.mode !== 'battle') return 1;
+  if (k.bomb > 0) return 1.12;
+  if (k.infected) return 1.06;
+  if (k.crown) return 0.97;
+  return 1;
+}
 
 // Probabilidades por tramo de la clasificación: el primero recibe objetos defensivos y flojos;
 // los de atrás, objetos para remontar (cometa, turbo) o para atacar a los de delante (misil, rayo, tinta).
@@ -116,7 +141,9 @@ export const GHOST_HZ = 10;
 export function createRace(track, racers, rng = Math.random, opts = {}) {
   const L = track.length;
   const mode = opts.mode || 'race', battle = mode === 'battle';
+  const rule = battle ? (RULES.includes(opts.rule) ? opts.rule : 'globos') : null;
   const sp = opts.speed || 1;
+  const open = !!track.open;
   const karts = racers.map((r, idx) => {
     const row = Math.floor(idx / 2);
     // batalla: repartidos por la arena, la mitad mirando hacia cada lado
@@ -126,18 +153,27 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
     const stats = sp !== 1 ? { ...r.stats, top: r.stats.top * sp, accel: r.stats.accel * sp, handling: r.stats.handling * (1 + (sp - 1) * 0.6) } : r.stats;
     const dir = battle && idx % 2 === 1 ? -1 : 1;
     const k = makeKart(r.id, stats, p.x + p.nx * lat, p.z + p.nz * lat, dir < 0 ? wrapAngle(p.heading + Math.PI) : p.heading);
+    if (open) { // explanada: en corro mirando al centro (entre las filas de cajas)
+      const a = ((idx + 0.5) / racers.length) * Math.PI * 2;
+      k.x = 36 * Math.sin(a); k.z = 36 * Math.cos(a); k.heading = wrapAngle(a + Math.PI);
+    }
     Object.assign(k, {
       name: r.name, char: r.char, build: r.build, color: r.color, isPlayer: !!r.isPlayer, remote: !!r.remote, pid: r.pid, label: r.label, skill: r.skill ?? 1,
       lap: -1, prevS: s, progress: -L + s, startProgress: -L + s, finished: false, finishTime: 0, place: idx,
       item: null, roulette: 0, item2: null, roulette2: 0, itemCooldown: 0, prevItemBtn: false, cloud: 0, out: false,
-      balloons: battle ? (opts.balloons || BALLOONS) : 0, aiDir: dir,
+      balloons: rule === 'globos' ? (opts.balloons || BALLOONS) : 0, aiDir: dir,
+      score: 0, crown: false, crownCd: 0, infected: false, infectedAt: 0, infections: 0, bomb: 0, bombCd: 0,
       aiOff: lat, aiOffT: 0, aiOffTarget: lat, aiStuck: 0, aiReverse: 0, aiItemHold: 1 + rng() * 2,
     });
-    k.hint = track.nearest(k.x, k.z, -1).i;
-    k.s = s;
+    const n0 = track.nearest(k.x, k.z, -1);
+    k.hint = n0.i;
+    k.s = open ? n0.s : s;
+    if (open) { k.prevS = k.s; k.progress = k.startProgress = -L + k.s; }
     return k;
   });
-  const items = Array.isArray(opts.items) ? opts.items.filter((id) => ITEM_IDS.includes(id)) : null;
+  let items = Array.isArray(opts.items) ? opts.items.filter((id) => ITEM_IDS.includes(id)) : null;
+  // en las reglas de contacto la nube (que también se pasa chocando) liaría: fuera
+  if (rule && rule !== 'globos') items = (items || ITEM_IDS).filter((id) => id !== 'nube');
   const maxCoins = battle ? 0 : opts.maxCoins ?? MAX_COINS;
   const boxes = [];
   const doubles = battle ? new Map() : doubleBoxRows(track);
@@ -151,7 +187,8 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
       boxes.push({ x: p.x + p.nx * ff * w, z: p.z + p.nz * ff * w, active: true, t: 0, ...(dbl ? { double: true } : {}) });
     }
   }
-  const coins = (maxCoins > 0 ? track.coins || [] : []).map((c) => {
+  const coins = (maxCoins > 0 || rule === 'monedas' ? track.coins || [] : []).map((c) => {
+    if (c.x != null) return { x: c.x, z: c.z, active: true, t: 0 };
     const p = track.sampleAt(c.s);
     return { x: p.x + p.nx * c.lat, z: p.z + p.nz * c.lat, active: true, t: 0 };
   });
@@ -164,7 +201,9 @@ export function createRace(track, racers, rng = Math.random, opts = {}) {
     track, karts, boxes, coins, projectiles: [], hazards: [], effects: [],
     time: 0, raceTime: 0, phase: 'countdown', countdown: 3.999, endTimer: -1,
     events: [], rng, laps: mode === 'race' ? opts.laps || LAPS : 999, finishCount: 0, nextId: 1,
-    mode, items, maxCoins, fair: !!opts.fair, elimEvery: opts.elimEvery || ELIM_EVERY, modeT: mode === 'survival' ? opts.elimEvery || ELIM_EVERY : mode === 'battle' ? opts.timeLimit || BATTLE_TIME : 0,
+    mode, rule, items, maxCoins, fair: !!opts.fair, elimEvery: opts.elimEvery || ELIM_EVERY,
+    modeT: mode === 'survival' ? opts.elimEvery || ELIM_EVERY : battle ? opts.timeLimit || (rule === 'globos' ? BATTLE_TIME : rule === 'bomba' ? BOMB_GAP : RULE_TIME[rule]) : 0,
+    crown: rule === 'corona' ? { x: 0, z: 0, holder: -1, t: 0 } : null, drops: [], bombGap: BOMB_GAP,
     timeTrial, ghostRec: timeTrial ? [] : null, ghostAcc: 0, ghosts: [],
   };
 }
@@ -177,6 +216,7 @@ export function standings(race) {
     if (ga !== gb) return ga - gb;
     if (ga === 0) return a.finishTime - b.finishTime || a.id - b.id;
     if (ga === 2) return b.outAt - a.outAt || a.id - b.id;
+    if (race.mode === 'battle' && race.rule && race.rule !== 'globos') return (b.score || 0) - (a.score || 0) || a.id - b.id;
     if (race.mode === 'battle') return b.balloons - a.balloons || (b.pops || 0) - (a.pops || 0) || a.id - b.id;
     return b.progress - a.progress || a.id - b.id;
   });
@@ -184,11 +224,12 @@ export function standings(race) {
 /** Karts que siguen en juego (no eliminados). */
 export const activeKarts = (race) => race.karts.filter((k) => !k.out);
 /** Elimina un kart (supervivencia o batalla): desaparece de la pista. */
-export function eliminate(race, k, outAt = race.raceTime) {
+export function eliminate(race, k, outAt = race.raceTime, end = false) {
   if (k.out) return;
   k.out = true; k.finished = true; k.finishTime = race.raceTime; k.outAt = outAt;
-  k.item = k.item2 = null; k.roulette = k.roulette2 = 0; k.cloud = 0; k.speed = 0;
-  emit(race, 'eliminated', k, { left: activeKarts(race).length });
+  k.item = k.item2 = null; k.roulette = k.roulette2 = 0; k.cloud = 0; k.speed = 0; k.bomb = 0;
+  if (k.crown) dropCrown(race, k);
+  emit(race, 'eliminated', k, { left: activeKarts(race).length, ...(end ? { end: true } : {}) });
 }
 /**
  * Cierra una partida de supervivencia o batalla: el mejor de los que quedan gana y el resto queda eliminado
@@ -198,7 +239,7 @@ function finishRanked(race, score) {
   const act = activeKarts(race).sort((a, b) => score(b) - score(a) || a.id - b.id);
   act.forEach((k, i) => {
     if (i === 0) { k.finished = true; k.finishTime = race.raceTime; race.finishCount++; emit(race, 'finish', k, { place: 1 }); }
-    else eliminate(race, k, race.raceTime - i * 0.001);
+    else eliminate(race, k, race.raceTime - i * 0.001, true); // fin de la partida: no es una eliminación de verdad
   });
   race.phase = 'ending'; race.endTimer = END_DELAY;
 }
@@ -218,12 +259,51 @@ export function hitKart(race, k, cause, by = -1) {
   k.coins = (k.coins || 0) - lost;
   emit(race, 'hit', k, { cause, lost, by });
   if (race.mode === 'battle' && race.phase === 'racing') {
-    k.balloons = Math.max(0, k.balloons - 1);
-    const att = race.karts.find((o) => o.id === by && o !== k); if (att) att.pops = (att.pops || 0) + 1;
-    emit(race, 'balloon', k, { left: k.balloons, by });
-    if (k.balloons <= 0) eliminate(race, k);
+    const att = race.karts.find((o) => o.id === by && o !== k);
+    if (race.rule === 'corona') { if (k.crown) dropCrown(race, k); }
+    else if (race.rule === 'monedas') dropCoins(race, k);
+    else if (race.rule === 'globos') {
+      k.balloons = Math.max(0, k.balloons - 1);
+      if (att) att.pops = (att.pops || 0) + 1;
+      emit(race, 'balloon', k, { left: k.balloons, by });
+      if (k.balloons <= 0) eliminate(race, k);
+    }
   }
   return true;
+}
+
+/** Corona: el que la lleva la suelta donde está (nadie la puede coger durante CROWN_PICK s). */
+function dropCrown(race, k) {
+  k.crown = false;
+  if (!race.crown) return;
+  Object.assign(race.crown, { x: k.x, z: k.z, holder: -1, t: CROWN_PICK });
+  emit(race, 'crownDrop', k);
+}
+function takeCrown(race, k, from = -1) {
+  for (const o of race.karts) o.crown = false;
+  k.crown = true; k.crownCd = CROWN_SAFE;
+  Object.assign(race.crown, { holder: k.id, t: 0 });
+  emit(race, 'crown', k, { from });
+}
+/** Caza de monedas: un golpe te hace soltar hasta COIN_DROP monedas alrededor. */
+function dropCoins(race, k) {
+  const n = Math.min(COIN_DROP, Math.floor(k.score || 0));
+  if (n <= 0) return;
+  k.score -= n;
+  const lim = (race.track.outerR || 60) - 4;
+  for (let i = 0; i < n; i++) {
+    const a = race.rng() * Math.PI * 2, d = 3 + race.rng() * 2.5;
+    let x = k.x + Math.sin(a) * d, z = k.z + Math.cos(a) * d;
+    const r = Math.hypot(x, z);
+    if (race.track.open && r > lim) { x *= lim / r; z *= lim / r; }
+    race.drops.push({ id: race.nextId++, x, z, t: 0 });
+  }
+  emit(race, 'coinDrop', k, { n });
+}
+/** Elige un kart al azar entre los que siguen en juego. */
+function randomActive(race) {
+  const act = activeKarts(race);
+  return act.length ? act[Math.floor(race.rng() * act.length) % act.length] : null;
 }
 
 /** A quién apunta un objeto: en carrera, al de delante (o detrás); en batalla, al rival más cercano por ese lado. */
@@ -372,7 +452,9 @@ function updateItems(race, dt) {
       if (k.y > 2.5 || k.spin > 0 || k.out) continue;
       const r = k.magnet > 0 ? MAGNET_COIN_R : 1.9; // el imán atrae las monedas cercanas
       if ((k.x - c.x) ** 2 + (k.z - c.z) ** 2 < r ** 2) {
-        c.active = false; c.t = COIN_RESPAWN;
+        c.active = false;
+        if (race.rule === 'monedas') { c.t = ARENA_COIN_RESPAWN; k.score = (k.score || 0) + 1; emit(race, 'coin', k, { n: k.score }); break; }
+        c.t = COIN_RESPAWN;
         if ((k.coins || 0) < race.maxCoins) k.coins = (k.coins || 0) + 1;
         emit(race, 'coin', k, { n: k.coins });
         break;
@@ -601,6 +683,7 @@ function collideKarts(race) {
         emit(race, 'cloudPass', y, { from: x.id }); break;
       }
     }
+    if (race.mode === 'battle' && race.phase === 'racing') contactRule(race, a, b);
     // aplastar a un kart encogido
     if (a.shrink > 0 && b.shrink <= 0) { hitKart(race, a, 'aplastado', b.id); }
     else if (b.shrink > 0 && a.shrink <= 0) { hitKart(race, b, 'aplastado', a.id); }
@@ -612,6 +695,21 @@ function collideKarts(race) {
     const avg = (a.speed * wa + b.speed * wb) / (wa + wb);
     a.speed = a.speed * (1 - 0.2 * fa) + avg * 0.2 * fa; b.speed = b.speed * (1 - 0.2 * fb) + avg * 0.2 * fb;
     if (!race.bumpCd || race.time - race.bumpCd > 0.25) { emit(race, 'bump', a.isPlayer ? a : b); race.bumpCd = race.time; }
+  }
+}
+
+/** Reglas de contacto de la batalla: robar la corona, contagiar, pasar la bomba. */
+function contactRule(race, a, b) {
+  for (const [x, y] of [[a, b], [b, a]]) {
+    if (race.rule === 'corona' && x.crown && !(x.crownCd > 0)) { takeCrown(race, y, x.id); return; }
+    if (race.rule === 'infeccion' && x.infected && !y.infected) {
+      y.infected = true; y.infectedAt = race.raceTime; x.infections = (x.infections || 0) + 1;
+      emit(race, 'infect', y, { by: x.id }); return;
+    }
+    if (race.rule === 'bomba' && x.bomb > 0 && !(y.bomb > 0) && !(x.bombCd > 0)) {
+      y.bomb = x.bomb; y.bombCd = BOMB_PASS_CD; x.bomb = 0; x.bombCd = 0;
+      emit(race, 'bombPass', y, { from: x.id }); return;
+    }
   }
 }
 
@@ -676,7 +774,7 @@ export function updateRace(race, dtIn, controls) {
     if (btn && !k.prevItemBtn && k.item && k.itemCooldown <= 0 && k.spin <= 0) useItem(race, k, !c.item && !!c.itemBack);
     k.prevItemBtn = btn;
     // vueltas
-    const ch = advanceLap(k, k.s, L);
+    const ch = race.mode === 'battle' ? 0 : advanceLap(k, k.s, L); // en las arenas no hay vueltas
     if (ch === 1 && !k.finished) {
       if (k.splits && k.lap >= 1) k.splits.push(race.raceTime);
       if (k.lap >= race.laps) {
@@ -718,10 +816,71 @@ function updateModeRules(race, dt, humans) {
       race.modeT = race.elimEvery;
     } else if (race.modeT <= 0) race.modeT = race.elimEvery;
     if (activeKarts(race).length <= 1 || noHumans) finishRanked(race, (k) => k.progress);
+  } else if (race.mode === 'battle' && race.rule && race.rule !== 'globos') {
+    updateArenaRule(race, dt, act, noHumans);
   } else if (race.mode === 'battle') {
     race.modeT -= dt;
     if (race.modeT <= 0 || act.length <= 1 || noHumans) { race.modeT = Math.max(0, race.modeT); finishRanked(race, (k) => k.balloons * 100 + (k.pops || 0)); } // empate: quien más globos ha reventado
   }
+}
+/** Corona, monedas, infección y bomba: puntos, recogidas, temporizadores y final. */
+function updateArenaRule(race, dt, act, noHumans) {
+  const rule = race.rule;
+  for (const k of race.karts) { if (k.crownCd > 0) k.crownCd -= dt; if (k.bombCd > 0) k.bombCd -= dt; }
+  const touch = (k, x, z, r) => !k.out && k.y < 2.5 && (k.x - x) ** 2 + (k.z - z) ** 2 < r * r;
+  if (rule === 'corona') {
+    const c = race.crown, h = race.karts.find((k) => k.crown && !k.out);
+    if (h) { h.score = Math.min(CROWN_GOAL, (h.score || 0) + dt); c.x = h.x; c.z = h.z; }
+    else {
+      if (c.t > 0) c.t -= dt;
+      else { const k = race.karts.find((o) => touch(o, c.x, c.z, 2.6) && !(o.spin > 0)); if (k) takeCrown(race, k); }
+    }
+    race.modeT -= dt;
+    if (race.modeT <= 0 || (h && h.score >= CROWN_GOAL) || act.length <= 1 || noHumans) end();
+  } else if (rule === 'monedas') {
+    for (const d of race.drops) {
+      d.t += dt;
+      if (d.t > DROP_LIFE) { d.dead = true; continue; }
+      if (d.t < DROP_PICK) continue;
+      const k = race.karts.find((o) => touch(o, d.x, d.z, o.magnet > 0 ? MAGNET_COIN_R : 1.9) && !(o.spin > 0));
+      if (k) { d.dead = true; k.score = (k.score || 0) + 1; emit(race, 'coin', k, { n: k.score }); }
+    }
+    race.drops = race.drops.filter((d) => !d.dead);
+    race.modeT -= dt;
+    if (race.modeT <= 0 || act.length <= 1 || noHumans) end();
+  } else if (rule === 'infeccion') {
+    if (!race.karts.some((k) => k.infected)) { // paciente cero
+      const z = randomActive(race);
+      if (z) { z.infected = true; z.infectedAt = race.raceTime; emit(race, 'infect', z, { by: -1 }); }
+    }
+    for (const k of race.karts) k.score = (k.infected ? k.infectedAt : race.raceTime) + INFECT_BONUS * (k.infections || 0);
+    race.modeT -= dt;
+    if (race.modeT <= 0 || !act.some((k) => !k.infected) || act.length <= 1 || noHumans) end();
+  } else if (rule === 'bomba') {
+    let h = race.karts.find((k) => k.bomb > 0 && !k.out);
+    if (h) {
+      h.bomb -= dt;
+      if (h.bomb <= 0) {
+        h.bomb = 0;
+        race.effects.push({ id: race.nextId++, type: 'boom', x: h.x, z: h.z, t: 0, life: 0.8, r: 5 });
+        emit(race, 'bombBoom', h);
+        eliminate(race, h);
+        race.bombGap = BOMB_GAP; h = null;
+      }
+    } else if (activeKarts(race).length > 1) {
+      race.bombGap -= dt;
+      if (race.bombGap <= 0) {
+        h = randomActive(race);
+        // cada bomba dura un poco menos que la anterior (de BOMB_TIME a 9 s)
+        const out = race.karts.filter((k) => k.out).length;
+        if (h) { h.bomb = Math.max(9, BOMB_TIME - out) + race.rng() * 3; h.bombCd = BOMB_PASS_CD; emit(race, 'bombGet', h); }
+      }
+    }
+    for (const k of race.karts) if (!k.out) k.score = race.raceTime;
+    race.modeT = h ? h.bomb : Math.max(0, race.bombGap);
+    if (activeKarts(race).length <= 1 || noHumans) end();
+  }
+  function end() { race.modeT = Math.max(0, race.modeT); finishRanked(race, (k) => (k.score || 0) - (rule === 'bomba' && k.bomb > 0 ? 1e6 : 0)); }
 }
 export const END_DELAY = 3;
 /** Segundos que esperan los demás jugadores cuando el primer humano cruza la meta. */

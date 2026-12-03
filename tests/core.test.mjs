@@ -868,3 +868,155 @@ test('achievements: merging with the account keeps the max of everything and rep
   assert.equal(a.merge(a.export()), false);
   assert.equal(a.merge(null), false);
 });
+
+// ---------- explanada abierta y reglas de la batalla ----------
+test('open arena: no inner wall, lateral is distance to the centre minus the radius, rocks push karts out', async () => {
+  const { OPEN_ARENAS, pushOutSolids } = await import('../js/track.js');
+  const t = buildTrack(OPEN_ARENAS.explanada);
+  assert.ok(t.open && t.solids.length > 5);
+  for (const [x, z] of [[0, 0], [3, -2], [-20, 35], [40, 40]]) {
+    const n = t.nearest(x, z, 5);
+    assert.ok(Math.abs(n.lateral - (Math.hypot(x, z) - t.radius)) < 0.05, `${x},${z}`);
+    assert.ok(Math.abs(n.lateral) < n.p.hw, 'todo el interior es pista');
+  }
+  // un kart que cruza el centro no se para ni se sale
+  const k = makeKart(0, STATS, 0, -15, 0); k.speed = 25;
+  for (let i = 0; i < 90; i++) stepKart(k, ctl({ throttle: 1 }), t, 1 / 60);
+  assert.ok(k.z > 15 && Math.abs(k.x) < 0.5 && !k.offroad, `${k.x.toFixed(2)},${k.z.toFixed(2)}`);
+  // roca
+  const o = t.solids[0], p = { x: o.x + 0.5, z: o.z };
+  assert.ok(pushOutSolids(t, p, 1.1));
+  assert.ok(Math.hypot(p.x - o.x, p.z - o.z) >= o.r + 1.1 - 1e-9);
+  // el kart choca con la roca y no la atraviesa
+  const k2 = makeKart(0, STATS, o.x, o.z - 12, 0); k2.speed = 25;
+  for (let i = 0; i < 90; i++) { stepKart(k2, ctl({ throttle: 1 }), t, 1 / 60); assert.ok(Math.hypot(k2.x - o.x, k2.z - o.z) > o.r + 0.9); }
+  // monedas de la explanada lejos de rocas
+  for (const c of t.coins) assert.ok(t.solids.every((s) => Math.hypot(c.x - s.x, c.z - s.z) > s.r + 2));
+});
+
+function arenaRace(rule, n = 4, seed = 3) {
+  const t = buildTrack(ARENAS.explanada);
+  const race = createRace(t, racersN(n), rng(seed), { mode: 'battle', rule });
+  go(race);
+  // separados y quietos (lejos unos de otros)
+  race.karts.forEach((k, i) => { k.x = -30 + i * 20; k.z = -50; k.speed = 0; });
+  return race;
+}
+const tick = (race, s = 1 / 60) => { for (let i = 0; i < Math.round(s * 60); i++) updateRace(race, 1 / 60, new Map()); };
+
+test('crown: pick it up, score while holding it, drop it when hit, stolen by contact, first to the goal wins', async () => {
+  const { CROWN_GOAL, CROWN_SAFE } = await import('../js/race.js');
+  const race = arenaRace('corona');
+  assert.equal(race.rule, 'corona');
+  assert.ok(race.karts.every((k) => !k.balloons));
+  assert.ok(!race.items.includes('nube'));
+  const [a, b] = race.karts;
+  a.x = 0; a.z = 0; tick(race, 0.1);
+  assert.ok(a.crown && race.crown.holder === a.id);
+  tick(race, 2);
+  assert.ok(a.score > 1.8 && a.score < 2.3, `score ${a.score}`);
+  hitKart(race, a, 'misil', b.id);
+  assert.ok(!a.crown && race.crown.holder === -1);
+  // recién caída nadie la coge (ni el que la soltó)
+  tick(race, 0.3); assert.ok(!a.crown);
+  b.x = race.crown.x; b.z = race.crown.z; b.lastHit = -99; tick(race, 0.7);
+  assert.ok(b.crown);
+  // choque: no se la roba hasta pasado el margen de seguridad
+  tick(race, CROWN_SAFE + 0.1);
+  a.spin = 0; a.lastHit = -99; a.x = b.x + 1.2; a.z = b.z; tick(race, 1 / 60);
+  assert.ok(a.crown && !b.crown);
+  // meta
+  a.score = CROWN_GOAL - 0.05; tick(race, 0.2);
+  assert.ok(race.phase === 'ending' || race.phase === 'finished');
+  assert.equal(standings(race)[0], a);
+});
+
+test('coin hunt: arena coins add score, hits drop coins that others can pick up, most coins wins', async () => {
+  const { COIN_DROP, RULE_TIME } = await import('../js/race.js');
+  const race = arenaRace('monedas');
+  assert.ok(race.coins.length > 20 && race.maxCoins === 0);
+  const [a, b] = race.karts;
+  const c = race.coins[0]; a.x = c.x; a.z = c.z; tick(race, 1 / 60);
+  assert.equal(a.score, 1); assert.ok(!c.active);
+  assert.equal(a.coins, 0, 'no cuenta como monedas de velocidad');
+  a.score = 5; hitKart(race, a, 'misil', b.id);
+  assert.equal(a.score, 5 - COIN_DROP); assert.equal(race.drops.length, COIN_DROP);
+  for (const d of race.drops) assert.ok(Math.hypot(d.x, d.z) < race.track.outerR);
+  // se pueden coger pasado un momento
+  b.x = race.drops[0].x; b.z = race.drops[0].z; tick(race, 1);
+  assert.ok(b.score >= 1 && race.drops.length < COIN_DROP);
+  race.modeT = 0.01; tick(race, 0.05);
+  assert.ok(race.phase === 'ending' || race.phase === 'finished');
+  assert.equal(standings(race)[0], a.score > b.score ? a : b);
+  assert.equal(RULE_TIME.monedas, 120);
+});
+
+test('infection: a patient zero at the start, contact infects, ends when nobody is healthy, survivors rank higher', () => {
+  const race = arenaRace('infeccion');
+  tick(race, 1 / 60);
+  const inf = race.karts.filter((k) => k.infected);
+  assert.equal(inf.length, 1);
+  const z = inf[0], h = race.karts.find((k) => !k.infected);
+  tick(race, 3);
+  h.x = z.x + 1.2; h.z = z.z; tick(race, 1 / 60);
+  assert.ok(h.infected && z.infections === 1);
+  assert.ok(Math.abs(h.infectedAt - race.raceTime) < 0.1);
+  // un sano tiene más puntos que uno contagiado a los 3 s
+  const healthy = race.karts.find((k) => !k.infected);
+  tick(race, 1);
+  assert.ok(healthy.score > h.score);
+  for (const k of race.karts) if (!k.infected) { k.x = z.x - 1.2; k.z = z.z; tick(race, 1 / 60); k.x = 50; }
+  tick(race, 0.1);
+  assert.ok(race.phase === 'ending' || race.phase === 'finished');
+  // todos infectados: gana quien más puntos tiene (aguantar sano + contagios)
+  assert.equal(standings(race)[0].score, Math.max(...race.karts.map((k) => k.score)));
+});
+
+test('hot bomb: appears after a moment, passes by contact (no instant pass back), explodes and eliminates, last one wins', async () => {
+  const { BOMB_GAP, BOMB_PASS_CD } = await import('../js/race.js');
+  const race = arenaRace('bomba', 3);
+  tick(race, BOMB_GAP - 0.3);
+  assert.ok(race.karts.every((k) => !(k.bomb > 0)));
+  tick(race, 0.5);
+  const holder = race.karts.find((k) => k.bomb > 0);
+  assert.ok(holder);
+  assert.ok(Math.abs(race.modeT - holder.bomb) < 1e-9);
+  tick(race, BOMB_PASS_CD + 0.1);
+  const other = race.karts.find((k) => k !== holder);
+  other.x = holder.x + 1.2; other.z = holder.z; tick(race, 1 / 60);
+  assert.ok(other.bomb > 0 && !(holder.bomb > 0));
+  // pegados: no vuelve enseguida
+  tick(race, 0.3); assert.ok(other.bomb > 0);
+  other.x = 40; other.z = 0;
+  other.bomb = 0.05; tick(race, 0.1);
+  assert.ok(other.out);
+  // segunda bomba → solo queda uno
+  tick(race, BOMB_GAP + 0.2);
+  const h2 = race.karts.find((k) => k.bomb > 0); assert.ok(h2);
+  h2.bomb = 0.05; tick(race, 0.1);
+  assert.ok(race.phase === 'ending' || race.phase === 'finished');
+  const win = standings(race)[0];
+  assert.ok(!win.out && win !== other && win !== h2);
+});
+
+test('open arena: AI plays every rule to the end with a winner and never crosses the wall or a rock', () => {
+  const t = buildTrack(ARENAS.explanada);
+  for (const rule of ['globos', 'corona', 'monedas', 'infeccion', 'bomba']) {
+    const r = rng(21);
+    const race = createRace(t, racersN(8), r, { mode: 'battle', rule });
+    const c = new Map(); let n = 0;
+    while (race.phase !== 'finished' && n < 60 * 200) {
+      for (const k of race.karts) c.set(k.id, aiControl(k, race, 1 / 60, r));
+      updateRace(race, 1 / 60, c); n++;
+      for (const k of race.karts) {
+        assert.ok(Math.hypot(k.x, k.z) < t.outerR + 1, `${rule}: fuera del muro`);
+        assert.ok(t.solids.every((o) => Math.hypot(k.x - o.x, k.z - o.z) > o.r), `${rule}: dentro de una roca`);
+      }
+    }
+    assert.equal(race.phase, 'finished', rule);
+    const order = standings(race);
+    assert.ok(!order[0].out, rule);
+    if (rule === 'corona' || rule === 'monedas') assert.ok(order[0].score > 0 && order[0].score >= order[1].score, rule);
+    if (rule === 'bomba') assert.equal(race.karts.filter((k) => !k.out).length, 1);
+  }
+});

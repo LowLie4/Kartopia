@@ -7,7 +7,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // Eventos del anfitrión que interesan a los invitados (sonidos, mensajes y efectos sobre su kart)
-export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal', 'eliminated', 'balloon', 'zap', 'cloudPass', 'catch', 'chat']);
+export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal', 'eliminated', 'balloon', 'zap', 'cloudPass', 'catch', 'chat',
+  'crown', 'crownDrop', 'coinDrop', 'infect', 'bombGet', 'bombPass', 'bombBoom']);
 export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang', 'platano'];
 
 /** Instantánea del anfitrión → invitados. */
@@ -19,12 +20,16 @@ export function encodeSnap(race, events) {
       k.item ? ITEM_IDS.indexOf(k.item) : -1, r2(k.roulette), k.lap, r1(k.progress), k.place,
       k.finished ? 1 : 0, r2(k.finishTime), k.offroad ? 1 : 0, r2(k._steer || 0), k.airborne ? 1 : 0, k.coins || 0, r2(k.trickAnim || 0), r2(k.star || 0), r2(k.ink || 0),
       r2(Math.max(0, k.magnet || 0)), r2(Math.max(0, k.ghost || 0)), r2(Math.max(0, k.frozen || 0)),
-      k.item2 ? ITEM_IDS.indexOf(k.item2) : -1, r2(k.roulette2 || 0), r2(Math.max(0, k.cloud || 0)), k.out ? 1 : 0, k.balloons || 0]),
+      k.item2 ? ITEM_IDS.indexOf(k.item2) : -1, r2(k.roulette2 || 0), r2(Math.max(0, k.cloud || 0)), k.out ? 1 : 0, k.balloons || 0,
+      r1(k.score || 0), (k.crown ? 1 : 0) | (k.infected ? 2 : 0), r1(Math.max(0, k.bomb || 0))]),
     b: race.boxes.map((b) => (b.active ? 1 : 0)).join(''),
     c: (race.coins || []).map((c) => (c.active ? 1 : 0)).join(''),
     p: race.projectiles.map((p) => [p.id, Math.max(0, PROJ_TYPES.indexOf(p.type)), r2(p.x), r2(p.y), r2(p.z), r3(p.heading || 0), r2(p.t), p.fuse || 0, p.target ?? -1]),
     h: race.hazards.map((h) => [h.id, r2(h.x), r2(h.z), h.type === 'platano' ? 1 : 0]),
     e: race.effects.map((e) => [e.id, e.type, r2(e.x || 0), r2(e.z || 0), r2(e.t), e.life, e.r || 0]),
+    // reglas de la explanada: corona (x, z, quién la lleva) y monedas soltadas
+    cw: race.crown ? [r2(race.crown.x), r2(race.crown.z), race.crown.holder] : 0,
+    dr: (race.drops || []).map((d) => [d.id, r2(d.x), r2(d.z), r2(d.t)]),
     ev: events,
   };
 }
@@ -52,6 +57,7 @@ export function applyHostFields(k, a, keepItem) {
   k.star = a[26] || 0; k.ink = a[27] || 0;
   k.magnet = a[28] || 0; k.ghost = a[29] || 0; k.frozen = a[30] || 0;
   k.roulette2 = a[32] || 0; k.cloud = a[33] || 0; k.out = !!a[34]; k.balloons = a[35] || 0;
+  k.score = a[36] || 0; k.crown = !!(a[37] & 1); k.infected = !!(a[37] & 2); k.bomb = a[38] || 0;
 }
 
 /** Estado visual completo de un kart ajeno, interpolado entre dos instantáneas. */

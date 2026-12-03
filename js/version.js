@@ -2,6 +2,18 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.27', date: '3 dic 2026', title: 'Gran Explanada y 4 modos nuevos',
+    items: [
+      'Nueva arena: la Gran Explanada, un mapa abierto y redondo sin pista (muro solo por fuera), con rocas para cubrirse. Tamaño pensado para 8 karts. También sirve para la batalla de globos.',
+      '👑 Rey de la corona: coge la corona y aguanta con ella. Un golpe te la hace soltar y si te chocan te la roban. Gana quien llegue a 30 s con ella (o quien más tenga a los 2 minutos).',
+      '🪙 Caza de monedas: monedas por toda la explanada. Cada golpe te hace soltar 3 que puede coger cualquiera. Gana quien más tenga a los 2 minutos.',
+      '🦠 Infección: uno empieza infectado y contagia a quien toque. Suma puntos aguantando sano y contagiando. 90 s.',
+      '💣 Bomba caliente: pásale la bomba a otro chocando con él antes de que explote. Quien la lleve al explotar queda fuera; gana el último.',
+      'La IA sabe jugar a todos: persigue, huye, va a por la corona, las monedas o las cajas y esquiva las rocas. Todo funciona online.',
+      'Al acabar una batalla o supervivencia por tiempo, ya no sale «¡ELIMINADO!» a los que no ganan: sale «¡SE ACABÓ!».',
+    ],
+  },
+  {
     v: '0.26', date: '3 dic 2026', title: 'Logros en la cuenta',
     items: [
       'Con la sesión iniciada, tus logros y estadísticas se guardan en tu cuenta y los recuperas en cualquier navegador.',
