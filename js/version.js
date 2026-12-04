@@ -2,6 +2,12 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.37', date: '4 dic 2026', title: 'Fotos de los circuitos nuevos',
+    items: [
+      'Río Salvaje, Pico Glaciar, Islas del Cielo, Kartódromo, Rally del Bosque y Casco Antiguo ya tienen su imagen en la pantalla de selección.',
+    ],
+  },
+  {
     v: '0.36', date: '4 dic 2026', title: 'Copa Derrape y la serpiente',
     items: [
       'Nueva Copa Derrape con 3 circuitos llenos de curvas cerradas: Kartódromo (horquillas en zigzag y muros de neumáticos), Rally del Bosque (tramos de tierra, saltos y pinos) y Casco Antiguo (calles de adoquines con curvas de 90°).',
