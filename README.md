@@ -12,7 +12,7 @@ Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts,
   - **Islas del Cielo:** islas flotando sobre las nubes unidas por saltos, el *Puente del viento*, plataformas que se hunden por turnos (su luz se pone amarilla antes de bajar y roja abajo), gravedad lunar con un salto enorme y el *Atajo del arcoíris*.
   - **Si te caes** al vacío o al agua, un dron te recoge y te deja en la pista en un par de segundos, pero **pierdes tus objetos y 5 monedas**. Para los saltos hace falta coger velocidad: despacio te quedas corto. El agua poco profunda frena (salvo con turbo). La IA también se cae a veces.
 - **🌀 Copa Derrape:** circuitos llenos de curvas cerradas y horquillas; algunas casi no se pueden tomar sin derrapar.
-  - **Kartódromo:** pista estrecha con cuatro horquillas seguidas en zigzag, una ese y muros de neumáticos.
+  - **Kartódromo:** cuatro horquillas en zigzag unidas por rectas largas (da tiempo a frenar aunque salgas con turbo), una ese y muros de neumáticos.
   - **Rally del Bosque:** tramos de **tierra** (sin derrapar el kart gira menos, pero el derrape carga el miniturbo antes), saltos, horquillas entre pinos y balas de paja.
   - **Casco Antiguo:** circuito urbano de adoquines con curvas de 90°, un callejón estrecho, la chicane del mercado y la Plaza Mayor.
 

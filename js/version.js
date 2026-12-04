@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.38', date: '4 dic 2026', title: 'Kartódromo más jugable y serpiente más rápida',
+    items: [
+      'Kartódromo rehecho: la pista es bastante más ancha y entre horquilla y horquilla hay rectas más largas, así que aunque salgas de una curva con turbo da tiempo a colocarte para la siguiente.',
+      'La serpiente corre más (78 en vez de 62) y coge velocidad antes, así que alcanza al primero bastante más rápido.',
+    ],
+  },
+  {
     v: '0.37', date: '4 dic 2026', title: 'Fotos de los circuitos nuevos',
     items: [
       'Río Salvaje, Pico Glaciar, Islas del Cielo, Kartódromo, Rally del Bosque y Casco Antiguo ya tienen su imagen en la pantalla de selección.',

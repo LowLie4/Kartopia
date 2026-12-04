@@ -46,7 +46,7 @@ export const CLOUD_TIME = 7, BOOMERANG_OUT = 0.9, BOOMERANG_LIFE = 3.6, MAGNET_C
 export const BOOMERANG_PUSH = 30, BOOMERANG_MIN = 52, BOOMERANG_AIM = 3.5;
 // Serpiente: repta por la pista a toda velocidad (SNAKE_SPEED) a por el que va primero, sin hacer caso a nadie más.
 // A SNAKE_HOME m de él se lanza directa y al morderle explota, golpeando también a quien esté a SNAKE_R m.
-export const SNAKE_SPEED = 62, SNAKE_HOME = 22, SNAKE_R = 5.5, SNAKE_LIFE = 40;
+export const SNAKE_SPEED = 78, SNAKE_HOME = 22, SNAKE_R = 5.5, SNAKE_LIFE = 40;
 /** Modos: carrera normal, supervivencia (cada ELIM_EVERY s se elimina al último) y batalla (globos). */
 export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
 /**
@@ -274,7 +274,7 @@ function updateSnake(race, p, dt) {
   const track = race.track, L = track.length;
   let tgt = race.mode === 'battle' ? race.karts.find((k) => k.id === p.target && !k.out) : leaderOf(race);
   if (race.mode !== 'battle') p.target = tgt ? tgt.id : -1;
-  p.speed += (SNAKE_SPEED - p.speed) * Math.min(1, 1.5 * dt);
+  p.speed += (SNAKE_SPEED - p.speed) * Math.min(1, 2.5 * dt);
   const d2 = tgt ? (tgt.x - p.x) ** 2 + (tgt.z - p.z) ** 2 : Infinity;
   const gap = tgt ? mod(tgt.s - p.s, L) : Infinity; // metros de pista hasta la presa
   if (tgt && !p.home && (race.mode === 'battle' || track.open || (gap < SNAKE_HOME && p.t > 0.5) || (d2 < 8 ** 2 && !(tgt.id === p.owner && p.t < 3)))) p.home = true;
