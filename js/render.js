@@ -36,6 +36,13 @@ const THEMES = {
     hemi: [0xffffff, 0xa0b8d0, 1.2], sun: [0xfff4e4, 2.0], outer: 0xdce8f4, cliff: 0x8da2b8, water: 0x2a6aa8 },
   cielo: { sky: 0x7cc4ff, fog: [0xbfe2ff, 180, 700], ground: 0xf4f8ff, shoulder: 0x8ac46a, wallA: '#ffffff', wallB: '#ffb02e',
     hemi: [0xffffff, 0x9ac0e0, 1.25], sun: [0xfff6e0, 2.2], outer: 0xeaf4ff, cliff: 0x8a7a64, water: 0x48b8f0 },
+  // Copa Derrape
+  karting: { sky: 0x9fd0ff, fog: [0xb4dcff, 150, 600], ground: 0x4f9a3e, shoulder: 0x6aa84f, wallA: '#ffffff', wallB: '#e63946',
+    hemi: [0xffffff, 0x5a8a40, 1.1], sun: [0xfff4dc, 2.2], outer: 0x3f8f36 },
+  rally: { sky: 0xb8d4e0, fog: [0xa8c4b8, 100, 460], ground: 0x4f7a34, shoulder: 0x7a5a38, wallA: '#6b4a2a', wallB: '#d8c8a0',
+    hemi: [0xf0fff0, 0x3a4a28, 1.1], sun: [0xffeccc, 2.0], outer: 0x3a6a3a },
+  casco: { sky: 0xa8d8ff, fog: [0xc8e0f0, 140, 560], ground: 0x9a8f80, shoulder: 0x8a7f70, wallA: '#f2f2f2', wallB: '#c0392b',
+    hemi: [0xffffff, 0x9a8a70, 1.15], sun: [0xfff0d0, 2.2], outer: 0x8a8f96 },
 };
 
 function rngSeed(seed) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647); }
@@ -464,6 +471,7 @@ export class GameRenderer {
       const SCL = { // [camino, matorral, brillo del matorral]
         playa: [0xd8b98a, 0x4f9a3e, 0], mina: [0xe0b070, 0x7a8a3a, 0], castillo: [0x6a5a48, 0x26402a, 0], espacio: [0x5a6a84, 0x30d0ff, 0.8], volcan: [0x7a5a4a, 0x4a3a34, 0], ciudad: [0xb08a5a, 0x3f7f36, 0],
         neon: [0x6a48b0, 0x9a40ff, 0.7], navidad: [0xf2f6fb, 0xeef4ff, 0], selva: [0xa0784a, 0x2f7a2f, 0],
+        karting: [0xb08a5a, 0x3f8f36, 0], rally: [0x8a6a44, 0x2f5a2a, 0], casco: [0xa39684, 0x4f7a3a, 0],
       }[track.def.theme] || [0xb08a5a, 0x3f8f3a, 0];
       const dirt = new THREE.MeshStandardMaterial({ map: tex.dirt, color: SCL[0], roughness: 1, side: THREE.DoubleSide });
       const bushM = std(SCL[1], { flatShading: true, emissive: SCL[2] ? SCL[1] : 0x000000, emissiveIntensity: SCL[2] });
@@ -659,6 +667,9 @@ export class GameRenderer {
     else if (theme === 'rio') this.scenerySelva(track, T, cx, cz, rng, pick, inst);
     else if (theme === 'pico') this.sceneryPico(track, T, cx, cz, rng, pick, inst);
     else if (theme === 'cielo') this.sceneryCielo(track, T, cx, cz, rng);
+    else if (theme === 'karting') this.sceneryKarting(track, T, cx, cz, rng, pick, inst);
+    else if (theme === 'rally') this.sceneryRally(track, T, cx, cz, rng, pick, inst);
+    else if (theme === 'casco') this.sceneryCasco(track, T, cx, cz, rng, pick, inst);
     else {
       // edificios
       const blds = pick(240, 7, 70);
@@ -975,6 +986,115 @@ export class GameRenderer {
   }
 
   /** Pico Glaciar: pinos nevados, rocas y montañas al fondo. */
+  // ---------- Copa Derrape ----------
+  /** Neumáticos apilados por fuera de las curvas cerradas (karting y rally). */
+  tyreWalls(track, inst, every = 5, rows = 3) {
+    const list = [];
+    for (let k = 0; k < track.N; k += Math.max(1, Math.round(every / track.step))) {
+      const p = track.samples[k];
+      if (Math.abs(p.curv) < 0.7 || !sideFree(track, k)) continue;
+      const sg = p.curv > 0 ? 1 : -1, x = p.x + p.nx * sg * (p.wl + 1.6), z = p.z + p.nz * sg * (p.wl + 1.6);
+      for (let r = 0; r < rows; r++) list.push([x, z, r, k]);
+    }
+    const geo = new THREE.TorusGeometry(0.55, 0.27, 6, 10); geo.rotateX(Math.PI / 2);
+    const m = inst(geo, std(0x1c1c1c, { roughness: 0.9 }), list, (o, [x, z, r, k], i, c) => {
+      o.position.set(x, 0.28 + r * 0.5, z); o.rotation.set(0, 0, 0); o.scale.setScalar(1);
+      c.set((k + r) % 4 === 0 ? 0xe63946 : (k + r) % 4 === 2 ? 0xffffff : 0x1c1c1c); c.__set = true;
+    });
+    m.instanceColor && (m.instanceColor.needsUpdate = true);
+  }
+  sceneryKarting(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    this.tyreWalls(track, inst, 4.5, 3);
+    // gradas junto a las rectas
+    const stands = [];
+    for (let k = 0; k < track.N; k += Math.round(70 / track.step)) {
+      const p = track.samples[k]; if (Math.abs(p.curv) > 0.25) continue;
+      for (const sg of [1, -1]) {
+        const d = p.wl + 9, x = p.x + p.nx * sg * d, z = p.z + p.nz * sg * d;
+        if (this._free(x, z, 6)) { stands.push([x, z, Math.atan2(p.tx, p.tz) + (sg > 0 ? Math.PI : 0)]); break; }
+      }
+    }
+    const standGeo = new THREE.BoxGeometry(14, 1, 2).translate(0, 0.5, 0);
+    for (let r = 0; r < 4; r++) inst(standGeo, std(r % 2 ? 0x2f7bff : 0xd8dde4), stands, (o, [x, z, a]) => {
+      o.position.set(x, r * 1, z); o.rotation.set(0, a, 0); o.translateZ(-r * 1.6);
+    });
+    const people = [];
+    stands.forEach(([x, z, a]) => { for (let r = 0; r < 4; r++) for (let j = 0; j < 9; j++) if (rng() < 0.7) people.push([x, z, a, r, j]); });
+    const pm = inst(new THREE.CapsuleGeometry(0.3, 0.5, 3, 6).translate(0, 1.4, 0), std(0xffffff), people, (o, [x, z, a, r, j], i, c) => {
+      o.position.set(x, r * 1, z); o.rotation.set(0, a, 0); o.translateZ(-r * 1.6); o.translateX(-6 + j * 1.5);
+      c.setHSL(rng(), 0.7, 0.55); c.__set = true;
+    });
+    pm.castShadow = false; pm.instanceColor && (pm.instanceColor.needsUpdate = true);
+    // árboles redondos y vallas publicitarias sin marca
+    const trees = pick(110, 8, 60);
+    inst(new THREE.CylinderGeometry(0.3, 0.45, 4, 6).translate(0, 2, 0), std(0x6b4a2a), trees, (o, [x, z]) => { o.position.set(x, 0, z); });
+    inst(new THREE.IcosahedronGeometry(2.6, 0), std(0x3f8f3a, { flatShading: true }), trees, (o, [x, z]) => { o.position.set(x, 5, z); o.scale.setScalar(0.8 + rng() * 0.6); });
+    // torre de control
+    const [tx, tz] = pick(1, 20, 10)[0] || [cx, cz];
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(6, 14, 6).translate(0, 7, 0), std(0xeeeeee)); tower.position.set(tx, 0, tz); scene.add(tower);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(8, 3.5, 8).translate(0, 15.8, 0), std(0x2a3a50, { metalness: 0.5, roughness: 0.2 })); cab.position.set(tx, 0, tz); scene.add(cab);
+  }
+  sceneryRally(track, T, cx, cz, rng, pick, inst) {
+    // bosque de pinos
+    const pines = pick(320, 4, 70);
+    inst(new THREE.CylinderGeometry(0.25, 0.4, 3, 6).translate(0, 1.5, 0), std(0x5a3d22), pines, (o, [x, z]) => { o.position.set(x, 0, z); });
+    const cone = new THREE.ConeGeometry(2.6, 7, 7).translate(0, 6, 0), cone2 = new THREE.ConeGeometry(1.9, 5, 7).translate(0, 9, 0);
+    const pine = std(0x2a5a2a, { flatShading: true }), pine2 = std(0x336a30, { flatShading: true });
+    inst(cone, pine, pines, (o, [x, z], i) => { o.position.set(x, 0, z); o.scale.setScalar(0.8 + (i % 5) * 0.12); o.rotation.y = i; });
+    inst(cone2, pine2, pines, (o, [x, z], i) => { o.position.set(x, 0, z); o.scale.setScalar(0.8 + (i % 5) * 0.12); o.rotation.y = i * 2; });
+    // rocas y balas de paja en las curvas
+    const rocks = pick(80, 3);
+    inst(new THREE.DodecahedronGeometry(1.4, 0), std(0x7d7466, { flatShading: true, roughness: 1 }), rocks, (o, [x, z]) => { o.position.set(x, 0.4, z); o.scale.set(1 + rng(), 0.6 + rng() * 0.6, 1 + rng()); o.rotation.y = rng() * 6; });
+    const bales = [];
+    for (let k = 0; k < track.N; k += Math.max(1, Math.round(5 / track.step))) {
+      const p = track.samples[k]; if (Math.abs(p.curv) < 0.7 || !sideFree(track, k)) continue;
+      const sg = p.curv > 0 ? 1 : -1; bales.push([p.x + p.nx * sg * (p.wl + 1.8), p.z + p.nz * sg * (p.wl + 1.8), Math.atan2(p.tx, p.tz)]);
+    }
+    inst(new THREE.CylinderGeometry(0.9, 0.9, 1.6, 10).rotateZ(Math.PI / 2).translate(0, 0.9, 0), std(0xd8b85a, { roughness: 1 }), bales, (o, [x, z, a]) => { o.position.set(x, 0, z); o.rotation.set(0, a, 0); });
+    // cintas de público
+    this.trackArches(track, 160, [0xffffff, 0xe63946], 0.35);
+  }
+  sceneryCasco(track, T, cx, cz, rng, pick, inst) {
+    const scene = this.scene;
+    // casas de colores pegadas a la calle (de día: ventanas sin luz)
+    const houses = [];
+    for (let k = 0; k < track.N; k += Math.max(1, Math.round(11 / track.step))) for (const sg of [1, -1]) {
+      const p = track.samples[k], d = p.wl + 7;
+      const x = p.x + p.nx * sg * d, z = p.z + p.nz * sg * d;
+      if (this._free(x, z, 5)) houses.push([x, z, Math.atan2(p.tx, p.tz)]);
+    }
+    houses.push(...pick(140, 8, 60).map(([x, z]) => [x, z, rng() * Math.PI]));
+    const winTex = textures().windows;
+    const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const PAL = [0xf2d7a6, 0xe8a87c, 0xf4e8d0, 0xd98c6a, 0xf0c27b, 0xc9d6c0, 0xe6b8a2];
+    const hb = inst(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, map: winTex, roughness: 0.9 }), houses, (o, [x, z, a], i, c) => {
+      o.position.set(x, 0, z); o.rotation.set(0, a, 0); o.scale.set(9, 9 + rng() * 9, 9);
+      c.set(PAL[i % PAL.length]); c.__set = true;
+    });
+    hb.instanceColor && (hb.instanceColor.needsUpdate = true);
+    // tejados de teja
+    const roofG = new THREE.ConeGeometry(7, 3.5, 4).rotateY(Math.PI / 4).translate(0, 1.75, 0);
+    inst(roofG, std(0xb5532e, { roughness: 0.9, flatShading: true }), houses, (o, [x, z, a], i) => {
+      const m = new THREE.Matrix4(); hb.getMatrixAt(i, m); const h = new THREE.Vector3().setFromMatrixScale(m).y;
+      o.position.set(x, h, z); o.rotation.set(0, a, 0); o.scale.set(0.95, 1, 0.95);
+    });
+    // campanario
+    const [bx, bz] = pick(1, 16, 10)[0] || [cx, cz];
+    const stoneM = new THREE.MeshStandardMaterial({ map: textures().stone, roughness: 0.95 });
+    const tw = new THREE.Mesh(new THREE.BoxGeometry(7, 34, 7).translate(0, 17, 0), stoneM); tw.position.set(bx, 0, bz); tw.castShadow = true; scene.add(tw);
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(5.5, 10, 4).rotateY(Math.PI / 4).translate(0, 39, 0), std(0x5a6a7a)); sp.position.set(bx, 0, bz); scene.add(sp);
+    // farolas de hierro y macetas
+    const lamps = [];
+    for (let k = 0; k < track.N; k += Math.round(26 / track.step)) for (const sg of [1, -1]) {
+      if (!sideFree(track, k)) continue;
+      const p = track.samples[k]; lamps.push([p.x + p.nx * sg * (p.wl + 1.4), p.z + p.nz * sg * (p.wl + 1.4)]);
+    }
+    inst(new THREE.CylinderGeometry(0.1, 0.14, 4.5, 6).translate(0, 2.25, 0), std(0x22262c, { metalness: 0.6 }), lamps, (o, [x, z]) => { o.position.set(x, 0, z); });
+    inst(new THREE.BoxGeometry(0.5, 0.7, 0.5), std(0xfff2c0, { emissive: 0xffe08a, emissiveIntensity: 0.4 }), lamps, (o, [x, z]) => { o.position.set(x, 4.8, z); }).castShadow = false;
+    // banderines de fiesta sobre la calle
+    this.trackArches(track, 120, [0xffd43b, 0xe63946], 0.3);
+  }
   sceneryPico(track, T, cx, cz, rng, pick, inst) {
     const scene = this.scene;
     const pines = pick(240, 4);
@@ -1285,6 +1405,7 @@ export class GameRenderer {
         return m;
       }
       if (p.type === 'platano') return this.bananaMesh();
+      if (p.type === 'serpiente') return this.snakeMesh();
       if (p.type === 'charco') {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), new THREE.MeshStandardMaterial({ color: 0x15121a, roughness: 0.05, metalness: 0.6 }));
         m.scale.set(1, 0.45, 1); return m;
@@ -1307,6 +1428,8 @@ export class GameRenderer {
       } else if (p.type === 'hielo') {
         m.rotation.x += 0.3; m.rotation.y += 0.2;
         if (Math.random() < 0.7) P.emit(p.x, p.y + g0, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0xdff6ff, 0.35);
+      } else if (p.type === 'serpiente') {
+        this.updateSnake(m, p, g0);
       } else if (p.type === 'charco' || p.type === 'platano') {
         m.rotation.y += 0.2;
       } else if (p.type === 'boomerang') {
@@ -1433,6 +1556,44 @@ export class GameRenderer {
   }
 
   /** Piel de plátano: tres tiras amarillas abiertas en el suelo y el rabito. Geometría y materiales compartidos. */
+  /** Serpiente: cabeza con ojos y lengua, y un cuerpo de bolas que sigue el rastro de la cabeza. */
+  snakeMesh() {
+    const B = this._snakeParts ??= {
+      green: std(0x3fbf3f, { roughness: 0.5 }), band: std(0xffd23f, { roughness: 0.5 }), white: std(0xffffff), black: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+      red: new THREE.MeshBasicMaterial({ color: 0xff3050 }), ball: new THREE.SphereGeometry(0.5, 12, 8), eye: new THREE.SphereGeometry(0.16, 8, 6),
+    };
+    const g = new THREE.Group();
+    const head = new THREE.Group();
+    const skull = new THREE.Mesh(B.ball, B.green); skull.scale.set(1.25, 0.9, 1.5); head.add(skull);
+    for (const sx of [-0.32, 0.32]) {
+      const e = new THREE.Mesh(B.eye, B.white); e.position.set(sx, 0.32, 0.35); head.add(e);
+      const pu = new THREE.Mesh(B.eye, B.black); pu.scale.setScalar(0.55); pu.position.set(sx, 0.36, 0.48); head.add(pu);
+    }
+    const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.6), B.red.clone()); tongue.position.set(0, -0.12, 0.95); head.add(tongue);
+    g.add(head);
+    const body = [];
+    for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(B.ball, i % 3 === 1 ? B.band : B.green); b.scale.setScalar(1 - i * 0.07); b.castShadow = true; g.add(b); body.push(b); }
+    skull.castShadow = true;
+    g.traverse((o) => { if (o.isMesh) o.userData.shared = true; });
+    tongue.userData.shared = false;
+    g.userData.snake = { head, body, tongue, trail: [] };
+    return g;
+  }
+  updateSnake(m, p, g0) {
+    const S = m.userData.snake, tr = S.trail;
+    m.rotation.set(0, 0, 0);
+    S.head.rotation.y = p.heading;
+    S.tongue.visible = Math.sin(this.time * 14) > 0;
+    // rastro: guardamos posiciones cada ~0,5 m y colocamos el cuerpo a lo largo
+    const last = tr[0];
+    if (!last || Math.hypot(last[0] - p.x, last[1] - p.z) > 0.5) { tr.unshift([p.x, p.z, p.y + g0]); if (tr.length > 40) tr.pop(); }
+    S.body.forEach((b, i) => {
+      const q = tr[Math.min(tr.length - 1, (i + 1) * 2)] || [p.x, p.z, p.y + g0];
+      b.position.set(q[0] - p.x, q[2] - (p.y + g0) + Math.sin(this.time * 10 - i) * 0.05, q[1] - p.z);
+    });
+    if (Math.random() < 0.3) this.particles.emit(p.x, p.y + g0, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0x9aff6a, 0.3);
+  }
+
   bananaMesh() {
     const B = (this._banana ??= {
       peel: new THREE.SphereGeometry(0.38, 8, 6).scale(0.55, 0.22, 1.5).translate(0, 0, 0.45),

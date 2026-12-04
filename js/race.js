@@ -5,7 +5,7 @@ import { obstacleTime, obstacleState, hitsObstacle } from './obstacles.js';
 
 export const LAPS = 3;
 export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
-export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma', 'nube', 'boomerang', 'platano', 'platanos', 'platanos2', 'boomerang2'];
+export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma', 'nube', 'boomerang', 'platano', 'platanos', 'platanos2', 'boomerang2', 'serpiente'];
 export const ITEM_INFO = {
   misil: { name: 'Misil', icon: '🚀' },
   aceite: { name: 'Mancha de aceite', icon: '🛢️' },
@@ -25,6 +25,7 @@ export const ITEM_INFO = {
   platanos: { name: 'Plátanos ×3', icon: '🍌' },
   platanos2: { name: 'Plátanos ×2', icon: '🍌' }, // lo que queda tras tirar uno de los tres (no sale en las cajas)
   boomerang2: { name: 'Boomerang (último tiro)', icon: '🪃' }, // el boomerang que has recogido al volver (no sale en las cajas)
+  serpiente: { name: 'Serpiente', icon: '🐍' },
 };
 /** Plátanos: se tiran de uno en uno; tras usar uno, el objeto pasa a ser el siguiente de esta lista. */
 export const ITEM_AFTER_USE = { platanos: 'platanos2', platanos2: 'platano' };
@@ -43,6 +44,9 @@ export const FREEZE_TIME = 1.6, MAGNET_TIME = 3, MAGNET_RANGE = 70, GHOST_TIME =
 // hacia el kart más cercano que tenga delante (BOOMERANG_AIM rad/s, dentro de un cono de ±35° y 45 m).
 export const CLOUD_TIME = 7, BOOMERANG_OUT = 0.9, BOOMERANG_LIFE = 3.6, MAGNET_COIN_R = 13;
 export const BOOMERANG_PUSH = 30, BOOMERANG_MIN = 52, BOOMERANG_AIM = 3.5;
+// Serpiente: repta por la pista a toda velocidad (SNAKE_SPEED) a por el que va primero, sin hacer caso a nadie más.
+// A SNAKE_HOME m de él se lanza directa y al morderle explota, golpeando también a quien esté a SNAKE_R m.
+export const SNAKE_SPEED = 62, SNAKE_HOME = 22, SNAKE_R = 5.5, SNAKE_LIFE = 40;
 /** Modos: carrera normal, supervivencia (cada ELIM_EVERY s se elimina al último) y batalla (globos). */
 export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
 /**
@@ -87,8 +91,8 @@ function ruleBonus(k) {
 export const ITEM_TABLES = {
   lider:  { monedas: 24, aceite: 14, platano: 14, platanos: 10, escudo: 20, bomba: 11, hielo: 5, boomerang: 6 },
   cabeza: { aceite: 10, platano: 8, platanos: 9, bomba: 14, misil: 12, escudo: 11, monedas: 11, turbo: 10, hielo: 10, boomerang: 11, nube: 6 },
-  medio:  { misil: 18, turbo: 18, bomba: 10, tinta: 10, escudo: 7, aceite: 4, platanos: 5, monedas: 4, hielo: 9, iman: 9, fantasma: 7, boomerang: 10, nube: 8 },
-  cola:   { turbo: 19, cometa: 18, misil: 15, rayo: 11, tinta: 11, bomba: 3, iman: 11, fantasma: 9, nube: 6 },
+  medio:  { misil: 18, turbo: 18, bomba: 10, tinta: 10, escudo: 7, aceite: 4, platanos: 5, monedas: 4, hielo: 9, iman: 9, fantasma: 7, boomerang: 10, nube: 8, serpiente: 4 },
+  cola:   { turbo: 19, cometa: 18, misil: 15, rayo: 11, tinta: 11, bomba: 3, iman: 11, fantasma: 9, nube: 6, serpiente: 7 },
 };
 /** Batalla: no hay posiciones, así que todos reciben objetos para atacar o defenderse. */
 export const BATTLE_TABLE = { misil: 15, bomba: 14, aceite: 6, platano: 5, platanos: 6, hielo: 12, boomerang: 16, escudo: 10, turbo: 8, nube: 8, fantasma: 6 };
@@ -261,6 +265,44 @@ function finishRanked(race, score) {
 
 /** Altura del kart sobre el suelo que pisa (en la Copa Vértigo el suelo sube y baja). */
 export const hgt = (k) => k.y - (k.gy || 0);
+/**
+ * Serpiente: avanza por el centro de la pista (con un zigzag de reptar) sin chocar con los muros; si el líder
+ * cambia, cambia de presa. Cerca de su presa se lanza directa a por ella. Si quien la lanza va primero, da la
+ * vuelta entera al circuito y le acaba mordiendo a él.
+ */
+function updateSnake(race, p, dt) {
+  const track = race.track, L = track.length;
+  let tgt = race.mode === 'battle' ? race.karts.find((k) => k.id === p.target && !k.out) : leaderOf(race);
+  if (race.mode !== 'battle') p.target = tgt ? tgt.id : -1;
+  p.speed += (SNAKE_SPEED - p.speed) * Math.min(1, 1.5 * dt);
+  const d2 = tgt ? (tgt.x - p.x) ** 2 + (tgt.z - p.z) ** 2 : Infinity;
+  const gap = tgt ? mod(tgt.s - p.s, L) : Infinity; // metros de pista hasta la presa
+  if (tgt && !p.home && (race.mode === 'battle' || track.open || (gap < SNAKE_HOME && p.t > 0.5) || (d2 < 8 ** 2 && !(tgt.id === p.owner && p.t < 3)))) p.home = true;
+  if (p.home && tgt) {
+    const want = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+    p.heading = wrapAngle(p.heading + Math.max(-1, Math.min(1, wrapAngle(want - p.heading))) * 9 * dt);
+    p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt;
+    const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i; p.s = n.s;
+    if (!track.open && Math.abs(n.lateral) > n.p.wl - 0.5) { const push = n.lateral - Math.sign(n.lateral) * (n.p.wl - 0.5); p.x -= n.p.nx * push; p.z -= n.p.nz * push; }
+    if (gap > SNAKE_HOME * 2 && gap < L - 10 && d2 > 30 ** 2 && race.mode !== 'battle' && !track.open) p.home = false; // la presa se ha escapado: a seguir la pista
+  } else {
+    // por la pista: el avance manda; la posición sale de la muestra con un zigzag
+    p.s = mod(p.s + p.speed * dt, L);
+    const q = track.sampleAt(p.s), lat = Math.sin(p.t * 9) * Math.min(2.2, q.hw * 0.3);
+    const x = q.x + q.nx * lat, z = q.z + q.nz * lat;
+    p.heading = Math.atan2(x - p.x, z - p.z) || q.heading;
+    p.x = x; p.z = z; p.hint = Math.floor(p.s / track.step) % track.N;
+  }
+  if (tgt && (tgt.x - p.x) ** 2 + (tgt.z - p.z) ** 2 < 2.4 ** 2 && Math.abs(hgt(tgt)) < 3 && !(tgt.id === p.owner && p.t < 1.5)) {
+    p.dead = true;
+    race.effects.push({ id: race.nextId++, type: 'boom', x: p.x, z: p.z, t: 0, life: 0.8, r: SNAKE_R });
+    emit(race, 'boom', tgt);
+    for (const k of race.karts) if (!k.out && (k.x - p.x) ** 2 + (k.z - p.z) ** 2 < SNAKE_R ** 2) hitKart(race, k, 'serpiente', p.owner);
+    return;
+  }
+  if (!tgt || p.t > p.life) p.dead = true;
+}
+
 function emit(race, type, kart, extra) { race.events.push({ type, kart: kart?.id ?? -1, ...extra }); }
 
 export const HIT_IMMUNITY = 1.3;
@@ -337,6 +379,12 @@ function targetFor(race, k, back, order, pos) {
   }
   return best;
 }
+/** El que va primero (sin contar a los que ya han llegado ni a los eliminados). */
+export function leaderOf(race) {
+  let best = null;
+  for (const o of race.karts) if (!o.out && !o.finished && (!best || o.progress > best.progress)) best = o;
+  return best;
+}
 /** Pasa el objeto de la segunda ranura a la primera. */
 function shiftItem(k) { if (!k.item && k.item2) { k.item = k.item2; k.item2 = null; } }
 
@@ -378,6 +426,13 @@ function useItem(race, k, back = false) {
       const h = back ? wrapAngle(k.heading + Math.PI) : k.heading, sg = back ? -1 : 1;
       race.projectiles.push({ id: race.nextId++, type: 'misil', x: k.x + fx * 2.2 * sg, z: k.z + fz * 2.2 * sg, y: 0.8, heading: h,
         speed: 44, owner: k.id, target: target ? target.id : -1, t: 0, life: 11, hint: k.hint, dir: sg });
+      break;
+    }
+    case 'serpiente': {
+      // sale hacia delante y repta por la pista hasta el primero (en batalla: a por el más cercano)
+      const tgt = race.mode === 'battle' ? targetFor(race, k, false, order, pos) : leaderOf(race);
+      race.projectiles.push({ id: race.nextId++, type: 'serpiente', x: k.x + fx * 2.4, z: k.z + fz * 2.4, y: 0.5, heading: k.heading,
+        speed: Math.max(30, v + 8), owner: k.id, target: tgt ? tgt.id : -1, t: 0, life: SNAKE_LIFE, hint: k.hint, s: k.s + 2.4, home: false });
       break;
     }
     case 'tinta':
@@ -546,6 +601,8 @@ function updateItems(race, dt) {
         }
       }
       if (p.t > p.life) p.dead = true;
+    } else if (p.type === 'serpiente') {
+      updateSnake(race, p, dt);
     } else if (p.type === 'hielo') {
       p.x += Math.sin(p.heading) * p.speed * dt; p.z += Math.cos(p.heading) * p.speed * dt;
       const n = track.nearest(p.x, p.z, p.hint); p.hint = n.i;

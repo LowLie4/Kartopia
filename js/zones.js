@@ -56,6 +56,12 @@ function surfaceTex(kind) {
         g.fillStyle = '#6f8a3a66'; g.fillRect(x + r() * 40, y + 26, 8, 4);
       }
     },
+    tierra: (g, w, h) => {
+      g.fillStyle = '#8a6a44'; g.fillRect(0, 0, w, h);
+      const cs = ['#7a5a38', '#9a7850', '#6e5032', '#a8865c', '#836240'];
+      for (let i = 0; i < 260; i++) { g.fillStyle = cs[Math.floor(r() * cs.length)]; const s = 1 + r() * 3; g.fillRect(r() * w, r() * h, s, s); }
+      g.fillStyle = '#00000022'; for (let x = 0; x < 2; x++) g.fillRect(w * (0.28 + x * 0.36), 0, 10, h); // rodadas
+    },
     neon: (g, w, h) => {
       g.fillStyle = '#120626'; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#ff3fd8'; g.lineWidth = 3; g.strokeRect(2, -2, w - 4, h + 4);
@@ -71,6 +77,7 @@ export function surfaceMaterial(kind) {
     hielo: { roughness: 0.12, metalness: 0.25 },
     metal: { roughness: 0.45, metalness: 0.6 },
     madera: { roughness: 0.85 },
+    tierra: { roughness: 1 },
     neon: { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.5 },
   }[kind] || { roughness: 0.9 };
   return new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, ...extra });

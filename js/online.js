@@ -9,7 +9,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 // Eventos del anfitrión que interesan a los invitados (sonidos, mensajes y efectos sobre su kart)
 export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal', 'eliminated', 'balloon', 'zap', 'cloudPass', 'catch', 'chat',
   'crown', 'crownDrop', 'coinDrop', 'infect', 'bombGet', 'bombPass', 'bombBoom', 'fall', 'splash', 'respawn', 'geyser']);
-export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang', 'platano'];
+export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang', 'platano', 'serpiente'];
 
 /** Instantánea del anfitrión → invitados. */
 export function encodeSnap(race, events) {

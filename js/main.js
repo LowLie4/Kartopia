@@ -33,7 +33,7 @@ const DIFFS = [
   { id: 'dificil', name: 'Difícil', skill: [0.97, 1.02] },
 ];
 const MODES = [{ id: 'copa', name: 'Copa Arcoíris (3 carreras)', ico: 'trophy' }, { id: 'copa2', name: 'Copa Estrella (3 carreras)', ico: 'star' },
-  { id: 'copa3', name: 'Copa Trueno (3 carreras)', ico: 'bolt' }, { id: 'copa4', name: 'Copa Vértigo (3 carreras)', ico: 'mountain' }, { id: 'carrera', name: 'Carrera rápida', ico: 'flag' },
+  { id: 'copa3', name: 'Copa Trueno (3 carreras)', ico: 'bolt' }, { id: 'copa4', name: 'Copa Vértigo (3 carreras)', ico: 'mountain' }, { id: 'copa5', name: 'Copa Derrape (3 carreras)', ico: 'drift' }, { id: 'carrera', name: 'Carrera rápida', ico: 'flag' },
   { id: 'supervivencia', name: 'Supervivencia (cae el último)', ico: 'skull' }, { id: 'batalla', name: 'Batalla de globos', ico: 'balloon' },
   { id: 'corona', name: 'Rey de la corona', ico: 'crown' }, { id: 'cazamonedas', name: 'Caza de monedas', ico: 'coin' },
   { id: 'infeccion', name: 'Infección', ico: 'virus' }, { id: 'bombacaliente', name: 'Bomba caliente', ico: 'bomb' },
@@ -895,10 +895,12 @@ function updateHUD(dt) {
     // aviso de misil que viene a por ti (para que dé tiempo a sacar el escudo)
     let mis = null, md = Infinity;
     if (!p.finished) for (const pr of race.projectiles) {
-      if (pr.type !== 'misil' || pr.target !== p.id) continue;
+      if ((pr.type !== 'misil' && pr.type !== 'serpiente') || pr.target !== p.id || (pr.type === 'serpiente' && pr.owner === p.id && pr.t < 3)) continue;
       const d = Math.hypot(pr.x - p.x, pr.z - p.z); if (d < md) { md = d; mis = pr; }
     }
     h.warn.classList.toggle('on', !!mis);
+    const wl = mis?.type === 'serpiente' ? '🐍 ¡SERPIENTE!' : '🚀 ¡MISIL!';
+    if (mis && h.warnLabel !== wl) { h.warnLabel = wl; h.warn.querySelector('span').textContent = wl; }
     if (mis) {
       const ang = Math.atan2(mis.x - p.x, mis.z - p.z) - p.heading; // 0 = delante
       h.warnArrow.style.transform = `rotate(${-ang}rad)`;
@@ -955,7 +957,7 @@ function updateHUD(dt) {
 
 /** Clasificación compacta arriba a la izquierda (solo se redibuja cuando cambia). */
 // ---- registro de golpes, tiempos por vuelta y récords ----
-const HIT_ICON = { misil: '🚀', bomba: '💣', aceite: '🛢️', cometa: '☄️', aplastado: '🦶', hielo: '🧊', boomerang: '🪃', nube: '⛈️', platano: '🍌' };
+const HIT_ICON = { misil: '🚀', bomba: '💣', aceite: '🛢️', cometa: '☄️', aplastado: '🦶', hielo: '🧊', boomerang: '🪃', nube: '⛈️', platano: '🍌', serpiente: '🐍' };
 function feed(html, t = 4.5) {
   for (const h of S.hud || []) {
     const d = document.createElement('div'); d.innerHTML = html; h.feed.appendChild(d);

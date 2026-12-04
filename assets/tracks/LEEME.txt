@@ -15,6 +15,9 @@ por ejemplo 640x360; se recorta al centro):
   rio.jpg       Río Salvaje
   pico.jpg      Pico Glaciar
   cielo.jpg     Islas del Cielo
+  karting.jpg   Kartódromo
+  rally.jpg     Rally del Bosque
+  casco.jpg     Casco Antiguo
 
 Arenas (mismo formato):
 

@@ -2,6 +2,14 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.36', date: '4 dic 2026', title: 'Copa Derrape y la serpiente',
+    items: [
+      'Nueva Copa Derrape con 3 circuitos llenos de curvas cerradas: Kartódromo (horquillas en zigzag y muros de neumáticos), Rally del Bosque (tramos de tierra, saltos y pinos) y Casco Antiguo (calles de adoquines con curvas de 90°).',
+      'Algunas curvas casi no se pueden tomar sin derrapar. En la tierra, sin derrapar el kart gira menos, pero el derrape carga el miniturbo antes.',
+      'Nuevo objeto 🐍 Serpiente: va reptando por la pista directa a por el primero y explota al alcanzarlo. Si eres el primero, verás el aviso «¡SERPIENTE!» abajo.',
+    ],
+  },
+  {
     v: '0.35', date: '3 dic 2026', title: 'Copa Vértigo',
     items: [
       'Nueva copa con 3 circuitos más largos y con cuestas de verdad: Río Salvaje, Pico Glaciar e Islas del Cielo.',

@@ -1197,3 +1197,68 @@ test('copa vértigo: 3 long tracks, nothing floating over gaps or platforms, res
     }
   }
 });
+
+test('serpiente: goes after whoever is first, ignores everyone in between and bites the leader', async () => {
+  const { leaderOf, ITEM_TABLES, ITEM_IDS: IDS } = await import('../js/race.js');
+  assert.equal(IDS[IDS.length - 1], 'serpiente'); // al final de la lista (se manda por índice)
+  assert.ok(ITEM_TABLES.cola.serpiente > 0 && !ITEM_TABLES.lider.serpiente);
+  const racers = Array.from({ length: 4 }, (_, i) => ({ id: i, name: 'k' + i, stats: STATS, isPlayer: true }));
+  const race = createRace(tr, racers, rng(2), { items: true });
+  race.phase = 'racing';
+  // en fila: 3 delante (líder, a 200 m), 1 y 2 en medio, 0 detrás lanza la serpiente
+  const place = (k, s) => { const p = tr.sampleAt(s); k.x = p.x; k.z = p.z; k.heading = p.heading; k.hint = tr.nearest(k.x, k.z, -1).i; k.s = s; k.prevS = s; k.progress = s; };
+  race.karts.forEach((k, i) => place(k, [100, 160, 200, 300][i]));
+  const k0 = race.karts[0], lead = race.karts[3];
+  assert.equal(leaderOf(race), lead);
+  k0.item = 'serpiente';
+  const still = new Map(race.karts.map((k) => [k.id, ctl()]));
+  const fire = new Map(still); fire.set(0, ctl({ item: true }));
+  updateRace(race, 1 / 60, fire);
+  assert.equal(race.projectiles[0]?.type, 'serpiente');
+  const hits = [];
+  for (let i = 0; i < 60 * 8 && race.projectiles.length; i++) {
+    updateRace(race, 1 / 60, still);
+    for (const e of race.events) if (e.type === 'hit') hits.push(e.kart);
+    race.events.length = 0;
+  }
+  assert.deepEqual(hits, [3], 'solo muerde al primero');
+  // si la lanza el que va primero, da la vuelta al circuito y le acaba mordiendo a él
+  const r2 = createRace(tr, racers.slice(0, 2), rng(3), { items: true });
+  r2.phase = 'racing';
+  place(r2.karts[0], 400); place(r2.karts[1], 300);
+  r2.karts[0].item = 'serpiente';
+  updateRace(r2, 1 / 60, new Map([[0, ctl({ item: true })], [1, ctl()]]));
+  const h2 = [];
+  for (let i = 0; i < 60 * 45 && r2.projectiles.length; i++) { updateRace(r2, 1 / 60, new Map()); for (const e of r2.events) if (e.type === 'hit') h2.push(e.kart); r2.events.length = 0; }
+  assert.deepEqual(h2, [0]);
+});
+
+// ---------- Copa Derrape ----------
+test('copa derrape: circuitos con muchas curvas cerradas', async () => {
+  const { CUPS } = await import('../js/track.js');
+  const cup = CUPS.find((c) => c.id === 'copa5');
+  assert.deepEqual(cup.tracks, ['karting', 'rally', 'casco']);
+  for (const id of cup.tracks) {
+    const t = tracks[id];
+    let tight = 0, prev = false;
+    for (const p of t.samples) { const on = Math.abs(p.curv) > 0.8; if (on && !prev) tight++; prev = on; }
+    assert.ok(tight >= 10, `${id}: ${tight} curvas cerradas`);
+    assert.equal(t.special, false, `${id}: pista plana`);
+  }
+});
+
+test('copa derrape: en la tierra sin derrapar se gira menos, y el derrape carga antes', () => {
+  const t = buildTrack(VDEF([{ from: 0, to: 1, surface: 'tierra' }]));
+  const t0 = buildTrack(VDEF());
+  const turnOn = (tk, drift) => {
+    const k = vKart(tk, 0.03, 0, 18); const h0 = k.heading;
+    const c = ctl({ throttle: 1, steer: 1, drift });
+    for (let i = 0; i < 20; i++) stepKart(k, c, tk, 1 / 60);
+    return [Math.abs(k.heading - h0), k.drift.charge || 0, k.surf];
+  };
+  const [dirt, , surf] = turnOn(t, false), [road] = turnOn(t0, false);
+  assert.equal(surf, 'tierra');
+  assert.ok(dirt < road * 0.92, `gira menos en tierra (${dirt.toFixed(3)} vs ${road.toFixed(3)})`);
+  const [, chD] = turnOn(t, true), [, chR] = turnOn(t0, true);
+  assert.ok(chD > chR, `carga más en tierra (${chD} vs ${chR})`);
+});

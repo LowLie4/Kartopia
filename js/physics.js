@@ -113,6 +113,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   else if (kart.offroad && kart.boost <= 0) top *= st.offroad ?? 0.55;
   else if (kart.surf === 'arena' && kart.boost <= 0 && !kart.airborne) top *= 0.9;
   else if (kart.surf === 'agua' && kart.boost <= 0 && !kart.airborne) top *= 0.74; // agua poco profunda
+  else if (kart.surf === 'tierra' && kart.boost <= 0 && !kart.airborne) top *= 0.95; // tierra del rally
   if (kart.grade) top *= 1 - Math.max(-0.18, Math.min(0.25, kart.grade * 0.9)); // cuesta arriba / abajo
   else if (kart.dirt && kart.boost <= 0) top *= 0.8 + 0.15 * Math.max(0, (st.offroad ?? 0.55) - 0.55) / 0.35; // camino de tierra del atajo
   if (kart.boost > 0) {
@@ -169,7 +170,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
       // y con contravolante casi nada (0,12/s).
       const same = ctrl.steer * d.dir; // -1..1
       const rate = same >= 0 ? 0.5 + 0.9 * same : 0.5 + 0.15 * same; // hacia el derrape 1,4/s · recto 0,5 · contravolante 0,35
-      d.charge += dt * rate * (st.drift || 1) * (kart.surf === 'hielo' ? 1.35 : 1);
+      d.charge += dt * rate * (st.drift || 1) * (kart.surf === 'hielo' ? 1.35 : kart.surf === 'tierra' ? 1.2 : 1);
     }
   }
 
@@ -186,6 +187,7 @@ export function stepKart(kart, ctrl, track, dtIn) {
   if (d.dir === 0) turn = st.handling * ctrl.steer * (1 - 0.5 * Math.min(1, Math.abs(kart.speed) / 28));
   if (kart.airborne) turn *= 0.35;
   if (kart.surf === 'hielo') turn *= 0.78; // hielo: gira menos (pero el derrape carga antes)
+  else if (kart.surf === 'tierra' && d.dir === 0) turn *= 0.86; // tierra: sin derrapar el kart se va de morro
   kart.heading = wrapAngle(kart.heading - turn * spdF * dt);
   if (kart.trickAnim > 0) kart.trickAnim = Math.max(0, kart.trickAnim - dt);
   kart.slide += ((d.dir ? d.dir * 0.42 : 0) - kart.slide) * Math.min(1, 8 * dt);

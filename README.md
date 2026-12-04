@@ -11,6 +11,10 @@ Juego de carreras de karts 3D para navegador. 12 personajes originales, 6 karts,
   - **Pico Glaciar:** puerto de montaña, la *Cresta del viento* (sin muros y con rachas de viento; las banderas avisan), bolas de nieve que bajan rodando por la ladera, el salto de la grieta, un lago helado que resbala (en la vuelta final se agrieta y salen agujeros) o la *Orilla del lago* para rodearlo, y fuentes termales con géiseres que te lanzan por los aires.
   - **Islas del Cielo:** islas flotando sobre las nubes unidas por saltos, el *Puente del viento*, plataformas que se hunden por turnos (su luz se pone amarilla antes de bajar y roja abajo), gravedad lunar con un salto enorme y el *Atajo del arcoíris*.
   - **Si te caes** al vacío o al agua, un dron te recoge y te deja en la pista en un par de segundos, pero **pierdes tus objetos y 5 monedas**. Para los saltos hace falta coger velocidad: despacio te quedas corto. El agua poco profunda frena (salvo con turbo). La IA también se cae a veces.
+- **🌀 Copa Derrape:** circuitos llenos de curvas cerradas y horquillas; algunas casi no se pueden tomar sin derrapar.
+  - **Kartódromo:** pista estrecha con cuatro horquillas seguidas en zigzag, una ese y muros de neumáticos.
+  - **Rally del Bosque:** tramos de **tierra** (sin derrapar el kart gira menos, pero el derrape carga el miniturbo antes), saltos, horquillas entre pinos y balas de paja.
+  - **Casco Antiguo:** circuito urbano de adoquines con curvas de 90°, un callejón estrecho, la chicane del mercado y la Plaza Mayor.
 
 En una copa, cada carrera empieza con la parrilla en el orden en que acabasteis la anterior (el ganador, delante).
 
@@ -86,6 +90,7 @@ El objeto que te toca depende de tu posición: el primero recibe objetos flojos 
 | Objeto | Qué hace |
 |---|---|
 | 🚀 Misil | Persigue al de delante (E) o al de detrás (X) |
+| 🐍 Serpiente | Va reptando por la pista directa a por **el primero** y explota al alcanzarlo, golpeando también a los que estén a su lado. Solo toca en mitad o al final de la carrera |
 | 🛢️ Aceite | Charco detrás (X) o lanzado por delante (E) |
 | 🍌 Plátano | Piel detrás (X) o lanzada por delante (E); quien la pisa hace trompo. A veces tocan 3 y se tiran de uno en uno |
 | 💣 Bomba | Lanzada adelante (E) o soltada atrás (X); explota en área |

@@ -89,7 +89,7 @@ export function aiControl(k, race, dt, rng = Math.random) {
   let maxCurv = 0;
   for (let j = 0; j <= look + 10; j += 3) maxCurv = Math.max(maxCurv, Math.abs(at(j).curv));
   const need = (maxCurv / 15) * k.speed;
-  const avail = k.stats.handling * (k.drift.dir ? 0.88 : 1 - 0.5 * Math.min(1, k.speed / 28));
+  const avail = k.stats.handling * (k.drift.dir ? 0.88 : (1 - 0.5 * Math.min(1, k.speed / 28)) * (k.surf === 'tierra' ? 0.86 : 1));
   const hwHere = tr.samples[i % tr.N].hw ?? tr.half;
   const nearEdge = Math.abs(k.lateral) > hwHere - 1.5;
   if (need > avail * (nearEdge ? 0.85 : 1.1)) {
@@ -200,6 +200,7 @@ function aiItems(k, race, dt, rng, ctrl) {
       else if (it === 'cometa') use = !k.onRamp && !k.airborne;
       else if (it === 'boomerang' || it === 'boomerang2') { use = ahead || behind || k.aiItemHold < -5; back = !ahead && behind; }
       else if (it === 'nube') use = !k.cloud;
+      else if (it === 'serpiente') use = race.mode === 'battle' ? !!nearestAhead(k, race, 60) || k.aiItemHold < -4 : k.place > 0 || k.aiItemHold < -12; // primero: se la guarda un rato
       else use = true;
       if (use) { if (back) ctrl.itemBack = true; else ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }
     }

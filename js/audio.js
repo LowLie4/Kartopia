@@ -32,6 +32,12 @@ const STYLES = [
   { key: 50, bpm: 150, prog: [0, -4, -2, 3], minor: true, lead: 'triangle', leadCut: 5200, pad: 'sawtooth', bassPat: [0, null, 0, null, 7, null, 0, null, -2, null, -2, null, 5, null, 3, null], swing: 0, drums: 'epic', bells: true },
   // islas del cielo: ligero y luminoso, arpegios
   { key: 62, bpm: 164, prog: [0, 4, 5, 7], minor: false, lead: 'sine', leadCut: 6000, pad: 'triangle', bassPat: [0, null, 12, null, 4, null, 12, null, 5, null, 12, null, 7, null, 14, 12], swing: 0.1, drums: 'pop', arp: true },
+  // kartódromo: rock rápido y nervioso
+  { key: 54, bpm: 172, prog: [0, 3, 5, 3], minor: false, lead: 'sawtooth', leadCut: 3000, pad: 'square', bassPat: [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 5, 5, 7, 10], swing: 0, drums: 'rock' },
+  // rally del bosque: folk acelerado con arpegios
+  { key: 57, bpm: 160, prog: [0, -2, -5, -7], minor: true, lead: 'triangle', leadCut: 4200, pad: 'triangle', bassPat: [0, null, 7, null, 12, null, 7, null, -2, null, 5, null, 10, null, 5, null], swing: 0.14, drums: 'tribal', arp: true },
+  // casco antiguo: funky de verbena
+  { key: 60, bpm: 140, prog: [0, 5, 2, 7], minor: false, lead: 'square', leadCut: 3600, pad: 'triangle', bassPat: [0, null, 0, 12, null, 7, null, 10, 0, null, 0, 12, null, 5, 7, null], swing: 0.2, drums: 'funk' },
 ];
 
 export class GameAudio {
