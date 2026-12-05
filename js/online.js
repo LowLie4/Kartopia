@@ -8,7 +8,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 // Eventos del anfitrión que interesan a los invitados (sonidos, mensajes y efectos sobre su kart)
 export const NET_EVENTS = new Set(['draft', 'beep', 'go', 'lap', 'finish', 'boom', 'shrunk', 'inked', 'use', 'hit', 'block', 'box', 'gotItem', 'bump', 'coin', 'stolen', 'magnetSteal', 'eliminated', 'balloon', 'zap', 'cloudPass', 'catch', 'chat',
-  'crown', 'crownDrop', 'coinDrop', 'infect', 'bombGet', 'bombPass', 'bombBoom', 'fall', 'splash', 'respawn', 'geyser']);
+  'crown', 'crownDrop', 'coinDrop', 'infect', 'bombGet', 'bombPass', 'bombBoom', 'fall', 'splash', 'respawn', 'geyser', 'nitro']);
 export const PROJ_TYPES = ['misil', 'bomba', 'charco', 'hielo', 'boomerang', 'platano', 'serpiente'];
 
 /** Instantánea del anfitrión → invitados. */
@@ -21,7 +21,7 @@ export function encodeSnap(race, events) {
       k.finished ? 1 : 0, r2(k.finishTime), k.offroad ? 1 : 0, r2(k._steer || 0), k.airborne ? 1 : 0, k.coins || 0, r2(k.trickAnim || 0), r2(k.star || 0), r2(k.ink || 0),
       r2(Math.max(0, k.magnet || 0)), r2(Math.max(0, k.ghost || 0)), r2(Math.max(0, k.frozen || 0)),
       k.item2 ? ITEM_IDS.indexOf(k.item2) : -1, r2(k.roulette2 || 0), r2(Math.max(0, k.cloud || 0)), k.out ? 1 : 0, k.balloons || 0,
-      r1(k.score || 0), (k.crown ? 1 : 0) | (k.infected ? 2 : 0), r1(Math.max(0, k.bomb || 0)), r2(Math.max(0, k.respawn || 0))]),
+      r1(k.score || 0), (k.crown ? 1 : 0) | (k.infected ? 2 : 0), r1(Math.max(0, k.bomb || 0)), r2(Math.max(0, k.respawn || 0)), r2(Math.max(0, k.nitro || 0))]),
     b: race.boxes.map((b) => (b.active ? 1 : 0)).join(''),
     c: (race.coins || []).map((c) => (c.active ? 1 : 0)).join(''),
     p: race.projectiles.map((p) => [p.id, Math.max(0, PROJ_TYPES.indexOf(p.type)), r2(p.x), r2(p.y), r2(p.z), r3(p.heading || 0), r2(p.t), p.fuse || 0, p.target ?? -1]),
@@ -59,7 +59,7 @@ export function applyHostFields(k, a, keepItem) {
   k.star = a[26] || 0; k.ink = a[27] || 0;
   k.magnet = a[28] || 0; k.ghost = a[29] || 0; k.frozen = a[30] || 0;
   k.roulette2 = a[32] || 0; k.cloud = a[33] || 0; k.out = !!a[34]; k.balloons = a[35] || 0;
-  k.score = a[36] || 0; k.crown = !!(a[37] & 1); k.infected = !!(a[37] & 2); k.bomb = a[38] || 0;
+  k.score = a[36] || 0; k.crown = !!(a[37] & 1); k.infected = !!(a[37] & 2); k.bomb = a[38] || 0; k.nitro = a[40] || 0;
 }
 
 /** Estado visual completo de un kart ajeno, interpolado entre dos instantáneas. */

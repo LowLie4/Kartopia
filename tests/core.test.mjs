@@ -1200,7 +1200,7 @@ test('copa vértigo: 3 long tracks, nothing floating over gaps or platforms, res
 
 test('serpiente: goes after whoever is first, ignores everyone in between and bites the leader', async () => {
   const { leaderOf, ITEM_TABLES, ITEM_IDS: IDS } = await import('../js/race.js');
-  assert.equal(IDS[IDS.length - 1], 'serpiente'); // al final de la lista (se manda por índice)
+  assert.ok(IDS.includes('serpiente') && IDS.indexOf('serpiente') > IDS.indexOf('boomerang2')); // añadida al final de la lista (se manda por índice)
   assert.ok(ITEM_TABLES.cola.serpiente > 0 && !ITEM_TABLES.lider.serpiente);
   const racers = Array.from({ length: 4 }, (_, i) => ({ id: i, name: 'k' + i, stats: STATS, isPlayer: true }));
   const race = createRace(tr, racers, rng(2), { items: true });
@@ -1261,4 +1261,42 @@ test('copa derrape: en la tierra sin derrapar se gira menos, y el derrape carga 
   assert.ok(dirt < road * 0.92, `gira menos en tierra (${dirt.toFixed(3)} vs ${road.toFixed(3)})`);
   const [, chD] = turnOn(t, true), [, chR] = turnOn(t0, true);
   assert.ok(chD > chR, `carga más en tierra (${chD} vs ${chR})`);
+});
+
+// ---------- Nitro y reparto de objetos más igualado ----------
+test('nitro: 7 s para machacar la E; cada pulsación da turbo y luego desaparece', async () => {
+  const { NITRO_TIME, NITRO_PULSE, ITEM_IDS: IDS, ITEM_TABLES } = await import('../js/race.js');
+  assert.equal(IDS[IDS.length - 1], 'nitro');
+  assert.ok(ITEM_TABLES.cola.nitro >= 15 && !ITEM_TABLES.lider.nitro && !ITEM_TABLES.cabeza.nitro);
+  const race = createRace(tr, [{ id: 0, name: 'a', stats: STATS, isPlayer: true }], rng(2), { items: true });
+  race.phase = 'racing';
+  const k = race.karts[0]; k.item = 'nitro'; k.item2 = 'misil';
+  const step = (press) => updateRace(race, 1 / 60, new Map([[0, ctl({ throttle: 1, item: press })]]));
+  step(true);
+  assert.ok(k.nitro > NITRO_TIME - 0.1 && k.item === 'nitro', 'empieza el nitro y sigue en la ranura');
+  // machacando (una pulsación cada 6 pasos = 10/s) el turbo no se corta
+  let pulses = 0, minBoost = Infinity;
+  for (let i = 1; i < 60 * 6; i++) {
+    const press = i % 6 < 3; step(press);
+    for (const e of race.events) if (e.type === 'nitro') pulses++;
+    race.events.length = 0;
+    if (i > 30) minBoost = Math.min(minBoost, k.boost);
+  }
+  assert.ok(pulses > 25, `muchos acelerones (${pulses})`);
+  assert.ok(minBoost > 0, 'el turbo no se corta mientras machacas');
+  assert.ok(NITRO_PULSE < 1);
+  for (let i = 0; i < 60 * 1.5; i++) step(false);
+  assert.equal(k.nitro, 0); assert.equal(k.item, 'misil', 'se acaba y pasa el objeto de la segunda ranura');
+});
+
+test('reparto igualado: el segundo puede cazar al primero y si el primero se escapa los de atrás reciben mejores objetos', async () => {
+  const { itemTier, ITEM_TABLES, GAP_TIER } = await import('../js/race.js');
+  assert.equal(itemTier(1, 8), 'segundo');
+  assert.ok(ITEM_TABLES.segundo.serpiente > 0 && ITEM_TABLES.segundo.serpiente < 6, 'serpiente de vez en cuando');
+  assert.equal(itemTier(1, 2), 'cola'); // con 2 jugadores, el segundo es el último
+  assert.equal(itemTier(2, 8), 'cabeza');
+  assert.equal(itemTier(2, 8, GAP_TIER), 'medio');
+  assert.equal(itemTier(2, 8, GAP_TIER * 2), 'cola');
+  assert.equal(itemTier(1, 8, GAP_TIER), 'medio');
+  assert.equal(itemTier(0, 8, 999), 'lider');
 });

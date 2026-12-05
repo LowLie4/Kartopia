@@ -276,6 +276,8 @@
     opacity:.55; transition: opacity .15s, box-shadow .15s; }
   .phud .itembox.has { opacity:1; border-color:#fff; box-shadow:0 0 0 5px #ff2f86, 0 0 26px #ffd23f, 0 6px 0 #0006; animation: itemglow .9s ease-in-out infinite alternate; }
   .phud .itembox.roll { opacity:1; border-color:#ffd23f; }
+  .phud .itembox.nitro { border-color:#ffb02e; box-shadow:0 0 0 5px #ff5a1a, 0 0 30px #ffb02e, 0 6px 0 #0006; animation: nitrobeat .16s ease-in-out infinite alternate; }
+  @keyframes nitrobeat { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.12); } }
   @keyframes itemglow { from { box-shadow:0 0 0 5px #ff2f86, 0 0 12px #ffd23f, 0 6px 0 #0006; } to { box-shadow:0 0 0 5px #ff2f86, 0 0 34px #ffd23f, 0 6px 0 #0006; } }
   .phud .itembox2 { position:absolute; left:calc(50% + 74px); top:14px; width:58px; height:58px; border-radius:15px; background:#14102acc; border:3px solid #ffffff55;
     display:flex; align-items:center; justify-content:center; font-size:34px; opacity:0; transition:opacity .2s; }

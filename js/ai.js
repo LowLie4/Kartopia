@@ -181,6 +181,7 @@ function vertigo(k, race, dt, rng, tgt, off, lookDist) {
 
 /** Cuándo y hacia dónde usar el objeto que lleva. */
 function aiItems(k, race, dt, rng, ctrl) {
+  if (k.item === 'nitro' && k.nitro > 0) { ctrl.item = !k.prevItemBtn && rng() < 0.4 + k.skill * 0.4; return; } // machacar la tecla
   if (k.item) {
     k.aiItemHold -= dt;
     if (k.aiItemHold <= 0) {
@@ -200,6 +201,7 @@ function aiItems(k, race, dt, rng, ctrl) {
       else if (it === 'cometa') use = !k.onRamp && !k.airborne;
       else if (it === 'boomerang' || it === 'boomerang2') { use = ahead || behind || k.aiItemHold < -5; back = !ahead && behind; }
       else if (it === 'nube') use = !k.cloud;
+      else if (it === 'nitro') use = !k.airborne && k.aiItemHold < -0.5; // en cuanto puede
       else if (it === 'serpiente') use = race.mode === 'battle' ? !!nearestAhead(k, race, 60) || k.aiItemHold < -4 : k.place > 0 || k.aiItemHold < -12; // primero: se la guarda un rato
       else use = true;
       if (use) { if (back) ctrl.itemBack = true; else ctrl.item = true; k.aiItemHold = 1.5 + rng() * 3; }

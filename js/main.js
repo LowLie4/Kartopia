@@ -1,6 +1,6 @@
 // Kartopía — bucle principal, menús y HUD (1 jugador o 2 en pantalla dividida).
 import { TRACKS, TRACK_ORDER, CUPS, ARENAS, ARENA_ORDER, OPEN_ORDER, buildTrack, wrapAngle } from './track.js';
-import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, tickItemTimers, ruleTopMul, CROWN_GOAL, trackClock, FALL_COINS } from './race.js';
+import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, NITRO_PULSE, tickItemTimers, ruleTopMul, CROWN_GOAL, trackClock, FALL_COINS } from './race.js';
 import { aiControl, rubberBand } from './ai.js';
 import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
 import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
@@ -610,6 +610,7 @@ function handleEvents(race) {
       if (e.type === 'use' && e.item === 'iman') me.magnet = MAGNET_TIME;
       if (e.type === 'use' && e.item === 'fantasma') { me.ghost = GHOST_TIME; me.spin = 0; }
       if (e.type === 'use' && e.item === 'turbo') me.boost = Math.max(me.boost, 1.5);
+      if (e.type === 'nitro') me.boost = Math.max(me.boost, NITRO_PULSE);
       if (e.type === 'use' && e.item === 'cometa') { me.star = STAR_TIME; me.spin = 0; me.boost = Math.max(me.boost, 0.6); }
       if (e.type === 'inked') { me.ink = INK_TIME; me.speed *= 0.85; }
       if (e.type === 'shrunk') me.speed *= 0.6;
@@ -647,11 +648,13 @@ function handleEvents(race) {
         if (mine && e.item === 'monedas') flashMsg('+3 🪙', 0.9, hi);
         if (mine && e.item === 'fantasma') flashMsg('👻 ¡INVISIBLE!', 1, hi);
         if (mine && e.item === 'iman') flashMsg('🧲 ¡IMÁN!', 0.9, hi);
+        if (mine && e.item === 'nitro') flashMsg(`🔥 ¡MACHACA LA ${S.humanIds.length > 1 && hi > 0 ? 'TECLA' : 'E'}!`, 1.3, hi);
         if (e.item === 'rayo') { $('flash').style.opacity = 0.8; setTimeout(() => { $('flash').style.opacity = 0; }, 120); audio.sfx('shrunk'); }
         break;
       case 'hit': voiceOf(e.kart, 'ouch', 25); hitFeed(race, e);
         if (e.by !== e.kart && humanIdx(e.by) >= 0 && HIT_ICON[e.cause]) missionEvent('hit'); if (mine) { audio.sfx('hit'); gfx.addShake(e.kart, 0.4); if (e.cause === 'hielo') flashMsg('🧊 ¡CONGELADO!', 1, hi); else if (e.lost) flashMsg(`−${e.lost} 🪙`, 0.9, hi); } else if (near(e.kart, 30)) audio.sfx('hit'); break;
       case 'coin': if (mine) audio.sfx('coin'); break;
+      case 'nitro': if (mine) audio.sfx('miniturbo1'); break;
       case 'eliminated': {
         if (e.end) { if (mine) flashMsg('🏁 ¡SE ACABÓ!', 2.5, hi); break; } // reparto final de puestos
         const k = race.karts.find((x) => x.id === e.kart);
@@ -886,6 +889,8 @@ function updateHUD(dt) {
     h.el.classList.toggle('cd', race.phase === 'countdown');
     if (icon !== h.lastIcon) { h.item.textContent = icon; if (p.roulette > 0) audio.sfx('roulette'); h.lastIcon = icon; }
     if (name && DIRECTIONAL.has(p.item)) name += S.humanIds.length > 1 ? (i === 0 ? '  ·  E ▲  Q ▼' : '  ·  Enter ▲  - ▼') : '  ·  E ▲  X ▼';
+    if (p.item === 'nitro' && p.nitro > 0) name = `🔥 ¡Machaca ${S.humanIds.length > 1 ? (i === 0 ? 'E' : 'Enter') : 'E'}! ${p.nitro.toFixed(1)} s`;
+    h.item.classList.toggle('nitro', p.item === 'nitro' && p.nitro > 0);
     h.itemname.textContent = name;
     // segunda ranura
     const i2 = p.roulette2 > 0 ? ITEM_INFO[ITEM_IDS[(Math.floor(race.time * 11) + 5) % ITEM_IDS.length]].icon : p.item2 ? ITEM_INFO[p.item2].icon : '';

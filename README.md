@@ -81,7 +81,7 @@ Con 2 jugadores en el mismo PC: **J1** usa WASD, Espacio (derrape), E (objeto ad
 
 ## Objetos
 
-El objeto que te toca depende de tu posición: el primero recibe objetos flojos (monedas, aceite, plátanos, escudo, bomba) y los últimos, objetos para remontar o atacar (cometa, turbo, misil, rayo, tinta).
+El objeto que te toca depende de tu posición: el primero recibe objetos flojos (monedas, aceite, plátanos, escudo, bomba) y los últimos, objetos para remontar o atacar (nitro, cometa, turbo, misil, rayo, tinta). El segundo, de vez en cuando, recibe la serpiente para cazar al primero. Y si el primero se escapa mucho (más de 120 m), a todos los de detrás les tocan objetos de un puesto más atrasado (más de 240 m: de dos).
 
 **Cajas dobles:** en algunas curvas cerradas, la caja del lado de fuera es doble (dos cristales dorados apilados). Abrirse para cogerla cuesta tiempo, pero te da objeto para las dos ranuras.
 
@@ -90,7 +90,8 @@ El objeto que te toca depende de tu posición: el primero recibe objetos flojos 
 | Objeto | Qué hace |
 |---|---|
 | 🚀 Misil | Persigue al de delante (E) o al de detrás (X) |
-| 🐍 Serpiente | Va reptando por la pista directa a por **el primero** y explota al alcanzarlo, golpeando también a los que estén a su lado. Solo toca en mitad o al final de la carrera |
+| 🐍 Serpiente | Va reptando por la pista directa a por **el primero** y explota al alcanzarlo, golpeando también a los que estén a su lado. Toca a los de mitad o final de la carrera y, de vez en cuando, al segundo |
+| 🔥 Nitro | Durante 7 s, cada vez que pulsas E das un acelerón: machácala y el turbo no se corta. Toca sobre todo a los últimos |
 | 🛢️ Aceite | Charco detrás (X) o lanzado por delante (E) |
 | 🍌 Plátano | Piel detrás (X) o lanzada por delante (E); quien la pisa hace trompo. A veces tocan 3 y se tiran de uno en uno |
 | 💣 Bomba | Lanzada adelante (E) o soltada atrás (X); explota en área |

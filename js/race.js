@@ -5,7 +5,7 @@ import { obstacleTime, obstacleState, hitsObstacle } from './obstacles.js';
 
 export const LAPS = 3;
 export const CUP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
-export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma', 'nube', 'boomerang', 'platano', 'platanos', 'platanos2', 'boomerang2', 'serpiente'];
+export const ITEM_IDS = ['misil', 'aceite', 'turbo', 'escudo', 'rayo', 'bomba', 'cometa', 'tinta', 'monedas', 'hielo', 'iman', 'fantasma', 'nube', 'boomerang', 'platano', 'platanos', 'platanos2', 'boomerang2', 'serpiente', 'nitro'];
 export const ITEM_INFO = {
   misil: { name: 'Misil', icon: '🚀' },
   aceite: { name: 'Mancha de aceite', icon: '🛢️' },
@@ -17,6 +17,7 @@ export const ITEM_INFO = {
   tinta: { name: 'Tinta', icon: '🦑' },
   monedas: { name: 'Bolsa de monedas', icon: '💰' },
   hielo: { name: 'Bola de hielo', icon: '🧊' },
+  nitro: { name: 'Nitro', icon: '🔥' },
   iman: { name: 'Imán', icon: '🧲' },
   fantasma: { name: 'Fantasma', icon: '👻' },
   nube: { name: 'Nube tormentosa', icon: '⛈️' },
@@ -46,6 +47,9 @@ export const CLOUD_TIME = 7, BOOMERANG_OUT = 0.9, BOOMERANG_LIFE = 3.6, MAGNET_C
 export const BOOMERANG_PUSH = 30, BOOMERANG_MIN = 52, BOOMERANG_AIM = 3.5;
 // Serpiente: repta por la pista a toda velocidad (SNAKE_SPEED) a por el que va primero, sin hacer caso a nadie más.
 // A SNAKE_HOME m de él se lanza directa y al morderle explota, golpeando también a quien esté a SNAKE_R m.
+// Nitro: al usarlo tienes NITRO_TIME s para machacar la E; cada pulsación da un acelerón corto (NITRO_PULSE s).
+// Pulsando rápido el turbo no se corta en todo ese rato; si no pulsas, se pierde.
+export const NITRO_TIME = 7, NITRO_PULSE = 0.45, NITRO_GAP = 0.12;
 export const SNAKE_SPEED = 78, SNAKE_HOME = 22, SNAKE_R = 5.5, SNAKE_LIFE = 40;
 /** Modos: carrera normal, supervivencia (cada ELIM_EVERY s se elimina al último) y batalla (globos). */
 export const ELIM_EVERY = 25, BATTLE_TIME = 150, BALLOONS = 3;
@@ -89,10 +93,12 @@ function ruleBonus(k) {
 // Probabilidades por tramo de la clasificación: el primero recibe objetos defensivos y flojos;
 // los de atrás, objetos para remontar (cometa, turbo) o para atacar a los de delante (misil, rayo, tinta).
 export const ITEM_TABLES = {
-  lider:  { monedas: 24, aceite: 14, platano: 14, platanos: 10, escudo: 20, bomba: 11, hielo: 5, boomerang: 6 },
+  lider:  { monedas: 14, aceite: 16, platano: 16, platanos: 10, escudo: 13, bomba: 11, hielo: 5, boomerang: 6 },
+  // el segundo: como «cabeza», pero de vez en cuando le toca la serpiente para cazar al primero
+  segundo: { aceite: 10, platano: 8, platanos: 9, bomba: 14, misil: 14, escudo: 10, monedas: 9, turbo: 11, hielo: 10, boomerang: 11, nube: 6, serpiente: 4 },
   cabeza: { aceite: 10, platano: 8, platanos: 9, bomba: 14, misil: 12, escudo: 11, monedas: 11, turbo: 10, hielo: 10, boomerang: 11, nube: 6 },
-  medio:  { misil: 18, turbo: 18, bomba: 10, tinta: 10, escudo: 7, aceite: 4, platanos: 5, monedas: 4, hielo: 9, iman: 9, fantasma: 7, boomerang: 10, nube: 8, serpiente: 4 },
-  cola:   { turbo: 19, cometa: 18, misil: 15, rayo: 11, tinta: 11, bomba: 3, iman: 11, fantasma: 9, nube: 6, serpiente: 7 },
+  medio:  { misil: 18, turbo: 18, bomba: 10, tinta: 10, escudo: 7, aceite: 4, platanos: 5, monedas: 4, hielo: 9, iman: 9, fantasma: 7, boomerang: 10, nube: 8, serpiente: 4, nitro: 5 },
+  cola:   { turbo: 14, cometa: 16, misil: 13, rayo: 10, tinta: 10, bomba: 3, iman: 10, fantasma: 8, nube: 5, serpiente: 7, nitro: 20 },
 };
 /** Batalla: no hay posiciones, así que todos reciben objetos para atacar o defenderse. */
 export const BATTLE_TABLE = { misil: 15, bomba: 14, aceite: 6, platano: 5, platanos: 6, hielo: 12, boomerang: 16, escudo: 10, turbo: 8, nube: 8, fantasma: 6 };
@@ -101,17 +107,26 @@ export const BATTLE_TABLE = { misil: 15, bomba: 14, aceite: 6, platano: 5, plata
  * y sin los que castigan al que va delante (cometa, rayo, tinta, imán).
  */
 export const FAIR_TABLE = { misil: 12, aceite: 10, platano: 8, platanos: 6, turbo: 12, escudo: 10, bomba: 10, hielo: 8, boomerang: 9, monedas: 6, nube: 5, fantasma: 4 };
-export function itemTier(pos, n) {
+/**
+ * Tramo de objetos según la posición (0 = primero). gap: metros que te saca el primero (opcional):
+ * si va muy escapado, los de detrás reciben objetos de un tramo más atrasado para poder alcanzarle.
+ */
+export const GAP_TIER = 120;
+export function itemTier(pos, n, gap = 0) {
   if (pos <= 0 || n <= 1) return 'lider';
+  if (pos === 1 && n >= 4 && gap < GAP_TIER) return 'segundo';
   const f = pos / (n - 1);
-  return f < 0.4 ? 'cabeza' : f < 0.75 ? 'medio' : 'cola';
+  const tiers = ['cabeza', 'medio', 'cola'];
+  let i = f < 0.4 ? 0 : f < 0.75 ? 1 : 2;
+  if (gap >= GAP_TIER) i = Math.min(2, i + (gap >= GAP_TIER * 2 ? 2 : 1));
+  return tiers[i];
 }
 /**
  * Elige objeto según posición (0 = primero). allowed: lista de objetos permitidos (carrera personalizada) o null;
  * battle: usa la tabla de batalla.
  */
-export function rollItem(pos, n, rng = Math.random, allowed = null, battle = false, fair = false) {
-  let t = Object.entries(battle ? BATTLE_TABLE : fair ? FAIR_TABLE : ITEM_TABLES[itemTier(pos, n)]);
+export function rollItem(pos, n, rng = Math.random, allowed = null, battle = false, fair = false, gap = 0) {
+  let t = Object.entries(battle ? BATTLE_TABLE : fair ? FAIR_TABLE : ITEM_TABLES[itemTier(pos, n, gap)]);
   if (allowed) { t = t.filter(([id]) => allowed.includes(id)); if (!t.length) t = allowed.map((id) => [id, 1]); }
   let r = rng() * t.reduce((a, [, w]) => a + w, 0);
   for (const [id, w] of t) { r -= w; if (r < 0) return id; }
@@ -391,6 +406,11 @@ function shiftItem(k) { if (!k.item && k.item2) { k.item = k.item2; k.item2 = nu
 /** back = true: lanzar hacia atrás (tecla X); si no, hacia delante (tecla E). */
 function useItem(race, k, back = false) {
   const it = k.item;
+  if (it === 'nitro') { // se queda en la ranura mientras dure: cada pulsación, un acelerón
+    if (!(k.nitro > 0)) { k.nitro = NITRO_TIME; emit(race, 'use', k, { item: it, back: false }); }
+    k.itemCooldown = NITRO_GAP; k.boost = Math.max(k.boost, NITRO_PULSE); emit(race, 'nitro', k);
+    return;
+  }
   k.item = null;
   k.itemCooldown = 0.4;
   if (k.itemStock > 0) { k.itemStock--; k.item = it; } // contrarreloj: varios turbos
@@ -506,7 +526,8 @@ function updateItems(race, dt) {
         emit(race, 'box', k);
         // supervivencia: la posición cuenta solo entre los que siguen vivos (con 2 vivos, el de detrás es el último)
         const field = race.mode === 'survival' ? order.filter((o) => !o.out) : order;
-        const roll = () => rollItem(Math.max(0, field.indexOf(k)), field.length, race.rng, race.items, race.mode === 'battle', race.fair);
+        const gap = race.mode === 'race' || !race.mode ? Math.max(0, (field[0]?.progress ?? k.progress) - k.progress) : 0;
+        const roll = () => rollItem(Math.max(0, field.indexOf(k)), field.length, race.rng, race.items, race.mode === 'battle', race.fair, gap);
         const free2 = () => !k.item2 && k.roulette2 <= 0 && !(k.itemStock > 0);
         if (!k.item && k.roulette <= 0) {
           k.roulette = 1.2; k.pendingItem = roll();
@@ -558,6 +579,11 @@ function updateItems(race, dt) {
       }
     }
     if (k.itemCooldown > 0) k.itemCooldown -= dt;
+    if (k.nitro > 0) { // se acaba el nitro: fuera de la ranura
+      k.nitro -= dt;
+      if (k.item !== 'nitro') k.nitro = 0;
+      else if (k.nitro <= 0) { k.nitro = 0; k.item = null; shiftItem(k); }
+    }
   }
   // charcos y plátanos (cada kart gasta como mucho uno por paso, aunque haya varios juntos)
   const stepped = new Set();

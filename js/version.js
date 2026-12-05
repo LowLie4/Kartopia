@@ -2,6 +2,15 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.39', date: '5 dic 2026', title: 'Nitro y carreras más igualadas',
+    items: [
+      'Nuevo objeto 🔥 Nitro: al usarlo tienes 7 segundos para machacar la E; cada pulsación es un acelerón y, si no paras, el turbo no se corta. Les toca sobre todo a los últimos.',
+      'El segundo, de vez en cuando, recibe la serpiente para cazar al primero.',
+      'Si el primero se escapa mucho, a los de detrás les tocan objetos de un puesto más atrasado (más turbos, cometas y nitros).',
+      'El primero recibe menos monedas y escudos, así que le cuesta más escaparse.',
+    ],
+  },
+  {
     v: '0.38', date: '4 dic 2026', title: 'Kartódromo más jugable y serpiente más rápida',
     items: [
       'Kartódromo rehecho: la pista es bastante más ancha y entre horquilla y horquilla hay rectas más largas, así que aunque salgas de una curva con turbo da tiempo a colocarte para la siguiente.',
