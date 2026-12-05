@@ -2,6 +2,13 @@
 // Para publicar una versión nueva: añade una entrada AL PRINCIPIO de CHANGELOG.
 export const CHANGELOG = [
   {
+    v: '0.40', date: '5 dic 2026', title: 'Estadísticas anónimas',
+    items: [
+      'El juego envía estadísticas anónimas (cuánta gente juega, cuánto rato, qué circuitos y modos), sin cookies y sin grabar la pantalla.',
+      'Se pueden desactivar en Ajustes → 📊 Enviar estadísticas anónimas.',
+    ],
+  },
+  {
     v: '0.39', date: '5 dic 2026', title: 'Nitro y carreras más igualadas',
     items: [
       'Nuevo objeto 🔥 Nitro: al usarlo tienes 7 segundos para machacar la E; cada pulsación es un acelerón y, si no paras, el turbo no se corta. Les toca sobre todo a los últimos.',

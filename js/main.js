@@ -1,6 +1,7 @@
 // Kartopía — bucle principal, menús y HUD (1 jugador o 2 en pantalla dividida).
 import { TRACKS, TRACK_ORDER, CUPS, ARENAS, ARENA_ORDER, OPEN_ORDER, buildTrack, wrapAngle } from './track.js';
 import { createRace, updateRace, standings, GHOST_HZ, CUP_POINTS, ITEM_INFO, ITEM_IDS, ITEM_AFTER_USE, PICKABLE_ITEMS, DIRECTIONAL, STAR_TIME, INK_TIME, FREEZE_TIME, MAGNET_TIME, GHOST_TIME, NITRO_PULSE, tickItemTimers, ruleTopMul, CROWN_GOAL, trackClock, FALL_COINS } from './race.js';
+import { initAnalytics, track as trackEvent, analyticsEnabled, setAnalyticsEnabled } from './analytics.js';
 import { aiControl, rubberBand } from './ai.js';
 import { CHARACTERS, KARTS, WHEELS, PAINTS, STAT_KEYS, STAT_MAX, normBuild, signatureBuild, randomBuild, buildPoints, buildStats, paintColor } from './garage.js';
 import { portrait, portraitHappy, kartThumb, wheelThumb } from './models.js';
@@ -164,7 +165,8 @@ function buyInGarage(d, gridEl, key, onPick) {
   if (account.coins < priceOf(key)) { d.classList.add('cant'); audio.sfx('driftCancel'); setTimeout(() => d.classList.remove('cant'), 1400); return; }
   if (!d.classList.contains('confirm')) { d.classList.add('confirm'); return; }
   d.classList.remove('confirm');
-  account.buy(key).then(() => { audio.sfx('coin'); onPick(); }).catch((e) => { d.classList.add('cant'); d.title = e.message; flashToast(e.message); });
+  const price = priceOf(key);
+  account.buy(key).then(() => { audio.sfx('coin'); trackEvent('compra', { objeto: key, precio: price }); onPick(); }).catch((e) => { d.classList.add('cant'); d.title = e.message; flashToast(e.message); });
 }
 function flashToast(text) {
   const f = $('toast');
@@ -496,6 +498,8 @@ function startRace(trackId) {
   S.humanIds = S.online ? [0] : racers.filter((r) => r.isPlayer).map((r) => r.id).sort((a, b) => a - b);
   S.race = createRace(track, racers, Math.random, { timeTrial: isCrono(), ...raceOpts(S.play.mode, S.play.custom) });
   if (S.race.timeTrial) loadGhosts(S.race);
+  S.raceStartAt = performance.now();
+  trackEvent('carrera_inicio', { circuito: trackId, modo: S.play.mode, online: !!S.online, jugadores: S.humanIds.length, rivales: racers.length, dificultad: S.diff, copa: S.cup ? S.cup.id || S.play.mode : null, carrera_copa: S.cup ? S.cup.idx + 1 : null });
   if (S.online) {
     S.online.poses = new Map(); S.online.uses = new Map(); S.online.evBuf = []; S.online.lastSnap = 0;
     S.online.seen = new Map(racers.filter((r) => r.remote).map((r) => [r.pid, performance.now() + 4000]));
@@ -1141,12 +1145,21 @@ function resButtons(list, note) {
 function showResults() {
   const race = S.race;
   achFinish(race);
+  {
+    const me = race.karts.find((k) => k.id === S.humanIds[0]);
+    trackEvent('carrera_fin', { circuito: race.track?.def?.id || S.trackId, modo: S.play.mode, online: !!S.online, puesto: me ? standings(race).indexOf(me) + 1 : null,
+      de: race.karts.length, tiempo_carrera: me?.finishTime ? Math.round(me.finishTime * 10) / 10 : null, duracion_s: S.raceStartAt ? Math.round((performance.now() - S.raceStartAt) / 1000) : null });
+  }
   if (race.timeTrial) { showCronoResults(race); return; }
   const order = standings(race);
   const cup = S.cup;
   if (cup) { order.forEach((k, i) => cup.points.set(k.id, (cup.points.get(k.id) || 0) + CUP_POINTS[i])); cup.lastOrder = order.map((k) => k.id); }
   const rows = resultRows(order, cup);
   const lastCup = !!cup && cup.idx + 1 >= cup.tracks.length;
+  if (lastCup) {
+    const tot = [...cup.points.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    trackEvent('copa_fin', { copa: S.play.mode, puesto: tot.indexOf(S.humanIds[0]) + 1, de: tot.length, online: !!S.online });
+  }
   renderResults(rows, !!cup, lastCup);
   const list = [];
   if (cup) {
@@ -1270,6 +1283,7 @@ function inviteLink() {
 
 async function createRoom() {
   if (!netAvailable()) return;
+  trackEvent('online_crear_sala');
   const name = cleanName($('oname').value); saveName(name);
   ostatus('Creando sala… (puede tardar unos segundos)');
   const net = new Net();
@@ -1301,6 +1315,7 @@ async function joinRoom() {
   if (!netAvailable()) return;
   const code = $('ocode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length < 4) { ostatus('Escribe el código de la sala.', true); return; }
+  trackEvent('online_unirse');
   const name = cleanName($('oname').value); saveName(name);
   ostatus('Buscando la sala ' + code + '… (puede tardar unos segundos)');
   const net = new Net();
@@ -1520,6 +1535,8 @@ function clientStartRace(m) {
   S.humanIds = [watch.id];
   S.play = m.play || { mode: 'carrera', custom: null };
   S.race = createRace(track, racers, Math.random, raceOpts(S.play.mode, S.play.custom));
+  S.raceStartAt = performance.now();
+  trackEvent('carrera_inicio', { circuito: track.def.id, modo: S.play.mode, online: true, invitado: true, jugadores: 1, rivales: racers.length });
   O.me = mine ? S.race.karts.find((k) => k.id === mine.id) : null;
   O.buf = new SnapBuffer(0.1); O.useLock = 0; O.lastPose = 0; O.prevItem = false; O.bumpCd = 0; O.startDone = false;
   // vuelta a una carrera empezada tras desconectarse: el kart sigue donde lo dejó la IA
@@ -2164,7 +2181,11 @@ const gfxNote = () => {
 };
 gfxNote();
 $('gfxSel').onchange = () => { click(); gfx.setGfxMode($('gfxSel').value); saveSettings(); gfxNote(); };
-const openSettings = () => { click(); applySettings(loadSettings()); $('settings').classList.add('on'); };
+// estadísticas anónimas (PostHog): se pueden desactivar
+$('anaChk').checked = analyticsEnabled();
+$('anaChk').onchange = () => { click(); setAnalyticsEnabled($('anaChk').checked); };
+initAnalytics();
+const openSettings = () => { click(); applySettings(loadSettings()); $('anaChk').checked = analyticsEnabled(); $('settings').classList.add('on'); };
 $('btnSettings').onclick = openSettings;
 $('btnPauseSet').onclick = openSettings;
 $('btnSetClose').onclick = () => { click(); $('settings').classList.remove('on'); };

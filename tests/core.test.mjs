@@ -1300,3 +1300,19 @@ test('reparto igualado: el segundo puede cazar al primero y si el primero se esc
   assert.equal(itemTier(1, 8, GAP_TIER), 'medio');
   assert.equal(itemTier(0, 8, 999), 'lider');
 });
+
+// ---------- Estadísticas (PostHog) ----------
+test('estadísticas: se pueden desactivar y track() nunca rompe el juego', async () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const A = await import('../js/analytics.js');
+  assert.equal(A.analyticsEnabled(), true);
+  A.setAnalyticsEnabled(false);
+  assert.equal(store.get('kartopia.analytics'), 'off');
+  assert.equal(A.analyticsEnabled(), false);
+  assert.doesNotThrow(() => A.track('carrera_fin', { puesto: 1 })); // sin cargar: no hace nada
+  A.initAnalytics(); // desactivado (y sin navegador): no carga nada
+  A.setAnalyticsEnabled(true);
+  assert.equal(A.analyticsEnabled(), true);
+  delete globalThis.localStorage;
+});

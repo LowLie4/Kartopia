@@ -143,6 +143,7 @@ js/main.js        menús, bucle del juego, modo online
 js/track.js       circuitos (splines), arenas (también la explanada abierta), atajos y geometría de pista
 js/zones.js       zonas de cada circuito: túneles, puentes, decorado, luz y clima
 js/version.js     número de versión e historial de novedades (añade las nuevas arriba)
+js/analytics.js   estadísticas anónimas con PostHog (vendor/posthog.module.js): eventos de partida; se desactivan en Ajustes
 js/physics.js     física arcade de los karts
 js/race.js        vueltas, posiciones, objetos, choques, contrarreloj, reglas de las arenas
 js/obstacles.js   obstáculos móviles de la Copa Trueno (y las bolas de nieve de Pico Glaciar)
@@ -168,3 +169,17 @@ tools/gen-prices.mjs genera la lista de precios para el SQL
 vendor/           Three.js 0.160 y Trystero 0.27 (incluidos para no depender de CDNs)
 tests/            tests de la lógica (node --test)
 ```
+
+## Estadísticas de uso
+
+El juego manda estadísticas **anónimas** a PostHog (región EE. UU., sin cookies, sin grabar la pantalla ni los clics). Cada jugador puede desactivarlas en **Ajustes → 📊 Enviar estadísticas anónimas**. En `localhost` no se envía nada (para probarlo en local, añade `?analytics=1` a la dirección).
+
+| Evento | Cuándo | Datos |
+|---|---|---|
+| `$pageview` / `$pageleave` | Abrir y cerrar el juego | (automático) |
+| `sigue_jugando` | Cada 2 min con la pestaña visible | Sirve para medir el tiempo de juego |
+| `carrera_inicio` | Empieza una carrera o batalla | circuito, modo, online, jugadores, rivales, dificultad, copa |
+| `carrera_fin` | Pantalla de resultados | circuito, modo, puesto, de, tiempo_carrera, duracion_s |
+| `copa_fin` | Última carrera de una copa | copa, puesto, de, online |
+| `online_crear_sala` / `online_unirse` | Botones de la pantalla online | — |
+| `compra` | Comprar algo en el garaje | objeto, precio |
